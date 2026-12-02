@@ -57,7 +57,7 @@
 LUAI_FUNC unsigned lua_string_hashlongstr (TString *ts);
 LUAI_FUNC int lua_string_eqstr (TString *a, TString *b);
 LUAI_FUNC void lua_string_resize (lua_State *L, int newsize);
-LUAI_FUNC void lua_string_clearcache (global_State *g);
+LUAI_FUNC void lua_string_clearcache (lua_State *L);
 LUAI_FUNC void lua_string_init (lua_State *L);
 LUAI_FUNC void lua_string_remove (lua_State *L, TString *ts);
 LUAI_FUNC Udata *lua_string_newudata (lua_State *L, size_t s,

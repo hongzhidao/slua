@@ -235,7 +235,7 @@ void *debug_realloc (void *ud, void *b, size_t oldsize, size_t size) {
     switch (c) {
       case 'f': return NULL;  /* fake a single memory allocation error */
       case 'g':  /* force a GC step in the next check */
-        lua_state_setdebt(mc->g, -10);
+        lua_gc_setdebt(mc->gc, -10);
         break;
       case '\0':  /* end of history? */
         mc->failhist = NULL;
@@ -303,11 +303,11 @@ void *debug_realloc (void *ud, void *b, size_t oldsize, size_t size) {
 ** continue to be visited in all collections, and therefore can point to
 ** new objects. They, and only they, are old but gray.)
 */
-static int testobjref1 (global_State *g, GCObject *f, GCObject *t) {
-  if (isdead(g,t)) return 0;
-  if (issweepphase(g))
+static int testobjref1 (GC *gc, GCObject *f, GCObject *t) {
+  if (isdead(gc,t)) return 0;
+  if (issweepphase(gc))
     return 1;  /* no invariants */
-  else if (g->gckind != KGC_GENMINOR)
+  else if (gc->kind != KGC_GENMINOR)
     return !(isblack(f) && iswhite(t));  /* basic incremental invariant */
   else {  /* generational mode */
     if ((getage(f) == G_OLD && isblack(f)) && !isold(t))
@@ -320,10 +320,10 @@ static int testobjref1 (global_State *g, GCObject *f, GCObject *t) {
 }
 
 
-static void printobj (global_State *g, GCObject *o) {
+static void printobj (GC *gc, GCObject *o) {
   printf("||%s(%p)-%c%c(%02X)||",
            ttypename(novariant(o->tt)), (void *)o,
-           isdead(g,o) ? 'd' : isblack(o) ? 'b' : iswhite(o) ? 'w' : 'g',
+           isdead(gc,o) ? 'd' : isblack(o) ? 'b' : iswhite(o) ? 'w' : 'g',
            "ns01oTt"[getage(o)], o->marked);
   if (o->tt == LUA_VSHRSTR || o->tt == LUA_VLNGSTR)
     printf(" '%s'", getstr(gco2ts(o)));
@@ -331,7 +331,7 @@ static void printobj (global_State *g, GCObject *o) {
 
 
 void lua_printobj (lua_State *L, struct GCObject *o) {
-  printobj(G(L), o);
+  printobj(&L->gc, o);
 }
 
 
@@ -372,21 +372,21 @@ void lua_printvalue (TValue *v) {
 }
 
 
-static int testobjref (global_State *g, GCObject *f, GCObject *t) {
-  int r1 = testobjref1(g, f, t);
+static int testobjref (GC *gc, GCObject *f, GCObject *t) {
+  int r1 = testobjref1(gc, f, t);
   if (!r1) {
-    printf("%d(%02X) - ", g->gcstate, g->currentwhite);
-    printobj(g, f);
+    printf("%d(%02X) - ", gc->state, gc->currentwhite);
+    printobj(gc, f);
     printf("  ->  ");
-    printobj(g, t);
+    printobj(gc, t);
     printf("\n");
   }
   return r1;
 }
 
 
-static void checkobjref (global_State *g, GCObject *f, GCObject *t) {
-    assert(testobjref(g, f, t));
+static void checkobjref (GC *gc, GCObject *f, GCObject *t) {
+    assert(testobjref(gc, f, t));
 }
 
 
@@ -396,81 +396,82 @@ static void checkobjref (global_State *g, GCObject *f, GCObject *t) {
 ** definition must be a macro.)  Most checks need this version, because
 ** the check may run while an object is still being created.
 */
-#define checkobjrefN(g,f,t)	{ if (t) checkobjref(g,f,obj2gco(t)); }
+#define checkobjrefN(gc,f,t)	{ if (t) checkobjref(gc,f,obj2gco(t)); }
 
 
-static void checkvalref (global_State *g, GCObject *f, const TValue *t) {
-  assert(!iscollectable(t) || (righttt(t) && testobjref(g, f, gcvalue(t))));
+static void checkvalref (GC *gc, GCObject *f, const TValue *t) {
+  assert(!iscollectable(t) || (righttt(t) && testobjref(gc, f, gcvalue(t))));
 }
 
 
-static void checktable (global_State *g, Table *h) {
+static void checktable (lua_State *L, Table *h) {
+  GC *gc = &L->gc;
   unsigned int i;
   unsigned int asize = h->asize;
   Node *n, *limit = gnode(h, sizenode(h));
   GCObject *hgc = obj2gco(h);
-  checkobjrefN(g, hgc, h->metatable);
+  checkobjrefN(gc, hgc, h->metatable);
   for (i = 0; i < asize; i++) {
     TValue aux;
     arr2obj(h, i, &aux);
-    checkvalref(g, hgc, &aux);
+    checkvalref(gc, hgc, &aux);
   }
   for (n = gnode(h, 0); n < limit; n++) {
     if (!isempty(gval(n))) {
       TValue k;
-      getnodekey(Gstate(g), &k, n);
+      getnodekey(L, &k, n);
       assert(!keyisnil(n));
-      checkvalref(g, hgc, &k);
-      checkvalref(g, hgc, gval(n));
+      checkvalref(gc, hgc, &k);
+      checkvalref(gc, hgc, gval(n));
     }
   }
 }
 
 
-static void checkudata (global_State *g, Udata *u) {
+static void checkudata (GC *gc, Udata *u) {
   int i;
   GCObject *hgc = obj2gco(u);
-  checkobjrefN(g, hgc, u->metatable);
+  checkobjrefN(gc, hgc, u->metatable);
   for (i = 0; i < u->nuvalue; i++)
-    checkvalref(g, hgc, &u->uv[i].uv);
+    checkvalref(gc, hgc, &u->uv[i].uv);
 }
 
 
-static void checkproto (global_State *g, Proto *f) {
+static void checkproto (GC *gc, Proto *f) {
   int i;
   GCObject *fgc = obj2gco(f);
-  checkobjrefN(g, fgc, f->source);
+  checkobjrefN(gc, fgc, f->source);
   for (i=0; i<f->sizek; i++) {
     if (iscollectable(f->k + i))
-      checkobjref(g, fgc, gcvalue(f->k + i));
+      checkobjref(gc, fgc, gcvalue(f->k + i));
   }
   for (i=0; i<f->sizeupvalues; i++)
-    checkobjrefN(g, fgc, f->upvalues[i].name);
+    checkobjrefN(gc, fgc, f->upvalues[i].name);
   for (i=0; i<f->sizep; i++)
-    checkobjrefN(g, fgc, f->p[i]);
+    checkobjrefN(gc, fgc, f->p[i]);
   for (i=0; i<f->sizelocvars; i++)
-    checkobjrefN(g, fgc, f->locvars[i].varname);
+    checkobjrefN(gc, fgc, f->locvars[i].varname);
 }
 
 
-static void checkCclosure (global_State *g, CClosure *cl) {
+static void checkCclosure (GC *gc, CClosure *cl) {
   GCObject *clgc = obj2gco(cl);
   int i;
   for (i = 0; i < cl->nupvalues; i++)
-    checkvalref(g, clgc, &cl->upvalue[i]);
+    checkvalref(gc, clgc, &cl->upvalue[i]);
 }
 
 
-static void checkLclosure (global_State *g, LClosure *cl) {
+static void checkLclosure (GC *gc, LClosure *cl) {
   GCObject *clgc = obj2gco(cl);
   int i;
-  checkobjrefN(g, clgc, cl->p);
+  checkobjrefN(gc, clgc, cl->p);
   for (i=0; i<cl->nupvalues; i++) {
     UpVal *uv = cl->upvals[i];
     if (uv) {
-      checkobjrefN(g, clgc, uv);
+      checkobjrefN(gc, clgc, uv);
       if (!upisopen(uv))
-        checkvalref(g, obj2gco(uv), uv->v.p);
+        checkvalref(gc, obj2gco(uv), uv->v.p);
     }
   }
 }
@@ -487,56 +488,58 @@ static int lua_checkpc (CallInfo *ci) {
 }
 
 
-static void check_stack (global_State *g, lua_State *L1) {
+static void check_stack (lua_State *L) {
   StkId o;
   CallInfo *ci;
   UpVal *uv;
-  assert(!isdead(g, L1));
-  if (L1->stack.p == NULL) {  /* incomplete state? */
-    assert(L1->openupval == NULL && L1->ci == NULL);
+  assert(!isdead(&L->gc, L));
+  if (L->stack.p == NULL) {  /* incomplete state? */
+    assert(L->openupval == NULL && L->ci == NULL);
     return;
   }
-  for (uv = L1->openupval; uv != NULL; uv = uv->u.open.next)
+  for (uv = L->openupval; uv != NULL; uv = uv->u.open.next)
     assert(upisopen(uv));  /* must be open */
-  assert(L1->top.p <= L1->stack_last.p);
-  assert(L1->tbclist.p <= L1->top.p);
-  for (ci = L1->ci; ci != NULL; ci = ci->previous) {
-    assert(ci->top.p <= L1->stack_last.p);
+  assert(L->top.p <= L->stack_last.p);
+  assert(L->tbclist.p <= L->top.p);
+  for (ci = L->ci; ci != NULL; ci = ci->previous) {
+    assert(ci->top.p <= L->stack_last.p);
     assert(lua_checkpc(ci));
   }
-  for (o = L1->stack.p; o < L1->stack_last.p; o++)
-    checkliveness(L1, s2v(o));  /* entire stack must have valid values */
+  for (o = L->stack.p; o < L->stack_last.p; o++)
+    checkliveness(L, s2v(o));  /* entire stack must have valid values */
 }
 
 
-static void checkrefs (global_State *g, GCObject *o) {
+static void checkrefs (lua_State *L, GCObject *o) {
+  GC *gc = &L->gc;
   switch (o->tt) {
     case LUA_VUSERDATA: {
-      checkudata(g, gco2u(o));
+      checkudata(gc, gco2u(o));
       break;
     }
     case LUA_VUPVAL: {
-      checkvalref(g, o, gco2upv(o)->v.p);
+      checkvalref(gc, o, gco2upv(o)->v.p);
       break;
     }
     case LUA_VTABLE: {
-      checktable(g, gco2t(o));
+      checktable(L, gco2t(o));
       break;
     }
     case LUA_TSTATE: {
-      check_stack(g, gco2state(o));
+      assert(o == obj2gco(L));
+      check_stack(L);
       break;
     }
     case LUA_VLCL: {
-      checkLclosure(g, gco2lcl(o));
+      checkLclosure(gc, gco2lcl(o));
       break;
     }
     case LUA_VCCL: {
-      checkCclosure(g, gco2ccl(o));
+      checkCclosure(gc, gco2ccl(o));
       break;
     }
     case LUA_VPROTO: {
-      checkproto(g, gco2p(o));
+      checkproto(gc, gco2p(o));
       break;
     }
     case LUA_VSHRSTR:
@@ -561,13 +564,13 @@ static void checkrefs (global_State *g, GCObject *o) {
 **     the execution stack, and open upvalues.
 **   * 'touched1' objects must be gray.
 */
-static void checkobject (global_State *g, GCObject *o, int maybedead,
+static void checkobject (lua_State *L, GCObject *o, int maybedead,
                          int listage) {
-  if (isdead(g, o))
+  if (isdead(&L->gc, o))
     assert(maybedead);
   else {
-    assert(g->gcstate != GCSpause || iswhite(o));
-    if (g->gckind == KGC_GENMINOR) {  /* generational mode? */
+    assert(L->gc.state != GCSpause || iswhite(o));
+    if (L->gc.kind == KGC_GENMINOR) {  /* generational mode? */
       assert(getage(o) >= listage);
       if (isold(o)) {
         assert(!iswhite(o));
@@ -579,18 +582,17 @@ static void checkobject (global_State *g, GCObject *o, int maybedead,
       }
       assert(getage(o) != G_TOUCHED1 || isgray(o));
     }
-    checkrefs(g, o);
+    checkrefs(L, o);
   }
 }
 
 
-static l_mem checkgraylist (global_State *g, GCObject *o) {
+static l_mem checkgraylist (GC *gc, GCObject *o) {
   int total = 0;  /* count number of elements in the list */
-  cast_void(g);  /* better to keep it if we need to print an object */
   while (o) {
     assert(!!isgray(o) ^ (getage(o) == G_TOUCHED2));
     assert(!testbit(o->marked, TESTBIT));
-    if (keepinvariant(g))
+    if (keepinvariant(gc))
       l_setbit(o->marked, TESTBIT);  /* mark that object is in a gray list */
     total++;
     switch (o->tt) {
@@ -613,14 +615,14 @@ static l_mem checkgraylist (global_State *g, GCObject *o) {
 /*
 ** Check objects in gray lists.
 */
-static l_mem checkgrays (global_State *g) {
+static l_mem checkgrays (GC *gc) {
   l_mem total = 0;  /* count number of elements in all lists */
-  if (!keepinvariant(g)) return total;
-  total += checkgraylist(g, g->gray);
-  total += checkgraylist(g, g->grayagain);
-  total += checkgraylist(g, g->weak);
-  total += checkgraylist(g, g->allweak);
-  total += checkgraylist(g, g->ephemeron);
+  if (!keepinvariant(gc)) return total;
+  total += checkgraylist(gc, gc->gray);
+  total += checkgraylist(gc, gc->grayagain);
+  total += checkgraylist(gc, gc->weak);
+  total += checkgraylist(gc, gc->allweak);
+  total += checkgraylist(gc, gc->ephemeron);
   return total;
 }
 
@@ -630,8 +632,8 @@ static l_mem checkgrays (global_State *g) {
 ** 'count' and check its TESTBIT. (It must have been previously set by
 ** 'checkgraylist'.)
 */
-static void incifingray (global_State *g, GCObject *o, l_mem *count) {
-  if (!keepinvariant(g))
+static void incifingray (GC *gc, GCObject *o, l_mem *count) {
+  if (!keepinvariant(gc))
     return;  /* gray lists not being kept in these phases */
   if (o->tt == LUA_VUPVAL) {
     /* only open upvalues can be gray */
@@ -647,28 +649,29 @@ static void incifingray (global_State *g, GCObject *o, l_mem *count) {
 }
 
 
-static l_mem checklist (global_State *g, int maybedead, int tof,
+static l_mem checklist (lua_State *L, int maybedead, int tof,
   GCObject *newl, GCObject *survival, GCObject *old, GCObject *reallyold) {
+  GC *gc = &L->gc;
   GCObject *o;
   l_mem total = 0;  /* number of object that should be in  gray lists */
   for (o = newl; o != survival; o = o->next) {
-    checkobject(g, o, maybedead, G_NEW);
-    incifingray(g, o, &total);
+    checkobject(L, o, maybedead, G_NEW);
+    incifingray(gc, o, &total);
     assert(!tof == !tofinalize(o));
   }
   for (o = survival; o != old; o = o->next) {
-    checkobject(g, o, 0, G_SURVIVAL);
-    incifingray(g, o, &total);
+    checkobject(L, o, 0, G_SURVIVAL);
+    incifingray(gc, o, &total);
     assert(!tof == !tofinalize(o));
   }
   for (o = old; o != reallyold; o = o->next) {
-    checkobject(g, o, 0, G_OLD1);
-    incifingray(g, o, &total);
+    checkobject(L, o, 0, G_OLD1);
+    incifingray(gc, o, &total);
     assert(!tof == !tofinalize(o));
   }
   for (o = reallyold; o != NULL; o = o->next) {
-    checkobject(g, o, 0, G_OLD);
-    incifingray(g, o, &total);
+    checkobject(L, o, 0, G_OLD);
+    incifingray(gc, o, &total);
     assert(!tof == !tofinalize(o));
   }
   return total;
@@ -676,41 +679,41 @@ static l_mem checklist (global_State *g, int maybedead, int tof,
 
 
 int lua_checkmemory (lua_State *L) {
-  global_State *g = G(L);
+  GC *gc = &L->gc;
   GCObject *o;
   int maybedead;
   l_mem totalin;  /* total of objects that are in gray lists */
   l_mem totalshould;  /* total of objects that should be in gray lists */
-  if (keepinvariant(g)) {
-    assert(!iswhite(Gstate(g)));
-    assert(!iswhite(gcvalue(&g->l_registry)));
+  if (keepinvariant(gc)) {
+    assert(!iswhite(L));
+    assert(!iswhite(gcvalue(&L->l_registry)));
   }
-  assert(!isdead(g, gcvalue(&g->l_registry)));
-  assert(g->sweepgc == NULL || issweepphase(g));
-  totalin = checkgrays(g);
+  assert(!isdead(gc, gcvalue(&L->l_registry)));
+  assert(gc->sweepgc == NULL || issweepphase(gc));
+  totalin = checkgrays(gc);
 
   /* check 'fixedgc' list */
-  for (o = g->fixedgc; o != NULL; o = o->next) {
+  for (o = gc->fixedgc; o != NULL; o = o->next) {
     assert(o->tt == LUA_VSHRSTR && isgray(o) && getage(o) == G_OLD);
   }
 
   /* check 'allgc' list */
-  maybedead = (GCSatomic < g->gcstate && g->gcstate <= GCSswpallgc);
-  totalshould = checklist(g, maybedead, 0, g->allgc,
-                             g->survival, g->old1, g->reallyold);
+  maybedead = (GCSatomic < gc->state && gc->state <= GCSswpallgc);
+  totalshould = checklist(L, maybedead, 0, gc->allgc,
+                             gc->survival, gc->old1, gc->reallyold);
 
   /* check 'finobj' list */
-  totalshould += checklist(g, 0, 1, g->finobj,
-                              g->finobjsur, g->finobjold1, g->finobjrold);
+  totalshould += checklist(L, 0, 1, gc->finobj,
+                              gc->finobjsur, gc->finobjold1, gc->finobjrold);
 
   /* check 'tobefnz' list */
-  for (o = g->tobefnz; o != NULL; o = o->next) {
-    checkobject(g, o, 0, G_NEW);
-    incifingray(g, o, &totalshould);
+  for (o = gc->tobefnz; o != NULL; o = o->next) {
+    checkobject(L, o, 0, G_NEW);
+    incifingray(gc, o, &totalshould);
     assert(tofinalize(o));
     assert(o->tt == LUA_VUSERDATA || o->tt == LUA_VTABLE);
   }
-  if (keepinvariant(g))
+  if (keepinvariant(gc))
     assert(totalin == totalshould);
   return 0;
 }
@@ -918,7 +921,7 @@ static int get_limits (lua_State *L) {
 static int get_sizes (lua_State *L) {
   lua_newtable(L);
   setnameval(L, "Lua state", sizeof(lua_State));
-  setnameval(L, "global state", sizeof(global_State));
+  setnameval(L, "GC", sizeof(GC));
   setnameval(L, "TValue", sizeof(TValue));
   setnameval(L, "Node", sizeof(Node));
   setnameval(L, "stack Value", sizeof(StackValue));
@@ -972,10 +975,10 @@ static int alloc_failnext (lua_State *L) {
 static int alloc_failhist (lua_State *L) {
   const char *hist = luaL_checkstring(L, 1);
   if (*hist == 'g') {
-    lua_state_setdebt(G(L), -10);  /* force a GC cycle on next check */
+    lua_gc_setdebt(&L->gc, -10);  /* force a GC cycle on next check */
     hist++;
   }
-  l_memcontrol.g = G(L);
+  l_memcontrol.gc = &L->gc;
   l_memcontrol.failhist = hist;
   return 0;
 }
@@ -998,7 +1001,7 @@ static int gc_color (lua_State *L) {
     lua_pushstring(L, "no collectable");
   else {
     GCObject *obj = gcvalue(o);
-    lua_pushstring(L, isdead(G(L), obj) ? "dead" :
+    lua_pushstring(L, isdead(&L->gc, obj) ? "dead" :
                       iswhite(obj) ? "white" :
                       isblack(obj) ? "black" : "gray");
   }
@@ -1030,7 +1033,7 @@ static int gc_printobj (lua_State *L) {
     printf("no collectable\n");
   else {
     GCObject *obj = gcvalue(o);
-    printobj(G(L), obj);
+    printobj(&L->gc, obj);
     printf("\n");
   }
   return 0;
@@ -1042,23 +1045,23 @@ static const char *const statenames[] = {
   "sweeptobefnz", "sweepend", "callfin", "pause", ""};
 
 static int gc_state (lua_State *L) {
+  GC *gc = &L->gc;
   static const int states[] = {
     GCSpropagate, GCSenteratomic, GCSatomic, GCSswpallgc, GCSswpfinobj,
     GCSswptobefnz, GCSswpend, GCScallfin, GCSpause, -1};
   int option = states[luaL_checkoption(L, 1, "", statenames)];
-  global_State *g = G(L);
   if (option == -1) {
-    lua_pushstring(L, statenames[g->gcstate]);
+    lua_pushstring(L, statenames[gc->state]);
     return 1;
   }
   else {
-    if (g->gckind != KGC_INC)
+    if (gc->kind != KGC_INC)
       luaL_error(L, "cannot change states in generational mode");
-    if (option < g->gcstate) {  /* must cross 'pause'? */
+    if (option < gc->state) {  /* must cross 'pause'? */
       lua_gc_runtilstate(L, GCSpause, 1);  /* run until pause */
     }
     lua_gc_runtilstate(L, option, 0);  /* do not skip propagation state */
-    lua_assert(g->gcstate == option);
+    lua_assert(gc->state == option);
     return 0;
   }
 }
@@ -1068,13 +1071,12 @@ static int tracinggc = 0;
 void luai_tracegctest (lua_State *L, int first) {
   if (!tracinggc || lua_status(L) != LUA_OK) return;
   else {
-    global_State *g = G(L);
-    g->gcstp = GCSTPGC;
+    L->gc.stopflags = GCSTPGC;
     lua_checkstack(L, 10);
     lua_getfield(L, LUA_REGISTRYINDEX, "tracegc");
     lua_pushboolean(L, first);
     lua_call(L, 1, 0);
-    g->gcstp = 0;
+    L->gc.stopflags = 0;
   }
 }
 
@@ -1183,15 +1185,15 @@ static int table_query (lua_State *L) {
 
 
 static int gc_query (lua_State *L) {
-  global_State *g = G(L);
-  lua_pushstring(L, g->gckind == KGC_INC ? "inc"
-                  : g->gckind == KGC_GENMAJOR ? "genmajor"
+  GC *gc = &L->gc;
+  lua_pushstring(L, gc->kind == KGC_INC ? "inc"
+                  : gc->kind == KGC_GENMAJOR ? "genmajor"
                   : "genminor");
-  lua_pushstring(L, statenames[g->gcstate]);
-  lua_pushinteger(L, cast_st2S(gettotalbytes(g)));
-  lua_pushinteger(L, cast_st2S(g->GCdebt));
-  lua_pushinteger(L, cast_st2S(g->GCmarked));
-  lua_pushinteger(L, cast_st2S(g->GCmajorminor));
+  lua_pushstring(L, statenames[gc->state]);
+  lua_pushinteger(L, cast_st2S(gettotalbytes(gc)));
+  lua_pushinteger(L, cast_st2S(gc->debt));
+  lua_pushinteger(L, cast_st2S(gc->marked));
+  lua_pushinteger(L, cast_st2S(gc->majorminor));
   return 6;
 }
 
@@ -1212,7 +1214,7 @@ static int test_applyparam (lua_State *L) {
 
 
 static int string_query (lua_State *L) {
-  stringtable *tb = &G(L)->strt;
+  stringtable *tb = &L->strt;
   int s = cast_int(luaL_optinteger(L, 1, 0)) - 1;
   if (s == -1) {
     lua_pushinteger(L ,tb->size);

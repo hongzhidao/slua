@@ -1,6 +1,6 @@
 /*
 ** $Id: lua_state.h $
-** Global State
+** VM state
 ** See Copyright Notice in lua.h
 */
 
@@ -155,7 +155,7 @@ struct lua_longjmp;  /* defined in lua_do.c */
 
 #define BASIC_STACK_SIZE        (2*LUA_MINSTACK)
 
-#define stacksize(th)	cast_int((th)->stack_last.p - (th)->stack.p)
+#define stacksize(L)	cast_int((L)->stack_last.p - (L)->stack.p)
 
 
 /* kinds of Garbage Collection */
@@ -279,68 +279,19 @@ struct CallInfo {
 #define getoah(ci)  (((ci)->callstatus & CIST_OAH) ? 1 : 0)
 
 
-/*
-** Execution stack and status
-*/
-struct lua_State {
-  CommonHeader;
-  lu_byte allowhook;
-  TStatus status;
-  StkIdRel top;  /* first free slot in the stack */
-  struct global_State *l_G;
-  CallInfo *ci;  /* call info for current function */
-  StkIdRel stack_last;  /* end of stack (last element + 1) */
-  StkIdRel stack;  /* stack base */
-  UpVal *openupval;  /* list of open upvalues in this stack */
-  StkIdRel tbclist;  /* list of to-be-closed variables */
-  GCObject *gclist;
-  struct lua_longjmp *errorJmp;  /* current error recover point */
-  CallInfo base_ci;  /* CallInfo for first level (C host) */
-  volatile lua_Hook hook;
-  ptrdiff_t errfunc;  /* current error handling function (stack index) */
-  l_uint32 nCcalls;  /* number of nested non-yieldable or C calls */
-  int oldpc;  /* last pc traced */
-  int nci;  /* number of items in 'ci' list */
-  int basehookcount;
-  int hookcount;
-  volatile l_signalT hookmask;
-  struct {  /* info about transferred values (for call/return hooks) */
-    int ftransfer;  /* offset of first value transferred */
-    int ntransfer;  /* number of values transferred */
-  } transferinfo;
-};
-
-
-/*
-** execution state + extra space
-*/
-typedef struct LX {
-  lu_byte extra_[LUA_EXTRASPACE];
-  lua_State l;
-} LX;
-
-
-/*
-** VM-wide data
-*/
-typedef struct global_State {
-  lua_Alloc frealloc;  /* function to reallocate memory */
-  void *ud;         /* auxiliary data to 'frealloc' */
-  l_mem GCtotalbytes;  /* number of bytes currently allocated + debt */
-  l_mem GCdebt;  /* bytes counted but not yet allocated */
-  l_mem GCmarked;  /* number of objects marked in a GC cycle */
-  l_mem GCmajorminor;  /* auxiliary counter to control major-minor shifts */
-  stringtable strt;  /* hash table for strings */
-  TValue l_registry;
-  TValue nilvalue;  /* a nil value */
-  unsigned int seed;  /* randomized seed for hashes */
-  lu_byte gcparams[LUA_GCPN];
+/* Garbage collector for one VM. */
+typedef struct GC {
+  l_mem totalbytes;  /* number of bytes currently allocated + debt */
+  l_mem debt;  /* bytes counted but not yet allocated */
+  l_mem marked;  /* bytes marked in a GC cycle */
+  l_mem majorminor;  /* auxiliary counter to control major-minor shifts */
+  lu_byte params[LUA_GCPN];
   lu_byte currentwhite;
-  lu_byte gcstate;  /* state of garbage collector */
-  lu_byte gckind;  /* kind of GC running */
-  lu_byte gcstopem;  /* stops emergency collections */
-  lu_byte gcstp;  /* control whether GC is running */
-  lu_byte gcemergency;  /* true if this is an emergency collection */
+  lu_byte state;  /* state of garbage collector */
+  lu_byte kind;  /* kind of GC running */
+  lu_byte stopemergency;  /* stops emergency collections */
+  lu_byte stopflags;  /* control whether GC is running */
+  lu_byte emergency;  /* true if this is an emergency collection */
   GCObject *allgc;  /* list of all collectable objects */
   GCObject **sweepgc;  /* current position of sweep in list */
   GCObject *finobj;  /* list of collectable objects with finalizers */
@@ -359,6 +310,41 @@ typedef struct global_State {
   GCObject *finobjsur;  /* list of survival objects with finalizers */
   GCObject *finobjold1;  /* list of old1 objects with finalizers */
   GCObject *finobjrold;  /* list of really old objects with finalizers */
+} GC;
+
+
+struct lua_State {
+  CommonHeader;
+  lu_byte allowhook;
+  TStatus status;
+  StkIdRel top;  /* first free slot in the stack */
+  CallInfo *ci;  /* call info for current function */
+  StkIdRel stack_last;  /* end of stack (last element + 1) */
+  StkIdRel stack;  /* stack base */
+  UpVal *openupval;  /* list of open upvalues in this stack */
+  StkIdRel tbclist;  /* list of to-be-closed variables */
+  GCObject *gclist;  /* link when this stack is on a gray list */
+  struct lua_longjmp *errorJmp;  /* current error recover point */
+  CallInfo base_ci;  /* CallInfo for first level (C host) */
+  volatile lua_Hook hook;
+  ptrdiff_t errfunc;  /* current error handling function (stack index) */
+  l_uint32 nCcalls;  /* number of nested non-yieldable or C calls */
+  int oldpc;  /* last pc traced */
+  int nci;  /* number of items in 'ci' list */
+  int basehookcount;
+  int hookcount;
+  volatile l_signalT hookmask;
+  struct {  /* info about transferred values (for call/return hooks) */
+    int ftransfer;  /* offset of first value transferred */
+    int ntransfer;  /* number of values transferred */
+  } transferinfo;
+  GC gc;
+  lua_Alloc frealloc;  /* function to reallocate memory */
+  void *ud;  /* auxiliary data to 'frealloc' */
+  stringtable strt;  /* hash table for strings */
+  TValue l_registry;
+  TValue nilvalue;  /* a nil value */
+  unsigned int seed;  /* randomized seed for hashes */
   lua_CFunction panic;  /* to be called in unprotected errors */
   TString *memerrmsg;  /* message for memory-allocation errors */
   TString *tmname[TM_N];  /* array with tag-method names */
@@ -366,22 +352,16 @@ typedef struct global_State {
   TString *strcache[STRCACHE_N][STRCACHE_M];  /* cache for strings in API */
   lua_WarnFunction warnf;  /* warning function */
   void *ud_warn;         /* auxiliary data to 'warnf' */
-  LX state;  /* execution state with its extra space */
-} global_State;
-
-
-#define G(L)	(L->l_G)
-#define Gstate(g)	(&(g)->state.l)
+};
 
 /* A host entry cannot replace a call or a protected operation in progress. */
 #define isrunning(L)  ((L)->errorJmp != NULL || \
                        ((L)->status == LUA_OK && (L)->ci != &(L)->base_ci))
 
 /*
-** 'g->nilvalue' being a nil value flags that the state was completely
-** build.
+** 'nilvalue' is nil once the state has been completely built.
 */
-#define completestate(g)	ttisnil(&g->nilvalue)
+#define completestate(L)	ttisnil(&(L)->nilvalue)
 
 
 /*
@@ -433,11 +413,6 @@ union GCUnion {
 	check_exp(novariant((v)->tt) >= LUA_TSTRING, cast(GCObject*, v))
 
 
-/* actual number of total memory allocated */
-#define gettotalbytes(g)	((g)->GCtotalbytes - (g)->GCdebt)
-
-
-LUAI_FUNC void lua_state_setdebt (global_State *g, l_mem debt);
 LUAI_FUNC lu_mem lua_state_statesize (lua_State *L);
 LUAI_FUNC CallInfo *lua_state_extendCI (lua_State *L, int err);
 LUAI_FUNC void lua_state_shrinkCI (lua_State *L);

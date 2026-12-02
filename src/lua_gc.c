@@ -48,8 +48,8 @@
 
 
 /* macro to erase all color bits then set only the current white bit */
-#define makewhite(g,x)	\
-  (x->marked = cast_byte((x->marked & ~maskcolors) | lua_gc_white(g)))
+#define makewhite(gc,x)	\
+  (x->marked = cast_byte((x->marked & ~maskcolors) | lua_gc_white(gc)))
 
 /* make an object gray (neither white nor black) */
 #define set2gray(x)	resetbits(x->marked, maskcolors)
@@ -78,21 +78,21 @@
 	((*getArrTag(t,i) & BIT_ISCOLLECTABLE) ? getArrVal(t,i)->gc : NULL)
 
 
-#define markvalue(g,o) { checkliveness(Gstate(g),o); \
-  if (valiswhite(o)) reallymarkobject(g,gcvalue(o)); }
+#define markvalue(L,o) { checkliveness(L,o); \
+  if (valiswhite(o)) reallymarkobject(L,gcvalue(o)); }
 
-#define markkey(g, n)	{ if keyiswhite(n) reallymarkobject(g,gckey(n)); }
+#define markkey(L, n)	{ if keyiswhite(n) reallymarkobject(L,gckey(n)); }
 
-#define markobject(g,t)	{ if (iswhite(t)) reallymarkobject(g, obj2gco(t)); }
+#define markobject(L,t)	{ if (iswhite(t)) reallymarkobject(L, obj2gco(t)); }
 
 /*
 ** mark an object that can be NULL (either because it is really optional,
 ** or it was stripped as debug info, or inside an uncompleted structure)
 */
-#define markobjectN(g,t)	{ if (t) markobject(g,t); }
+#define markobjectN(L,t)	{ if (t) markobject(L,t); }
 
 
-static void reallymarkobject (global_State *g, GCObject *o);
+static void reallymarkobject (lua_State *L, GCObject *o);
 static void atomic (lua_State *L);
 static void entersweep (lua_State *L);
 
@@ -108,6 +108,17 @@ static void entersweep (lua_State *L);
 ** one after last element in a hash array
 */
 #define gnodelast(h)	gnode(h, cast_sizet(sizenode(h)))
+
+
+/* Change the debt without changing the number of allocated bytes. */
+void lua_gc_setdebt (GC *gc, l_mem debt) {
+  l_mem bytes = gettotalbytes(gc);
+  lua_assert(bytes > 0);
+  if (debt > MAX_LMEM - bytes)
+    debt = MAX_LMEM - bytes;  /* avoid overflow in totalbytes */
+  gc->totalbytes = bytes + debt;
+  gc->debt = debt;
+}
 
 
 static l_mem objsize (GCObject *o) {
@@ -220,10 +231,10 @@ static void clearkey (Node *n) {
 ** other objects: if really collected, cannot keep them; for objects
 ** being finalized, keep them in keys, but not in values
 */
-static int iscleared (global_State *g, const GCObject *o) {
+static int iscleared (lua_State *L, const GCObject *o) {
   if (o == NULL) return 0;  /* non-collectable value */
   else if (novariant(o->tt) == LUA_TSTRING) {
-    markobject(g, o);  /* strings are 'values', so are never weak */
+    markobject(L, o);  /* strings are 'values', so are never weak */
     return 0;
   }
   else return iswhite(o);
@@ -244,19 +255,19 @@ static int iscleared (global_State *g, const GCObject *o) {
 ** white from dead.)
 */
 void lua_gc_barrier_ (lua_State *L, GCObject *o, GCObject *v) {
-  global_State *g = G(L);
-  lua_assert(isblack(o) && iswhite(v) && !isdead(g, v) && !isdead(g, o));
-  if (keepinvariant(g)) {  /* must keep invariant? */
-    reallymarkobject(g, v);  /* restore invariant */
+  GC *gc = &L->gc;
+  lua_assert(isblack(o) && iswhite(v) && !isdead(gc, v) && !isdead(gc, o));
+  if (keepinvariant(gc)) {  /* must keep invariant? */
+    reallymarkobject(L, v);  /* restore invariant */
     if (isold(o)) {
       lua_assert(!isold(v));  /* white object could not be old */
       setage(v, G_OLD0);  /* restore generational invariant */
     }
   }
   else {  /* sweep phase */
-    lua_assert(issweepphase(g));
-    if (g->gckind != KGC_GENMINOR)  /* incremental mode? */
-      makewhite(g, o);  /* mark 'o' as white to avoid other barriers */
+    lua_assert(issweepphase(gc));
+    if (gc->kind != KGC_GENMINOR)  /* incremental mode? */
+      makewhite(gc, o);  /* mark 'o' as white to avoid other barriers */
   }
 }
 
@@ -266,27 +277,26 @@ void lua_gc_barrier_ (lua_State *L, GCObject *o, GCObject *v) {
 ** pointing to a white object as gray again.
 */
 void lua_gc_barrierback_ (lua_State *L, GCObject *o) {
-  global_State *g = G(L);
-  lua_assert(isblack(o) && !isdead(g, o));
-  lua_assert((g->gckind != KGC_GENMINOR)
+  lua_assert(isblack(o) && !isdead(&L->gc, o));
+  lua_assert((L->gc.kind != KGC_GENMINOR)
           || (isold(o) && getage(o) != G_TOUCHED1));
   if (getage(o) == G_TOUCHED2)  /* already in gray list? */
     set2gray(o);  /* make it gray to become touched1 */
   else  /* link it in 'grayagain' and paint it gray */
-    linkobjgclist(o, g->grayagain);
+    linkobjgclist(o, L->gc.grayagain);
   if (isold(o))  /* generational mode? */
     setage(o, G_TOUCHED1);  /* touched in current cycle */
 }
 
 
 void lua_gc_fix (lua_State *L, GCObject *o) {
-  global_State *g = G(L);
-  lua_assert(g->allgc == o);  /* object must be 1st in 'allgc' list! */
+  GC *gc = &L->gc;
+  lua_assert(gc->allgc == o);  /* object must be 1st in 'allgc' list! */
   set2gray(o);  /* they will be gray forever */
   setage(o, G_OLD);  /* and old forever */
-  g->allgc = o->next;  /* remove object from 'allgc' list */
-  o->next = g->fixedgc;  /* link it to 'fixedgc' list */
-  g->fixedgc = o;
+  gc->allgc = o->next;  /* remove object from 'allgc' list */
+  o->next = gc->fixedgc;  /* link it to 'fixedgc' list */
+  gc->fixedgc = o;
 }
 
 
@@ -295,12 +305,11 @@ void lua_gc_fix (lua_State *L, GCObject *o) {
 ** and link it to 'allgc' list.
 */
 GCObject *lua_gc_newobj (lua_State *L, lu_byte tt, size_t sz) {
-  global_State *g = G(L);
   GCObject *o = cast(GCObject *, lua_mem_newobject(L, novariant(tt), sz));
-  o->marked = lua_gc_white(g);
+  o->marked = lua_gc_white(&L->gc);
   o->tt = tt;
-  o->next = g->allgc;
-  g->allgc = o;
+  o->next = L->gc.allgc;
+  L->gc.allgc = o;
   return o;
 }
 
@@ -326,8 +335,8 @@ GCObject *lua_gc_newobj (lua_State *L, lu_byte tt, size_t sz) {
 ** for at most two levels: An upvalue cannot refer to another upvalue
 ** (only closures can), and a userdata's metatable must be a table.
 */
-static void reallymarkobject (global_State *g, GCObject *o) {
-  g->GCmarked += objsize(o);
+static void reallymarkobject (lua_State *L, GCObject *o) {
+  L->gc.marked += objsize(o);
   switch (o->tt) {
     case LUA_VSHRSTR:
     case LUA_VLNGSTR: {
@@ -340,13 +349,13 @@ static void reallymarkobject (global_State *g, GCObject *o) {
         set2gray(uv);  /* open upvalues are kept gray */
       else
         set2black(uv);  /* closed upvalues are visited here */
-      markvalue(g, uv->v.p);  /* mark its content */
+      markvalue(L, uv->v.p);  /* mark its content */
       break;
     }
     case LUA_VUSERDATA: {
       Udata *u = gco2u(o);
       if (u->nuvalue == 0) {  /* no user values? */
-        markobjectN(g, u->metatable);  /* mark its metatable */
+        markobjectN(L, u->metatable);  /* mark its metatable */
         set2black(u);  /* nothing else to mark */
         break;
       }
@@ -354,7 +363,7 @@ static void reallymarkobject (global_State *g, GCObject *o) {
     }  /* FALLTHROUGH */
     case LUA_VLCL: case LUA_VCCL: case LUA_VTABLE:
     case LUA_TSTATE: case LUA_VPROTO: {
-      linkobjgclist(o, g->gray);  /* to be visited later */
+      linkobjgclist(o, L->gc.gray);  /* to be visited later */
       break;
     }
     default: lua_assert(0); break;
@@ -365,41 +374,41 @@ static void reallymarkobject (global_State *g, GCObject *o) {
 /*
 ** mark metamethods for basic types
 */
-static void markmt (global_State *g) {
+static void markmt (lua_State *L) {
   int i;
   for (i=0; i < LUA_NUMTYPES; i++)
-    markobjectN(g, g->mt[i]);
+    markobjectN(L, L->mt[i]);
 }
 
 
 /*
 ** mark all objects in list of being-finalized
 */
-static void markbeingfnz (global_State *g) {
+static void markbeingfnz (lua_State *L) {
   GCObject *o;
-  for (o = g->tobefnz; o != NULL; o = o->next)
-    markobject(g, o);
+  for (o = L->gc.tobefnz; o != NULL; o = o->next)
+    markobject(L, o);
 }
 
 
-static void cleargraylists (global_State *g) {
-  g->gray = g->grayagain = NULL;
-  g->weak = g->allweak = g->ephemeron = NULL;
+static void cleargraylists (GC *gc) {
+  gc->gray = gc->grayagain = NULL;
+  gc->weak = gc->allweak = gc->ephemeron = NULL;
 }
 
 
 /*
 ** mark root set and reset all gray lists, to start a new collection.
-** 'GCmarked' is initialized to count the total number of live bytes
+** 'gc->marked' is initialized to count the total number of live bytes
 ** during a cycle.
 */
-static void restartcollection (global_State *g) {
-  cleargraylists(g);
-  g->GCmarked = 0;
-  markobject(g, Gstate(g));
-  markvalue(g, &g->l_registry);
-  markmt(g);
-  markbeingfnz(g);  /* mark any finalizing object left from previous cycle */
+static void restartcollection (lua_State *L) {
+  cleargraylists(&L->gc);
+  L->gc.marked = 0;
+  markobject(L, L);
+  markvalue(L, &L->l_registry);
+  markmt(L);
+  markbeingfnz(L);  /* mark any finalizing object left from previous cycle */
 }
 
 /* }====================================================== */
@@ -423,10 +432,10 @@ static void restartcollection (global_State *g) {
 ** This function is a no-op in incremental mode, as objects cannot be
 ** marked as touched in that mode.
 */
-static void genlink (global_State *g, GCObject *o) {
+static void genlink (GC *gc, GCObject *o) {
   lua_assert(isblack(o));
   if (getage(o) == G_TOUCHED1) {  /* touched in this cycle? */
-    linkobjgclist(o, g->grayagain);  /* link it back in 'grayagain' */
+    linkobjgclist(o, gc->grayagain);  /* link it back in 'grayagain' */
   }  /* everything else do not need to be linked back */
   else if (getage(o) == G_TOUCHED2)
     setage(o, G_OLD);  /* advance age */
@@ -440,7 +449,8 @@ static void genlink (global_State *g, GCObject *o) {
 ** put it in 'weak' list, to be cleared; otherwise, call 'genlink'
 ** to check table age in generational mode.
 */
-static void traverseweakvalue (global_State *g, Table *h) {
+static void traverseweakvalue (lua_State *L, Table *h) {
+  GC *gc = &L->gc;
   Node *n, *limit = gnodelast(h);
   /* if there is array part, assume it may have white values (it is not
      worth traversing it now just to check) */
@@ -450,24 +460,24 @@ static void traverseweakvalue (global_State *g, Table *h) {
       clearkey(n);  /* clear its key */
     else {
       lua_assert(!keyisnil(n));
-      markkey(g, n);
-      if (!hasclears && iscleared(g, gcvalueN(gval(n))))  /* a white value? */
+      markkey(L, n);
+      if (!hasclears && iscleared(L, gcvalueN(gval(n))))  /* a white value? */
         hasclears = 1;  /* table will have to be cleared */
     }
   }
-  if (g->gcstate == GCSpropagate)
-    linkgclist(h, g->grayagain);  /* must retraverse it in atomic phase */
+  if (gc->state == GCSpropagate)
+    linkgclist(h, gc->grayagain);  /* must retraverse it in atomic phase */
   else if (hasclears)
-      linkgclist(h, g->weak);  /* has to be cleared later */
+      linkgclist(h, gc->weak);  /* has to be cleared later */
   else
-    genlink(g, obj2gco(h));
+    genlink(gc, obj2gco(h));
 }
 
 
 /*
 ** Traverse the array part of a table.
 */
-static int traversearray (global_State *g, Table *h) {
+static int traversearray (lua_State *L, Table *h) {
   unsigned asize = h->asize;
   int marked = 0;  /* true if some object is marked in this traversal */
   unsigned i;
@@ -475,7 +485,7 @@ static int traversearray (global_State *g, Table *h) {
     GCObject *o = gcvalarr(h, i);
     if (o != NULL && iswhite(o)) {
       marked = 1;
-      reallymarkobject(g, o);
+      reallymarkobject(L, o);
     }
   }
   return marked;
@@ -494,62 +504,63 @@ static int traversearray (global_State *g, Table *h) {
 ** must be kept in some gray list for post-processing; this is done
 ** by 'genlink'.
 */
-static int traverseephemeron (global_State *g, Table *h, int inv) {
+static int traverseephemeron (lua_State *L, Table *h, int inv) {
+  GC *gc = &L->gc;
   int hasclears = 0;  /* true if table has white keys */
   int hasww = 0;  /* true if table has entry "white-key -> white-value" */
   unsigned int i;
   unsigned int nsize = sizenode(h);
-  int marked = traversearray(g, h);  /* traverse array part */
+  int marked = traversearray(L, h);  /* traverse array part */
   /* traverse hash part; if 'inv', traverse descending
      (see 'convergeephemerons') */
   for (i = 0; i < nsize; i++) {
     Node *n = inv ? gnode(h, nsize - 1 - i) : gnode(h, i);
     if (isempty(gval(n)))  /* entry is empty? */
       clearkey(n);  /* clear its key */
-    else if (iscleared(g, gckeyN(n))) {  /* key is not marked (yet)? */
+    else if (iscleared(L, gckeyN(n))) {  /* key is not marked (yet)? */
       hasclears = 1;  /* table must be cleared */
       if (valiswhite(gval(n)))  /* value not marked yet? */
         hasww = 1;  /* white-white entry */
     }
     else if (valiswhite(gval(n))) {  /* value not marked yet? */
       marked = 1;
-      reallymarkobject(g, gcvalue(gval(n)));  /* mark it now */
+      reallymarkobject(L, gcvalue(gval(n)));  /* mark it now */
     }
   }
   /* link table into proper list */
-  if (g->gcstate == GCSpropagate)
-    linkgclist(h, g->grayagain);  /* must retraverse it in atomic phase */
+  if (gc->state == GCSpropagate)
+    linkgclist(h, gc->grayagain);  /* must retraverse it in atomic phase */
   else if (hasww)  /* table has white->white entries? */
-    linkgclist(h, g->ephemeron);  /* have to propagate again */
+    linkgclist(h, gc->ephemeron);  /* have to propagate again */
   else if (hasclears)  /* table has white keys? */
-    linkgclist(h, g->allweak);  /* may have to clean white keys */
+    linkgclist(h, gc->allweak);  /* may have to clean white keys */
   else
-    genlink(g, obj2gco(h));  /* check whether collector still needs to see it */
+    genlink(gc, obj2gco(h));  /* check whether collector still needs to see it */
   return marked;
 }
 
 
-static void traversestrongtable (global_State *g, Table *h) {
+static void traversestrongtable (lua_State *L, Table *h) {
   Node *n, *limit = gnodelast(h);
-  traversearray(g, h);
+  traversearray(L, h);
   for (n = gnode(h, 0); n < limit; n++) {  /* traverse hash part */
     if (isempty(gval(n)))  /* entry is empty? */
       clearkey(n);  /* clear its key */
     else {
       lua_assert(!keyisnil(n));
-      markkey(g, n);
-      markvalue(g, gval(n));
+      markkey(L, n);
+      markvalue(L, gval(n));
     }
   }
-  genlink(g, obj2gco(h));
+  genlink(&L->gc, obj2gco(h));
 }
 
 
 /*
 ** (result & 1) iff weak values; (result & 2) iff weak keys.
 */
-static int getmode (global_State *g, Table *h) {
-  const TValue *mode = gfasttm(g, h->metatable, TM_MODE);
+static int getmode (lua_State *L, Table *h) {
+  const TValue *mode = fasttm(L, h->metatable, TM_MODE);
   if (mode == NULL || !ttisstring(mode))
     return 0;  /* ignore non-string modes */
   else {
@@ -561,35 +572,35 @@ static int getmode (global_State *g, Table *h) {
 }
 
 
-static l_mem traversetable (global_State *g, Table *h) {
-  markobjectN(g, h->metatable);
-  switch (getmode(g, h)) {
+static l_mem traversetable (lua_State *L, Table *h) {
+  markobjectN(L, h->metatable);
+  switch (getmode(L, h)) {
     case 0:  /* not weak */
-      traversestrongtable(g, h);
+      traversestrongtable(L, h);
       break;
     case 1:  /* weak values */
-      traverseweakvalue(g, h);
+      traverseweakvalue(L, h);
       break;
     case 2:  /* weak keys */
-      traverseephemeron(g, h, 0);
+      traverseephemeron(L, h, 0);
       break;
     case 3:  /* all weak; nothing to traverse */
-      if (g->gcstate == GCSpropagate)
-        linkgclist(h, g->grayagain);  /* must visit again its metatable */
+      if (L->gc.state == GCSpropagate)
+        linkgclist(h, L->gc.grayagain);  /* must visit again its metatable */
       else
-        linkgclist(h, g->allweak);  /* must clear collected entries */
+        linkgclist(h, L->gc.allweak);  /* must clear collected entries */
       break;
   }
   return cast(l_mem, 1 + 2*sizenode(h) + h->asize);
 }
 
 
-static l_mem traverseudata (global_State *g, Udata *u) {
+static l_mem traverseudata (lua_State *L, Udata *u) {
   int i;
-  markobjectN(g, u->metatable);  /* mark its metatable */
+  markobjectN(L, u->metatable);  /* mark its metatable */
   for (i = 0; i < u->nuvalue; i++)
-    markvalue(g, &u->uv[i].uv);
-  genlink(g, obj2gco(u));
+    markvalue(L, &u->uv[i].uv);
+  genlink(&L->gc, obj2gco(u));
   return 1 + u->nuvalue;
 }
 
@@ -599,25 +610,25 @@ static l_mem traverseudata (global_State *g, Udata *u) {
 ** arrays can be larger than needed; the extra slots are filled with
 ** NULL, so the use of 'markobjectN')
 */
-static l_mem traverseproto (global_State *g, Proto *f) {
+static l_mem traverseproto (lua_State *L, Proto *f) {
   int i;
-  markobjectN(g, f->source);
+  markobjectN(L, f->source);
   for (i = 0; i < f->sizek; i++)  /* mark literals */
-    markvalue(g, &f->k[i]);
+    markvalue(L, &f->k[i]);
   for (i = 0; i < f->sizeupvalues; i++)  /* mark upvalue names */
-    markobjectN(g, f->upvalues[i].name);
+    markobjectN(L, f->upvalues[i].name);
   for (i = 0; i < f->sizep; i++)  /* mark nested protos */
-    markobjectN(g, f->p[i]);
+    markobjectN(L, f->p[i]);
   for (i = 0; i < f->sizelocvars; i++)  /* mark local-variable names */
-    markobjectN(g, f->locvars[i].varname);
+    markobjectN(L, f->locvars[i].varname);
   return 1 + f->sizek + f->sizeupvalues + f->sizep + f->sizelocvars;
 }
 
 
-static l_mem traverseCclosure (global_State *g, CClosure *cl) {
+static l_mem traverseCclosure (lua_State *L, CClosure *cl) {
   int i;
   for (i = 0; i < cl->nupvalues; i++)  /* mark its upvalues */
-    markvalue(g, &cl->upvalue[i]);
+    markvalue(L, &cl->upvalue[i]);
   return 1 + cl->nupvalues;
 }
 
@@ -625,12 +636,12 @@ static l_mem traverseCclosure (global_State *g, CClosure *cl) {
 ** Traverse a Lua closure, marking its prototype and its upvalues.
 ** (Both can be NULL while closure is being created.)
 */
-static l_mem traverseLclosure (global_State *g, LClosure *cl) {
+static l_mem traverseLclosure (lua_State *L, LClosure *cl) {
   int i;
-  markobjectN(g, cl->p);  /* mark its prototype */
+  markobjectN(L, cl->p);  /* mark its prototype */
   for (i = 0; i < cl->nupvalues; i++) {  /* visit its upvalues */
     UpVal *uv = cl->upvals[i];
-    markobjectN(g, uv);  /* mark upvalue */
+    markobjectN(L, uv);  /* mark upvalue */
   }
   return 1 + cl->nupvalues;
 }
@@ -643,19 +654,19 @@ static l_mem traverseLclosure (global_State *g, LClosure *cl) {
 ** clear unused slots so they cannot refer to dead objects.
 */
 static l_mem traversestack (lua_State *L) {
-  global_State *g = G(L);
+  GC *gc = &L->gc;
   UpVal *uv;
   StkId o = L->stack.p;
-  if (isold(L) || g->gcstate == GCSpropagate)
-    linkgclist(L, g->grayagain);
+  if (isold(L) || gc->state == GCSpropagate)
+    linkgclist(L, gc->grayagain);
   if (o == NULL)
     return 0;  /* stack not completely built yet */
   for (; o < L->top.p; o++)  /* mark live elements in the stack */
-    markvalue(g, s2v(o));
+    markvalue(L, s2v(o));
   for (uv = L->openupval; uv != NULL; uv = uv->u.open.next)
-    markobject(g, uv);  /* open upvalues cannot be collected */
-  if (g->gcstate == GCSatomic) {  /* final traversal? */
-    if (!g->gcemergency)
+    markobject(L, uv);  /* open upvalues cannot be collected */
+  if (gc->state == GCSatomic) {  /* final traversal? */
+    if (!gc->emergency)
       lua_do_shrinkstack(L);  /* do not change stack in emergency cycle */
     for (o = L->top.p; o < L->stack_last.p + EXTRA_STACK; o++)
       setnilvalue2s(o);  /* clear dead stack slice */
@@ -668,25 +679,25 @@ static l_mem traversestack (lua_State *L) {
 ** traverse one gray object, turning it to black. Return an estimate
 ** of the number of slots traversed.
 */
-static l_mem propagatemark (global_State *g) {
-  GCObject *o = g->gray;
+static l_mem propagatemark (lua_State *L) {
+  GCObject *o = L->gc.gray;
   nw2black(o);
-  g->gray = *getgclist(o);  /* remove from 'gray' list */
+  L->gc.gray = *getgclist(o);  /* remove from 'gray' list */
   switch (o->tt) {
-    case LUA_VTABLE: return traversetable(g, gco2t(o));
-    case LUA_VUSERDATA: return traverseudata(g, gco2u(o));
-    case LUA_VLCL: return traverseLclosure(g, gco2lcl(o));
-    case LUA_VCCL: return traverseCclosure(g, gco2ccl(o));
-    case LUA_VPROTO: return traverseproto(g, gco2p(o));
+    case LUA_VTABLE: return traversetable(L, gco2t(o));
+    case LUA_VUSERDATA: return traverseudata(L, gco2u(o));
+    case LUA_VLCL: return traverseLclosure(L, gco2lcl(o));
+    case LUA_VCCL: return traverseCclosure(L, gco2ccl(o));
+    case LUA_VPROTO: return traverseproto(L, gco2p(o));
     case LUA_TSTATE: return traversestack(gco2state(o));
     default: lua_assert(0); return 0;
   }
 }
 
 
-static void propagateall (global_State *g) {
-  while (g->gray)
-    propagatemark(g);
+static void propagateall (lua_State *L) {
+  while (L->gc.gray)
+    propagatemark(L);
 }
 
 
@@ -696,20 +707,20 @@ static void propagateall (global_State *g) {
 ** inverts the direction of the traversals, trying to speed up
 ** convergence on chains in the same table.
 */
-static void convergeephemerons (global_State *g) {
+static void convergeephemerons (lua_State *L) {
   int changed;
   int dir = 0;
   do {
     GCObject *w;
-    GCObject *next = g->ephemeron;  /* get ephemeron list */
-    g->ephemeron = NULL;  /* tables may return to this list when traversed */
+    GCObject *next = L->gc.ephemeron;  /* get ephemeron list */
+    L->gc.ephemeron = NULL;  /* tables may return to this list when traversed */
     changed = 0;
     while ((w = next) != NULL) {  /* for each ephemeron table */
       Table *h = gco2t(w);
       next = h->gclist;  /* list is rebuilt during loop */
       nw2black(h);  /* out of the list (for now) */
-      if (traverseephemeron(g, h, dir)) {  /* marked some value? */
-        propagateall(g);  /* propagate changes */
+      if (traverseephemeron(L, h, dir)) {  /* marked some value? */
+        propagateall(L);  /* propagate changes */
         changed = 1;  /* will have to revisit all ephemeron tables */
       }
     }
@@ -730,13 +741,13 @@ static void convergeephemerons (global_State *g) {
 /*
 ** clear entries with unmarked keys from all weaktables in list 'l'
 */
-static void clearbykeys (global_State *g, GCObject *l) {
+static void clearbykeys (lua_State *L, GCObject *l) {
   for (; l; l = gco2t(l)->gclist) {
     Table *h = gco2t(l);
     Node *limit = gnodelast(h);
     Node *n;
     for (n = gnode(h, 0); n < limit; n++) {
-      if (iscleared(g, gckeyN(n)))  /* unmarked key? */
+      if (iscleared(L, gckeyN(n)))  /* unmarked key? */
         setempty(gval(n));  /* remove entry */
       if (isempty(gval(n)))  /* is entry empty? */
         clearkey(n);  /* clear its key */
@@ -749,7 +760,7 @@ static void clearbykeys (global_State *g, GCObject *l) {
 ** clear entries with unmarked values from all weaktables in list 'l' up
 ** to element 'f'
 */
-static void clearbyvalues (global_State *g, GCObject *l, GCObject *f) {
+static void clearbyvalues (lua_State *L, GCObject *l, GCObject *f) {
   for (; l != f; l = gco2t(l)->gclist) {
     Table *h = gco2t(l);
     Node *n, *limit = gnodelast(h);
@@ -757,11 +768,11 @@ static void clearbyvalues (global_State *g, GCObject *l, GCObject *f) {
     unsigned int asize = h->asize;
     for (i = 0; i < asize; i++) {
       GCObject *o = gcvalarr(h, i);
-      if (iscleared(g, o))  /* value was collected? */
+      if (iscleared(L, o))  /* value was collected? */
         *getArrTag(h, i) = LUA_VEMPTY;  /* remove entry */
     }
     for (n = gnode(h, 0); n < limit; n++) {
-      if (iscleared(g, gcvalueN(gval(n))))  /* unmarked value? */
+      if (iscleared(L, gcvalueN(gval(n))))  /* unmarked value? */
         setempty(gval(n));  /* remove entry */
       if (isempty(gval(n)))  /* is entry empty? */
         clearkey(n);  /* clear its key */
@@ -778,7 +789,7 @@ static void freeupval (lua_State *L, UpVal *uv) {
 
 
 static void freeobj (lua_State *L, GCObject *o) {
-  assert_code(l_mem newmem = gettotalbytes(G(L)) - objsize(o));
+  assert_code(l_mem newmem = gettotalbytes(&L->gc) - objsize(o));
   switch (o->tt) {
     case LUA_VPROTO:
       lua_func_freeproto(L, gco2p(o));
@@ -819,7 +830,7 @@ static void freeobj (lua_State *L, GCObject *o) {
     }
     default: lua_assert(0);
   }
-  lua_assert(gettotalbytes(G(L)) == newmem);
+  lua_assert(gettotalbytes(&L->gc) == newmem);
 }
 
 
@@ -831,9 +842,8 @@ static void freeobj (lua_State *L, GCObject *o) {
 ** NULL if list is finished.
 */
 static GCObject **sweeplist (lua_State *L, GCObject **p, l_mem countin) {
-  global_State *g = G(L);
-  int ow = otherwhite(g);
-  int white = lua_gc_white(g);  /* current white */
+  int ow = otherwhite(&L->gc);
+  int white = lua_gc_white(&L->gc);  /* current white */
   while (*p != NULL && countin-- > 0) {
     GCObject *curr = *p;
     int marked = curr->marked;
@@ -873,10 +883,10 @@ static GCObject **sweeptolive (lua_State *L, GCObject **p) {
 /*
 ** If possible, shrink string table.
 */
-static void checkSizes (lua_State *L, global_State *g) {
-  if (!g->gcemergency) {
-    if (g->strt.nuse < g->strt.size / 4)  /* string table too big? */
-      lua_string_resize(L, g->strt.size / 2);
+static void checkSizes (lua_State *L) {
+  if (!L->gc.emergency) {
+    if (L->strt.nuse < L->strt.size / 4)  /* string table too big? */
+      lua_string_resize(L, L->strt.size / 2);
   }
 }
 
@@ -885,17 +895,17 @@ static void checkSizes (lua_State *L, global_State *g) {
 ** Get the next udata to be finalized from the 'tobefnz' list, and
 ** link it back into the 'allgc' list.
 */
-static GCObject *udata2finalize (global_State *g) {
-  GCObject *o = g->tobefnz;  /* get first element */
+static GCObject *udata2finalize (GC *gc) {
+  GCObject *o = gc->tobefnz;  /* get first element */
   lua_assert(tofinalize(o));
-  g->tobefnz = o->next;  /* remove it from 'tobefnz' list */
-  o->next = g->allgc;  /* return it to 'allgc' list */
-  g->allgc = o;
+  gc->tobefnz = o->next;  /* remove it from 'tobefnz' list */
+  o->next = gc->allgc;  /* return it to 'allgc' list */
+  gc->allgc = o;
   resetbit(o->marked, FINALIZEDBIT);  /* object is "normal" again */
-  if (issweepphase(g))
-    makewhite(g, o);  /* "sweep" object */
+  if (issweepphase(gc))
+    makewhite(gc, o);  /* "sweep" object */
   else if (getage(o) == G_OLD1)
-    g->firstold1 = o;  /* it is the first OLD1 object in the list */
+    gc->firstold1 = o;  /* it is the first OLD1 object in the list */
   return o;
 }
 
@@ -907,18 +917,18 @@ static void dothecall (lua_State *L, void *ud) {
 
 
 static void GCTM (lua_State *L) {
-  global_State *g = G(L);
+  GC *gc = &L->gc;
   const TValue *tm;
   TValue v;
-  lua_assert(!g->gcemergency);
-  setgcovalue(L, &v, udata2finalize(g));
+  lua_assert(!gc->emergency);
+  setgcovalue(L, &v, udata2finalize(gc));
   tm = lua_tm_gettmbyobj(L, &v, TM_GC);
   if (!notm(tm)) {  /* is there a finalizer? */
     TStatus status;
     TStatus oldstatus = L->status;
     lu_byte oldah = L->allowhook;
-    lu_byte oldgcstp  = g->gcstp;
-    g->gcstp |= GCSTPGC;  /* avoid GC steps */
+    lu_byte oldgcstp  = gc->stopflags;
+    gc->stopflags |= GCSTPGC;  /* avoid GC steps */
     L->allowhook = 0;  /* stop debug hooks during GC metamethod */
     setobj2s(L, L->top.p++, tm);  /* push finalizer... */
     setobj2s(L, L->top.p++, &v);  /* ... and its argument */
@@ -928,7 +938,7 @@ static void GCTM (lua_State *L) {
     L->status = oldstatus;
     L->ci->callstatus &= ~CIST_FIN;  /* not running a finalizer anymore */
     L->allowhook = oldah;  /* restore hooks */
-    g->gcstp = oldgcstp;  /* restore state */
+    gc->stopflags = oldgcstp;  /* restore state */
     if (l_unlikely(status != LUA_OK)) {  /* error while running __gc? */
       lua_state_warnerror(L, "__gc");
       L->top.p--;  /* pops error object */
@@ -941,8 +951,7 @@ static void GCTM (lua_State *L) {
 ** call all pending finalizers
 */
 static void callallpendingfinalizers (lua_State *L) {
-  global_State *g = G(L);
-  while (g->tobefnz)
+  while (L->gc.tobefnz)
     GCTM(L);
 }
 
@@ -964,17 +973,17 @@ static GCObject **findlast (GCObject **p) {
 ** don't need to be traversed. In incremental mode, 'finobjold1' is NULL,
 ** so the whole list is traversed.)
 */
-static void separatetobefnz (global_State *g, int all) {
+static void separatetobefnz (GC *gc, int all) {
   GCObject *curr;
-  GCObject **p = &g->finobj;
-  GCObject **lastnext = findlast(&g->tobefnz);
-  while ((curr = *p) != g->finobjold1) {  /* traverse all finalizable objects */
+  GCObject **p = &gc->finobj;
+  GCObject **lastnext = findlast(&gc->tobefnz);
+  while ((curr = *p) != gc->finobjold1) {  /* traverse all finalizable objects */
     lua_assert(tofinalize(curr));
     if (!(iswhite(curr) || all))  /* not being collected? */
       p = &curr->next;  /* don't bother with it */
     else {
-      if (curr == g->finobjsur)  /* removing 'finobjsur'? */
-        g->finobjsur = curr->next;  /* correct it */
+      if (curr == gc->finobjsur)  /* removing 'finobjsur'? */
+        gc->finobjsur = curr->next;  /* correct it */
       *p = curr->next;  /* remove 'curr' from 'finobj' list */
       curr->next = *lastnext;  /* link at the end of 'tobefnz' list */
       *lastnext = curr;
@@ -997,11 +1006,11 @@ static void checkpointer (GCObject **p, GCObject *o) {
 ** Correct pointers to objects inside 'allgc' list when
 ** object 'o' is being removed from the list.
 */
-static void correctpointers (global_State *g, GCObject *o) {
-  checkpointer(&g->survival, o);
-  checkpointer(&g->old1, o);
-  checkpointer(&g->reallyold, o);
-  checkpointer(&g->firstold1, o);
+static void correctpointers (GC *gc, GCObject *o) {
+  checkpointer(&gc->survival, o);
+  checkpointer(&gc->old1, o);
+  checkpointer(&gc->reallyold, o);
+  checkpointer(&gc->firstold1, o);
 }
 
 
@@ -1010,25 +1019,25 @@ static void correctpointers (global_State *g, GCObject *o) {
 ** search the list to find it) and link it in 'finobj' list.
 */
 void lua_gc_checkfinalizer (lua_State *L, GCObject *o, Table *mt) {
-  global_State *g = G(L);
+  GC *gc = &L->gc;
   if (tofinalize(o) ||                 /* obj. is already marked... */
-      gfasttm(g, mt, TM_GC) == NULL ||    /* or has no finalizer... */
-      (g->gcstp & GCSTPCLS))                   /* or closing state? */
+      fasttm(L, mt, TM_GC) == NULL ||    /* or has no finalizer... */
+      (gc->stopflags & GCSTPCLS))                   /* or closing state? */
     return;  /* nothing to be done */
   else {  /* move 'o' to 'finobj' list */
     GCObject **p;
-    if (issweepphase(g)) {
-      makewhite(g, o);  /* "sweep" object 'o' */
-      if (g->sweepgc == &o->next)  /* should not remove 'sweepgc' object */
-        g->sweepgc = sweeptolive(L, g->sweepgc);  /* change 'sweepgc' */
+    if (issweepphase(gc)) {
+      makewhite(gc, o);  /* "sweep" object 'o' */
+      if (gc->sweepgc == &o->next)  /* should not remove 'sweepgc' object */
+        gc->sweepgc = sweeptolive(L, gc->sweepgc);  /* change 'sweepgc' */
     }
     else
-      correctpointers(g, o);
+      correctpointers(gc, o);
     /* search for pointer pointing to 'o' */
-    for (p = &g->allgc; *p != o; p = &(*p)->next) { /* empty */ }
+    for (p = &gc->allgc; *p != o; p = &(*p)->next) { /* empty */ }
     *p = o->next;  /* remove 'o' from 'allgc' list */
-    o->next = g->finobj;  /* link it in 'finobj' list */
-    g->finobj = o;
+    o->next = gc->finobj;  /* link it in 'finobj' list */
+    gc->finobj = o;
     l_setbit(o->marked, FINALIZEDBIT);  /* mark it as such */
   }
 }
@@ -1043,18 +1052,10 @@ void lua_gc_checkfinalizer (lua_State *L, GCObject *o, Table *mt) {
 */
 
 /*
-** Fields 'GCmarked' and 'GCmajorminor' are used to control the pace and
-** the mode of the collector. They play several roles, depending on the
-** mode of the collector:
-** * KGC_INC:
-**     GCmarked: number of marked bytes during a cycle.
-**     GCmajorminor: not used.
-** * KGC_GENMINOR
-**     GCmarked: number of bytes that became old since last major collection.
-**     GCmajorminor: number of bytes marked in last major collection.
-** * KGC_GENMAJOR
-**     GCmarked: number of bytes that became old since last major collection.
-**     GCmajorminor: number of bytes marked in last major collection.
+** 'marked' counts bytes marked in the current incremental or major
+** cycle. In minor mode it counts bytes that became old since the last
+** major collection. 'majorminor' records the baseline used to decide
+** when to switch between minor and major collections.
 */
 
 
@@ -1063,11 +1064,11 @@ void lua_gc_checkfinalizer (lua_State *L, GCObject *o, Table *mt) {
 ** cycle will start when number of bytes in use hits the threshold of
 ** approximately (marked * pause / 100).
 */
-static void setpause (global_State *g) {
-  l_mem threshold = applygcparam(g, PAUSE, g->GCmarked);
-  l_mem debt = threshold - gettotalbytes(g);
+static void setpause (GC *gc) {
+  l_mem threshold = applygcparam(gc, PAUSE, gc->marked);
+  l_mem debt = threshold - gettotalbytes(gc);
   if (debt < 0) debt = 0;
-  lua_state_setdebt(g, debt);
+  lua_gc_setdebt(gc, debt);
 }
 
 
@@ -1078,10 +1079,9 @@ static void setpause (global_State *g) {
 */
 static void sweep2old (lua_State *L, GCObject **p) {
   GCObject *curr;
-  global_State *g = G(L);
   while ((curr = *p) != NULL) {
     if (iswhite(curr)) {  /* is 'curr' dead? */
-      lua_assert(isdead(g, curr));
+      lua_assert(isdead(&L->gc, curr));
       *p = curr->next;  /* remove 'curr' from list */
       freeobj(L, curr);  /* erase 'curr' */
     }
@@ -1089,7 +1089,7 @@ static void sweep2old (lua_State *L, GCObject **p) {
       setage(curr, G_OLD);
       if (curr->tt == LUA_TSTATE) {
         lua_assert(curr == obj2gco(L));
-        linkgclist(L, g->grayagain);
+        linkgclist(L, L->gc.grayagain);
       }
       else if (curr->tt == LUA_VUPVAL && upisopen(gco2upv(curr)))
         set2gray(curr);  /* open upvalues are always gray */
@@ -1112,7 +1112,7 @@ static void sweep2old (lua_State *L, GCObject **p) {
 ** here.  They will all be advanced in 'correctgraylist'. That function
 ** will also remove objects turned white here from any gray list.
 */
-static GCObject **sweepgen (lua_State *L, global_State *g, GCObject **p,
+static GCObject **sweepgen (lua_State *L, GCObject **p,
                             GCObject *limit, GCObject **pfirstold1,
                             l_mem *paddedold) {
   static const lu_byte nextage[] = {
@@ -1125,11 +1125,11 @@ static GCObject **sweepgen (lua_State *L, global_State *g, GCObject **p,
     G_TOUCHED2   /* from G_TOUCHED2 (do not change) */
   };
   l_mem addedold = 0;
-  int white = lua_gc_white(g);
+  int white = lua_gc_white(&L->gc);
   GCObject *curr;
   while ((curr = *p) != limit) {
     if (iswhite(curr)) {  /* is 'curr' dead? */
-      lua_assert(!isold(curr) && isdead(g, curr));
+      lua_assert(!isold(curr) && isdead(&L->gc, curr));
       *p = curr->next;  /* remove 'curr' from list */
       freeobj(L, curr);  /* erase 'curr' */
     }
@@ -1200,13 +1200,13 @@ static GCObject **correctgraylist (GCObject **p) {
 /*
 ** Correct all gray lists, coalescing them into 'grayagain'.
 */
-static void correctgraylists (global_State *g) {
-  GCObject **list = correctgraylist(&g->grayagain);
-  *list = g->weak; g->weak = NULL;
+static void correctgraylists (GC *gc) {
+  GCObject **list = correctgraylist(&gc->grayagain);
+  *list = gc->weak; gc->weak = NULL;
   list = correctgraylist(list);
-  *list = g->allweak; g->allweak = NULL;
+  *list = gc->allweak; gc->allweak = NULL;
   list = correctgraylist(list);
-  *list = g->ephemeron; g->ephemeron = NULL;
+  *list = gc->ephemeron; gc->ephemeron = NULL;
   correctgraylist(list);
 }
 
@@ -1216,14 +1216,14 @@ static void correctgraylists (global_State *g) {
 ** Gray objects are already in some gray list, and so will be visited in
 ** the atomic step.
 */
-static void markold (global_State *g, GCObject *from, GCObject *to) {
+static void markold (lua_State *L, GCObject *from, GCObject *to) {
   GCObject *p;
   for (p = from; p != to; p = p->next) {
     if (getage(p) == G_OLD1) {
       lua_assert(!iswhite(p));
       setage(p, G_OLD);  /* now they are old */
       if (isblack(p))
-        reallymarkobject(g, p);
+        reallymarkobject(L, p);
     }
   }
 }
@@ -1232,11 +1232,12 @@ static void markold (global_State *g, GCObject *from, GCObject *to) {
 /*
 ** Finish a young-generation collection.
 */
-static void finishgencycle (lua_State *L, global_State *g) {
-  correctgraylists(g);
-  checkSizes(L, g);
-  g->gcstate = GCSpropagate;  /* skip restart */
-  if (g->tobefnz != NULL && !g->gcemergency && lua_do_checkminstack(L))
+static void finishgencycle (lua_State *L) {
+  GC *gc = &L->gc;
+  correctgraylists(gc);
+  checkSizes(L);
+  gc->state = GCSpropagate;  /* skip restart */
+  if (gc->tobefnz != NULL && !gc->emergency && lua_do_checkminstack(L))
     callallpendingfinalizers(L);
 }
 
@@ -1246,28 +1247,29 @@ static void finishgencycle (lua_State *L, global_State *g) {
 ** the "sweep all" state to clear all objects, which are mostly black
 ** in generational mode.
 */
-static void minor2inc (lua_State *L, global_State *g, lu_byte kind) {
-  g->GCmajorminor = g->GCmarked;  /* number of live bytes */
-  g->gckind = kind;
-  g->reallyold = g->old1 = g->survival = NULL;
-  g->finobjrold = g->finobjold1 = g->finobjsur = NULL;
+static void minor2inc (lua_State *L, lu_byte kind) {
+  GC *gc = &L->gc;
+  gc->majorminor = gc->marked;  /* number of live bytes */
+  gc->kind = kind;
+  gc->reallyold = gc->old1 = gc->survival = NULL;
+  gc->finobjrold = gc->finobjold1 = gc->finobjsur = NULL;
   entersweep(L);  /* continue as an incremental cycle */
   /* set a debt equal to the step size */
-  lua_state_setdebt(g, applygcparam(g, STEPSIZE, 100));
+  lua_gc_setdebt(gc, applygcparam(gc, STEPSIZE, 100));
 }
 
 
 /*
 ** Decide whether to shift to major mode. It shifts if the accumulated
-** number of added old bytes (counted in 'GCmarked') is larger than
+** number of added old bytes (counted in 'marked') is larger than
 ** 'minormajor'% of the number of lived bytes after the last major
-** collection. (This number is kept in 'GCmajorminor'.)
+** collection. (This number is kept in 'majorminor'.)
 */
-static int checkminormajor (global_State *g) {
-  l_mem limit = applygcparam(g, MINORMAJOR, g->GCmajorminor);
+static int checkminormajor (GC *gc) {
+  l_mem limit = applygcparam(gc, MINORMAJOR, gc->majorminor);
   if (limit == 0)
     return 0;  /* special case: 'minormajor' 0 stops major collections */
-  return (g->GCmarked >= limit);
+  return (gc->marked >= limit);
 }
 
 /*
@@ -1275,51 +1277,52 @@ static int checkminormajor (global_State *g) {
 ** atomic step. Then, check whether to continue in minor mode. If so,
 ** sweep all lists and advance pointers. Finally, finish the collection.
 */
-static void youngcollection (lua_State *L, global_State *g) {
+static void youngcollection (lua_State *L) {
+  GC *gc = &L->gc;
   l_mem addedold1 = 0;
-  l_mem marked = g->GCmarked;  /* preserve 'g->GCmarked' */
+  l_mem marked = gc->marked;  /* preserve 'gc->marked' */
   GCObject **psurvival;  /* to point to first non-dead survival object */
   GCObject *dummy;  /* dummy out parameter to 'sweepgen' */
-  lua_assert(g->gcstate == GCSpropagate);
-  if (g->firstold1) {  /* are there regular OLD1 objects? */
-    markold(g, g->firstold1, g->reallyold);  /* mark them */
-    g->firstold1 = NULL;  /* no more OLD1 objects (for now) */
+  lua_assert(gc->state == GCSpropagate);
+  if (gc->firstold1) {  /* are there regular OLD1 objects? */
+    markold(L, gc->firstold1, gc->reallyold);  /* mark them */
+    gc->firstold1 = NULL;  /* no more OLD1 objects (for now) */
   }
-  markold(g, g->finobj, g->finobjrold);
-  markold(g, g->tobefnz, NULL);
+  markold(L, gc->finobj, gc->finobjrold);
+  markold(L, gc->tobefnz, NULL);
 
-  atomic(L);  /* will lose 'g->marked' */
+  atomic(L);  /* changes gc->marked */
 
   /* sweep nursery and get a pointer to its last live element */
-  g->gcstate = GCSswpallgc;
-  psurvival = sweepgen(L, g, &g->allgc, g->survival, &g->firstold1, &addedold1);
+  gc->state = GCSswpallgc;
+  psurvival = sweepgen(L, &gc->allgc, gc->survival, &gc->firstold1, &addedold1);
   /* sweep 'survival' */
-  sweepgen(L, g, psurvival, g->old1, &g->firstold1, &addedold1);
-  g->reallyold = g->old1;
-  g->old1 = *psurvival;  /* 'survival' survivals are old now */
-  g->survival = g->allgc;  /* all news are survivals */
+  sweepgen(L, psurvival, gc->old1, &gc->firstold1, &addedold1);
+  gc->reallyold = gc->old1;
+  gc->old1 = *psurvival;  /* 'survival' survivals are old now */
+  gc->survival = gc->allgc;  /* all news are survivals */
 
   /* repeat for 'finobj' lists */
   dummy = NULL;  /* no 'firstold1' optimization for 'finobj' lists */
-  psurvival = sweepgen(L, g, &g->finobj, g->finobjsur, &dummy, &addedold1);
+  psurvival = sweepgen(L, &gc->finobj, gc->finobjsur, &dummy, &addedold1);
   /* sweep 'survival' */
-  sweepgen(L, g, psurvival, g->finobjold1, &dummy, &addedold1);
-  g->finobjrold = g->finobjold1;
-  g->finobjold1 = *psurvival;  /* 'survival' survivals are old now */
-  g->finobjsur = g->finobj;  /* all news are survivals */
+  sweepgen(L, psurvival, gc->finobjold1, &dummy, &addedold1);
+  gc->finobjrold = gc->finobjold1;
+  gc->finobjold1 = *psurvival;  /* 'survival' survivals are old now */
+  gc->finobjsur = gc->finobj;  /* all news are survivals */
 
-  sweepgen(L, g, &g->tobefnz, NULL, &dummy, &addedold1);
+  sweepgen(L, &gc->tobefnz, NULL, &dummy, &addedold1);
 
   /* keep total number of added old1 bytes */
-  g->GCmarked = marked + addedold1;
+  gc->marked = marked + addedold1;
 
   /* decide whether to shift to major mode */
-  if (checkminormajor(g)) {
-    minor2inc(L, g, KGC_GENMAJOR);  /* go to major mode */
-    g->GCmarked = 0;  /* avoid pause in first major cycle (see 'setpause') */
+  if (checkminormajor(gc)) {
+    minor2inc(L, KGC_GENMAJOR);  /* go to major mode */
+    gc->marked = 0;  /* avoid pause in first major cycle (see 'setpause') */
   }
   else
-    finishgencycle(L, g);  /* still in minor mode; finish it */
+    finishgencycle(L);  /* still in minor mode; finish it */
 }
 
 
@@ -1328,36 +1331,37 @@ static void youngcollection (lua_State *L, global_State *g) {
 ** generational mode. The sweeps remove dead objects and turn all
 ** surviving objects to old. Only the execution stack goes back to 'grayagain'.
 */
-static void atomic2gen (lua_State *L, global_State *g) {
-  cleargraylists(g);
+static void atomic2gen (lua_State *L) {
+  GC *gc = &L->gc;
+  cleargraylists(gc);
   /* sweep all elements making them old */
-  g->gcstate = GCSswpallgc;
-  sweep2old(L, &g->allgc);
+  gc->state = GCSswpallgc;
+  sweep2old(L, &gc->allgc);
   /* everything alive now is old */
-  g->reallyold = g->old1 = g->survival = g->allgc;
-  g->firstold1 = NULL;  /* there are no OLD1 objects anywhere */
+  gc->reallyold = gc->old1 = gc->survival = gc->allgc;
+  gc->firstold1 = NULL;  /* there are no OLD1 objects anywhere */
 
   /* repeat for 'finobj' lists */
-  sweep2old(L, &g->finobj);
-  g->finobjrold = g->finobjold1 = g->finobjsur = g->finobj;
+  sweep2old(L, &gc->finobj);
+  gc->finobjrold = gc->finobjold1 = gc->finobjsur = gc->finobj;
 
-  sweep2old(L, &g->tobefnz);
+  sweep2old(L, &gc->tobefnz);
 
-  g->gckind = KGC_GENMINOR;
-  g->GCmajorminor = g->GCmarked;  /* "base" for number of bytes */
-  g->GCmarked = 0;  /* to count the number of added old1 bytes */
-  finishgencycle(L, g);
+  gc->kind = KGC_GENMINOR;
+  gc->majorminor = gc->marked;  /* "base" for number of bytes */
+  gc->marked = 0;  /* to count the number of added old1 bytes */
+  finishgencycle(L);
 }
 
 
 /*
 ** Set debt for the next minor collection, which will happen when
 ** total number of bytes grows 'genminormul'% in relation to
-** the base, GCmajorminor, which is the number of bytes being used
+** the base, 'majorminor', which is the number of bytes being used
 ** after the last major collection.
 */
-static void setminordebt (global_State *g) {
-  lua_state_setdebt(g, applygcparam(g, MINORMUL, g->GCmajorminor));
+static void setminordebt (GC *gc) {
+  lua_gc_setdebt(gc, applygcparam(gc, MINORMUL, gc->majorminor));
 }
 
 
@@ -1367,12 +1371,12 @@ static void setminordebt (global_State *g) {
 ** are cleared. Then, turn all objects into old and finishes the
 ** collection.
 */
-static void entergen (lua_State *L, global_State *g) {
+static void entergen (lua_State *L) {
   lua_gc_runtilstate(L, GCSpause, 1);  /* prepare to start a new cycle */
   lua_gc_runtilstate(L, GCSpropagate, 1);  /* start new cycle */
   atomic(L);  /* propagates all and then do the atomic stuff */
-  atomic2gen(L, g);
-  setminordebt(g);  /* set debt assuming next cycle will be minor */
+  atomic2gen(L);
+  setminordebt(&L->gc);  /* set debt assuming next cycle will be minor */
 }
 
 
@@ -1380,15 +1384,14 @@ static void entergen (lua_State *L, global_State *g) {
 ** Change collector mode to 'newmode'.
 */
 void lua_gc_changemode (lua_State *L, int newmode) {
-  global_State *g = G(L);
-  if (g->gckind == KGC_GENMAJOR)  /* doing major collections? */
-    g->gckind = KGC_INC;  /* already incremental but in name */
-  if (newmode != g->gckind) {  /* does it need to change? */
+  if (L->gc.kind == KGC_GENMAJOR)  /* doing major collections? */
+    L->gc.kind = KGC_INC;  /* already incremental but in name */
+  if (newmode != L->gc.kind) {  /* does it need to change? */
     if (newmode == KGC_INC)  /* entering incremental mode? */
-      minor2inc(L, g, KGC_INC);  /* entering incremental mode */
+      minor2inc(L, KGC_INC);  /* entering incremental mode */
     else {
       lua_assert(newmode == KGC_GENMINOR);
-      entergen(L, g);
+      entergen(L);
     }
   }
 }
@@ -1397,9 +1400,9 @@ void lua_gc_changemode (lua_State *L, int newmode) {
 /*
 ** Does a full collection in generational mode.
 */
-static void fullgen (lua_State *L, global_State *g) {
-  minor2inc(L, g, KGC_INC);
-  entergen(L, g);
+static void fullgen (lua_State *L) {
+  minor2inc(L, KGC_INC);
+  entergen(L);
 }
 
 
@@ -1410,20 +1413,21 @@ static void fullgen (lua_State *L, global_State *g) {
 ** is greater than 'majorminor'% of the number of bytes added
 ** since the last collection ('addedbytes').
 */
-static int checkmajorminor (lua_State *L, global_State *g) {
-  if (g->gckind == KGC_GENMAJOR) {  /* generational mode? */
-    l_mem numbytes = gettotalbytes(g);
-    l_mem addedbytes = numbytes - g->GCmajorminor;
+static int checkmajorminor (lua_State *L) {
+  GC *gc = &L->gc;
+  if (gc->kind == KGC_GENMAJOR) {  /* generational mode? */
+    l_mem numbytes = gettotalbytes(gc);
+    l_mem addedbytes = numbytes - gc->majorminor;
     l_mem limit = (addedbytes < 0) ? 0
-                                   : applygcparam(g, MAJORMINOR, addedbytes);
-    l_mem tobecollected = numbytes - g->GCmarked;
+                                   : applygcparam(gc, MAJORMINOR, addedbytes);
+    l_mem tobecollected = numbytes - gc->marked;
     if (tobecollected > limit) {
-      atomic2gen(L, g);  /* return to generational mode */
-      setminordebt(g);
+      atomic2gen(L);  /* return to generational mode */
+      setminordebt(gc);
       return 1;  /* exit incremental collection */
     }
   }
-  g->GCmajorminor = g->GCmarked;  /* prepare for next collection */
+  gc->majorminor = gc->marked;  /* prepare for next collection */
   return 0;  /* stay doing incremental collections */
 }
 
@@ -1445,10 +1449,10 @@ static int checkmajorminor (lua_State *L, global_State *g) {
 ** real sweep.
 */
 static void entersweep (lua_State *L) {
-  global_State *g = G(L);
-  g->gcstate = GCSswpallgc;
-  lua_assert(g->sweepgc == NULL);
-  g->sweepgc = sweeptolive(L, &g->allgc);
+  GC *gc = &L->gc;
+  gc->state = GCSswpallgc;
+  lua_assert(gc->sweepgc == NULL);
+  gc->sweepgc = sweeptolive(L, &gc->allgc);
 }
 
 
@@ -1470,53 +1474,53 @@ static void deletelist (lua_State *L, GCObject *p, GCObject *limit) {
 ** then free all objects except the state itself.
 */
 void lua_gc_freeallobjects (lua_State *L) {
-  global_State *g = G(L);
-  g->gcstp = GCSTPCLS;  /* no extra finalizers after here */
+  GC *gc = &L->gc;
+  gc->stopflags = GCSTPCLS;  /* no extra finalizers after here */
   lua_gc_changemode(L, KGC_INC);
-  separatetobefnz(g, 1);  /* separate all objects with finalizers */
-  lua_assert(g->finobj == NULL);
+  separatetobefnz(gc, 1);  /* separate all objects with finalizers */
+  lua_assert(gc->finobj == NULL);
   callallpendingfinalizers(L);
-  deletelist(L, g->allgc, obj2gco(Gstate(g)));
-  lua_assert(g->finobj == NULL);  /* no new finalizers */
-  deletelist(L, g->fixedgc, NULL);  /* collect fixed objects */
-  lua_assert(g->strt.nuse == 0);
+  deletelist(L, gc->allgc, obj2gco(L));
+  lua_assert(gc->finobj == NULL);  /* no new finalizers */
+  deletelist(L, gc->fixedgc, NULL);  /* collect fixed objects */
+  lua_assert(L->strt.nuse == 0);
 }
 
 
 static void atomic (lua_State *L) {
-  global_State *g = G(L);
+  GC *gc = &L->gc;
   GCObject *origweak, *origall;
-  GCObject *grayagain = g->grayagain;  /* save original list */
-  g->grayagain = NULL;
-  lua_assert(g->ephemeron == NULL && g->weak == NULL);
-  lua_assert(!iswhite(Gstate(g)));
-  g->gcstate = GCSatomic;
+  GCObject *grayagain = gc->grayagain;  /* save original list */
+  gc->grayagain = NULL;
+  lua_assert(gc->ephemeron == NULL && gc->weak == NULL);
+  lua_assert(!iswhite(L));
+  gc->state = GCSatomic;
   /* registry and global metatables may be changed by API */
-  markvalue(g, &g->l_registry);
-  markmt(g);  /* mark global metatables */
-  propagateall(g);  /* empties 'gray' list */
-  g->gray = grayagain;
-  propagateall(g);  /* traverse 'grayagain' list */
-  convergeephemerons(g);
+  markvalue(L, &L->l_registry);
+  markmt(L);  /* mark global metatables */
+  propagateall(L);  /* empties 'gray' list */
+  gc->gray = grayagain;
+  propagateall(L);  /* traverse 'grayagain' list */
+  convergeephemerons(L);
   /* at this point, all strongly accessible objects are marked. */
   /* Clear values from weak tables, before checking finalizers */
-  clearbyvalues(g, g->weak, NULL);
-  clearbyvalues(g, g->allweak, NULL);
-  origweak = g->weak; origall = g->allweak;
-  separatetobefnz(g, 0);  /* separate objects to be finalized */
-  markbeingfnz(g);  /* mark objects that will be finalized */
-  propagateall(g);  /* remark, to propagate 'resurrection' */
-  convergeephemerons(g);
+  clearbyvalues(L, gc->weak, NULL);
+  clearbyvalues(L, gc->allweak, NULL);
+  origweak = gc->weak; origall = gc->allweak;
+  separatetobefnz(gc, 0);  /* separate objects to be finalized */
+  markbeingfnz(L);  /* mark objects that will be finalized */
+  propagateall(L);  /* remark, to propagate 'resurrection' */
+  convergeephemerons(L);
   /* at this point, all resurrected objects are marked. */
   /* remove dead objects from weak tables */
-  clearbykeys(g, g->ephemeron);  /* clear keys from all ephemeron */
-  clearbykeys(g, g->allweak);  /* clear keys from all 'allweak' */
+  clearbykeys(L, gc->ephemeron);  /* clear keys from all ephemeron */
+  clearbykeys(L, gc->allweak);  /* clear keys from all 'allweak' */
   /* clear values from resurrected weak tables */
-  clearbyvalues(g, g->weak, origweak);
-  clearbyvalues(g, g->allweak, origall);
-  lua_string_clearcache(g);
-  g->currentwhite = cast_byte(otherwhite(g));  /* flip current white */
-  lua_assert(g->gray == NULL);
+  clearbyvalues(L, gc->weak, origweak);
+  clearbyvalues(L, gc->allweak, origall);
+  lua_string_clearcache(L);
+  gc->currentwhite = cast_byte(otherwhite(gc));  /* flip current white */
+  lua_assert(gc->gray == NULL);
 }
 
 
@@ -1524,13 +1528,14 @@ static void atomic (lua_State *L) {
 ** Do a sweep step. The normal case (not fast) sweeps at most GCSWEEPMAX
 ** elements. The fast case sweeps the whole list.
 */
-static void sweepstep (lua_State *L, global_State *g,
-                       lu_byte nextstate, GCObject **nextlist, int fast) {
-  if (g->sweepgc)
-    g->sweepgc = sweeplist(L, g->sweepgc, fast ? MAX_LMEM : GCSWEEPMAX);
+static void sweepstep (lua_State *L, lu_byte nextstate, GCObject **nextlist,
+                       int fast) {
+  GC *gc = &L->gc;
+  if (gc->sweepgc)
+    gc->sweepgc = sweeplist(L, gc->sweepgc, fast ? MAX_LMEM : GCSWEEPMAX);
   else {  /* enter next state */
-    g->gcstate = nextstate;
-    g->sweepgc = nextlist;
+    gc->state = nextstate;
+    gc->sweepgc = nextlist;
   }
 }
 
@@ -1554,29 +1559,29 @@ static void sweepstep (lua_State *L, global_State *g,
 
 
 static l_mem singlestep (lua_State *L, int fast) {
-  global_State *g = G(L);
+  GC *gc = &L->gc;
   l_mem stepresult;
-  lua_assert(!g->gcstopem);  /* collector is not reentrant */
-  g->gcstopem = 1;  /* no emergency collections while collecting */
-  switch (g->gcstate) {
+  lua_assert(!gc->stopemergency);  /* collector is not reentrant */
+  gc->stopemergency = 1;  /* no emergency collections while collecting */
+  switch (gc->state) {
     case GCSpause: {
-      restartcollection(g);
-      g->gcstate = GCSpropagate;
+      restartcollection(L);
+      gc->state = GCSpropagate;
       stepresult = 1;
       break;
     }
     case GCSpropagate: {
-      if (fast || g->gray == NULL) {
-        g->gcstate = GCSenteratomic;  /* finish propagate phase */
+      if (fast || gc->gray == NULL) {
+        gc->state = GCSenteratomic;  /* finish propagate phase */
         stepresult = 1;
       }
       else
-        stepresult = propagatemark(g);  /* traverse one gray object */
+        stepresult = propagatemark(L);  /* traverse one gray object */
       break;
     }
     case GCSenteratomic: {
       atomic(L);
-      if (checkmajorminor(L, g))
+      if (checkmajorminor(L))
         stepresult = step2minor;
       else {
         entersweep(L);
@@ -1585,42 +1590,42 @@ static l_mem singlestep (lua_State *L, int fast) {
       break;
     }
     case GCSswpallgc: {  /* sweep "regular" objects */
-      sweepstep(L, g, GCSswpfinobj, &g->finobj, fast);
+      sweepstep(L, GCSswpfinobj, &gc->finobj, fast);
       stepresult = GCSWEEPMAX;
       break;
     }
     case GCSswpfinobj: {  /* sweep objects with finalizers */
-      sweepstep(L, g, GCSswptobefnz, &g->tobefnz, fast);
+      sweepstep(L, GCSswptobefnz, &gc->tobefnz, fast);
       stepresult = GCSWEEPMAX;
       break;
     }
     case GCSswptobefnz: {  /* sweep objects to be finalized */
-      sweepstep(L, g, GCSswpend, NULL, fast);
+      sweepstep(L, GCSswpend, NULL, fast);
       stepresult = GCSWEEPMAX;
       break;
     }
     case GCSswpend: {  /* finish sweeps */
-      checkSizes(L, g);
-      g->gcstate = GCScallfin;
+      checkSizes(L);
+      gc->state = GCScallfin;
       stepresult = GCSWEEPMAX;
       break;
     }
     case GCScallfin: {  /* call finalizers */
-      if (g->tobefnz && !g->gcemergency && lua_do_checkminstack(L)) {
-        g->gcstopem = 0;  /* ok collections during finalizers */
+      if (gc->tobefnz && !gc->emergency && lua_do_checkminstack(L)) {
+        gc->stopemergency = 0;  /* ok collections during finalizers */
         GCTM(L);  /* call one finalizer */
         stepresult = CWUFIN;
       }
       else {  /* no more finalizers or emergency mode or not enough stack
                  to run finalizers */
-        g->gcstate = GCSpause;  /* finish collection */
+        gc->state = GCSpause;  /* finish collection */
         stepresult = step2pause;
       }
       break;
     }
     default: lua_assert(0); return 0;
   }
-  g->gcstopem = 0;
+  gc->stopemergency = 0;
   return stepresult;
 }
 
@@ -1631,9 +1636,8 @@ static l_mem singlestep (lua_State *L, int fast) {
 ** here is always true.)
 */
 void lua_gc_runtilstate (lua_State *L, int state, int fast) {
-  global_State *g = G(L);
-  lua_assert(g->gckind == KGC_INC);
-  while (state != g->gcstate)
+  lua_assert(L->gc.kind == KGC_INC);
+  while (state != L->gc.state)
     singlestep(L, fast);
 }
 
@@ -1646,9 +1650,10 @@ void lua_gc_runtilstate (lua_State *L, int state, int fast) {
 ** finishing a cycle (pause state). Finally, it sets the debt that
 ** controls when next step will be performed.
 */
-static void incstep (lua_State *L, global_State *g) {
-  l_mem stepsize = applygcparam(g, STEPSIZE, 100);
-  l_mem work2do = applygcparam(g, STEPMUL, stepsize / cast_int(sizeof(void*)));
+static void incstep (lua_State *L) {
+  GC *gc = &L->gc;
+  l_mem stepsize = applygcparam(gc, STEPSIZE, 100);
+  l_mem work2do = applygcparam(gc, STEPMUL, stepsize / cast_int(sizeof(void*)));
   l_mem stres;
   int fast = (work2do == 0);  /* special case: do a full collection */
   do {  /* repeat until enough work */
@@ -1660,10 +1665,10 @@ static void incstep (lua_State *L, global_State *g) {
     else
       work2do -= stres;
   } while (fast || work2do > 0);
-  if (g->gcstate == GCSpause)
-    setpause(g);  /* pause until next cycle */
+  if (gc->state == GCSpause)
+    setpause(gc);  /* pause until next cycle */
   else
-    lua_state_setdebt(g, stepsize);
+    lua_gc_setdebt(gc, stepsize);
 }
 
 
@@ -1677,21 +1682,21 @@ static void incstep (lua_State *L, global_State *g) {
 ** at every single check.)
 */
 void lua_gc_step (lua_State *L) {
-  global_State *g = G(L);
-  lua_assert(!g->gcemergency);
-  if (!gcrunning(g)) {  /* not running? */
-    if (g->gcstp & GCSTPUSR)  /* stopped by the user? */
-      lua_state_setdebt(g, 20000);
+  GC *gc = &L->gc;
+  lua_assert(!gc->emergency);
+  if (!gcrunning(gc)) {  /* not running? */
+    if (gc->stopflags & GCSTPUSR)  /* stopped by the user? */
+      lua_gc_setdebt(gc, 20000);
   }
   else {
     luai_tracegc(L, 1);  /* for internal debugging */
-    switch (g->gckind) {
+    switch (gc->kind) {
       case KGC_INC: case KGC_GENMAJOR:
-        incstep(L, g);
+        incstep(L);
         break;
       case KGC_GENMINOR:
-        youngcollection(L, g);
-        setminordebt(g);
+        youngcollection(L);
+        setminordebt(gc);
         break;
     }
     luai_tracegc(L, 0);  /* for internal debugging */
@@ -1706,14 +1711,14 @@ void lua_gc_step (lua_State *L) {
 ** to sweep all objects to turn them back to white (as white has not
 ** changed, nothing will be collected).
 */
-static void fullinc (lua_State *L, global_State *g) {
-  if (keepinvariant(g))  /* black objects? */
+static void fullinc (lua_State *L) {
+  if (keepinvariant(&L->gc))  /* black objects? */
     entersweep(L); /* sweep everything to turn them back to white */
   /* finish any pending sweep phase to start a new cycle */
   lua_gc_runtilstate(L, GCSpause, 1);
   lua_gc_runtilstate(L, GCScallfin, 1);  /* run up to finalizers */
   lua_gc_runtilstate(L, GCSpause, 1);  /* finish collection */
-  setpause(g);
+  setpause(&L->gc);
 }
 
 
@@ -1723,19 +1728,19 @@ static void fullinc (lua_State *L, global_State *g) {
 ** unexpected ways (running finalizers and shrinking some structures).
 */
 void lua_gc_fullgc (lua_State *L, int isemergency) {
-  global_State *g = G(L);
-  lua_assert(!g->gcemergency);
-  g->gcemergency = cast_byte(isemergency);  /* set flag */
-  switch (g->gckind) {
-    case KGC_GENMINOR: fullgen(L, g); break;
-    case KGC_INC: fullinc(L, g); break;
+  GC *gc = &L->gc;
+  lua_assert(!gc->emergency);
+  gc->emergency = cast_byte(isemergency);  /* set flag */
+  switch (gc->kind) {
+    case KGC_GENMINOR: fullgen(L); break;
+    case KGC_INC: fullinc(L); break;
     case KGC_GENMAJOR:
-      g->gckind = KGC_INC;
-      fullinc(L, g);
-      g->gckind = KGC_GENMAJOR;
+      gc->kind = KGC_INC;
+      fullinc(L);
+      gc->kind = KGC_GENMAJOR;
       break;
   }
-  g->gcemergency = 0;
+  gc->emergency = 0;
 }
 
 /* }====================================================== */

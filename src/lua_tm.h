@@ -62,10 +62,8 @@ typedef enum {
 
 #define checknoTM(mt,e)	((mt) == NULL || (mt)->flags & (1u<<(e)))
 
-#define gfasttm(g,mt,e)  \
-  (checknoTM(mt, e) ? NULL : lua_tm_gettm_(mt, e, (g)->tmname[e]))
-
-#define fasttm(l,mt,e)	gfasttm(G(l), mt, e)
+#define fasttm(L,mt,e)  \
+  (checknoTM(mt, e) ? NULL : lua_tm_gettm_(mt, e, (L)->tmname[e]))
 
 #define ttypename(x)	lua_tm_typenames_[(x) + 1]
 

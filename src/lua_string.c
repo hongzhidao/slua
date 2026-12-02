@@ -93,7 +93,7 @@ static void tablerehash (TString **vect, int osize, int nsize) {
 ** correctly.)
 */
 void lua_string_resize (lua_State *L, int nsize) {
-  stringtable *tb = &G(L)->strt;
+  stringtable *tb = &L->strt;
   int osize = tb->size;
   TString **newvect;
   if (nsize < osize)  /* shrinking table? */
@@ -117,12 +117,12 @@ void lua_string_resize (lua_State *L, int nsize) {
 ** Clear API string cache. (Entries cannot be empty, so fill them with
 ** a non-collectable string.)
 */
-void lua_string_clearcache (global_State *g) {
+void lua_string_clearcache (lua_State *L) {
   int i, j;
   for (i = 0; i < STRCACHE_N; i++)
     for (j = 0; j < STRCACHE_M; j++) {
-      if (iswhite(g->strcache[i][j]))  /* will entry be collected? */
-        g->strcache[i][j] = g->memerrmsg;  /* replace it with something fixed */
+      if (iswhite(L->strcache[i][j]))  /* will entry be collected? */
+        L->strcache[i][j] = L->memerrmsg;  /* replace it with something fixed */
     }
 }
 
@@ -131,18 +131,17 @@ void lua_string_clearcache (global_State *g) {
 ** Initialize the string table and the string cache
 */
 void lua_string_init (lua_State *L) {
-  global_State *g = G(L);
   int i, j;
-  stringtable *tb = &G(L)->strt;
+  stringtable *tb = &L->strt;
   tb->hash = lua_mem_newvector(L, MINSTRTABSIZE, TString*);
   tablerehash(tb->hash, 0, MINSTRTABSIZE);  /* clear array */
   tb->size = MINSTRTABSIZE;
   /* pre-create memory-error message */
-  g->memerrmsg = lua_string_newliteral(L, MEMERRMSG);
-  lua_gc_fix(L, obj2gco(g->memerrmsg));  /* it should never be collected */
+  L->memerrmsg = lua_string_newliteral(L, MEMERRMSG);
+  lua_gc_fix(L, obj2gco(L->memerrmsg));  /* it should never be collected */
   for (i = 0; i < STRCACHE_N; i++)  /* fill cache with valid strings */
     for (j = 0; j < STRCACHE_M; j++)
-      g->strcache[i][j] = g->memerrmsg;
+      L->strcache[i][j] = L->memerrmsg;
 }
 
 
@@ -178,7 +177,7 @@ static TString *createstrobj (lua_State *L, size_t totalsize, lu_byte tag,
 
 TString *lua_string_createlngstrobj (lua_State *L, size_t l) {
   size_t totalsize = lua_string_sizelngstr(l, LSTRREG);
-  TString *ts = createstrobj(L, totalsize, LUA_VLNGSTR, G(L)->seed);
+  TString *ts = createstrobj(L, totalsize, LUA_VLNGSTR, L->seed);
   ts->u.lnglen = l;
   ts->shrlen = LSTRREG;  /* signals that it is a regular long string */
   ts->contents = cast_charp(ts) + offsetof(TString, falloc);
@@ -188,7 +187,7 @@ TString *lua_string_createlngstrobj (lua_State *L, size_t l) {
 
 
 void lua_string_remove (lua_State *L, TString *ts) {
-  stringtable *tb = &G(L)->strt;
+  stringtable *tb = &L->strt;
   TString **p = &tb->hash[lmod(ts->hash, tb->size)];
   while (*p != ts)  /* find previous element */
     p = &(*p)->u.hnext;
@@ -213,16 +212,15 @@ static void growstrtab (lua_State *L, stringtable *tb) {
 */
 static TString *internshrstr (lua_State *L, const char *str, size_t l) {
   TString *ts;
-  global_State *g = G(L);
-  stringtable *tb = &g->strt;
-  unsigned int h = lua_string_hash(str, l, g->seed);
+  stringtable *tb = &L->strt;
+  unsigned int h = lua_string_hash(str, l, L->seed);
   TString **list = &tb->hash[lmod(h, tb->size)];
   lua_assert(str != NULL);  /* otherwise 'memcmp'/'memcpy' are undefined */
   for (ts = *list; ts != NULL; ts = ts->u.hnext) {
     if (l == cast_uint(ts->shrlen) &&
         (memcmp(str, getshrstr(ts), l * sizeof(char)) == 0)) {
       /* found! */
-      if (isdead(g, ts))  /* dead (but not collected yet)? */
+      if (isdead(&L->gc, ts))  /* dead (but not collected yet)? */
         changewhite(ts);  /* resurrect it */
       return ts;
     }
@@ -269,7 +267,7 @@ TString *lua_string_newlstr (lua_State *L, const char *str, size_t l) {
 TString *lua_string_new (lua_State *L, const char *str) {
   unsigned int i = point2uint(str) % STRCACHE_N;  /* hash */
   int j;
-  TString **p = G(L)->strcache[i];
+  TString **p = L->strcache[i];
   for (j = 0; j < STRCACHE_M; j++) {
     if (strcmp(str, getstr(p[j])) == 0)  /* hit? */
       return p[j];  /* that is it */
@@ -311,7 +309,7 @@ struct NewExt {
 static void f_newext (lua_State *L, void *ud) {
   struct NewExt *ne = cast(struct NewExt *, ud);
   size_t size = lua_string_sizelngstr(0, ne->kind);
-  ne->ts = createstrobj(L, size, LUA_VLNGSTR, G(L)->seed);
+  ne->ts = createstrobj(L, size, LUA_VLNGSTR, L->seed);
 }
 
 

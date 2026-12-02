@@ -44,7 +44,7 @@
 /*
 ** Macro to call the allocation function.
 */
-#define callfrealloc(g,block,os,ns)    ((*g->frealloc)(g->ud, block, os, ns))
+#define callfrealloc(L,block,os,ns)  ((*(L)->frealloc)((L)->ud, block, os, ns))
 
 
 /*
@@ -52,9 +52,9 @@
 ** collection, except when it cannot run a collection.  The GC should
 ** not be called while the state is not fully built, as the collector
 ** is not yet fully initialized. Also, it should not be called when
-** 'gcstopem' is true.
+** emergency collections are disabled.
 */
-#define cantryagain(g)	(completestate(g) && !g->gcstopem)
+#define cantryagain(L)	(completestate(L) && !(L)->gc.stopemergency)
 
 
 
@@ -65,14 +65,14 @@
 ** fail) and when it cannot try again; this fail will trigger 'tryagain'
 ** and a full GC cycle at every allocation.
 */
-static void *firsttry (global_State *g, void *block, size_t os, size_t ns) {
-  if (ns > 0 && cantryagain(g))
+static void *firsttry (lua_State *L, void *block, size_t os, size_t ns) {
+  if (ns > 0 && cantryagain(L))
     return NULL;  /* fail */
   else  /* normal allocation */
-    return callfrealloc(g, block, os, ns);
+    return callfrealloc(L, block, os, ns);
 }
 #else
-#define firsttry(g,block,os,ns)    callfrealloc(g, block, os, ns)
+#define firsttry(L,block,os,ns)    callfrealloc(L, block, os, ns)
 #endif
 
 
@@ -147,10 +147,9 @@ l_noret lua_mem_toobig (lua_State *L) {
 ** Free memory
 */
 void lua_mem_free_ (lua_State *L, void *block, size_t osize) {
-  global_State *g = G(L);
   lua_assert((osize == 0) == (block == NULL));
-  callfrealloc(g, block, osize, 0);
-  g->GCdebt += cast(l_mem, osize);
+  callfrealloc(L, block, osize, 0);
+  L->gc.debt += cast(l_mem, osize);
 }
 
 
@@ -160,10 +159,9 @@ void lua_mem_free_ (lua_State *L, void *block, size_t osize) {
 */
 static void *tryagain (lua_State *L, void *block,
                        size_t osize, size_t nsize) {
-  global_State *g = G(L);
-  if (cantryagain(g)) {
+  if (cantryagain(L)) {
     lua_gc_fullgc(L, 1);  /* try to free some memory... */
-    return callfrealloc(g, block, osize, nsize);  /* try again */
+    return callfrealloc(L, block, osize, nsize);  /* try again */
   }
   else return NULL;  /* cannot run an emergency collection */
 }
@@ -174,16 +172,15 @@ static void *tryagain (lua_State *L, void *block,
 */
 void *lua_mem_realloc_ (lua_State *L, void *block, size_t osize, size_t nsize) {
   void *newblock;
-  global_State *g = G(L);
   lua_assert((osize == 0) == (block == NULL));
-  newblock = firsttry(g, block, osize, nsize);
+  newblock = firsttry(L, block, osize, nsize);
   if (l_unlikely(newblock == NULL && nsize > 0)) {
     newblock = tryagain(L, block, osize, nsize);
     if (newblock == NULL)  /* still no memory? */
-      return NULL;  /* do not update 'GCdebt' */
+      return NULL;  /* do not update the allocation debt */
   }
   lua_assert((nsize == 0) == (newblock == NULL));
-  g->GCdebt -= cast(l_mem, nsize) - cast(l_mem, osize);
+  L->gc.debt -= cast(l_mem, nsize) - cast(l_mem, osize);
   return newblock;
 }
 
@@ -201,14 +198,13 @@ void *lua_mem_malloc_ (lua_State *L, size_t size, int tag) {
   if (size == 0)
     return NULL;  /* that's all */
   else {
-    global_State *g = G(L);
-    void *newblock = firsttry(g, NULL, cast_sizet(tag), size);
+    void *newblock = firsttry(L, NULL, cast_sizet(tag), size);
     if (l_unlikely(newblock == NULL)) {
       newblock = tryagain(L, NULL, cast_sizet(tag), size);
       if (newblock == NULL)
         lua_mem_error(L);
     }
-    g->GCdebt -= cast(l_mem, size);
+    L->gc.debt -= cast(l_mem, size);
     return newblock;
   }
 }

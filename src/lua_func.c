@@ -84,7 +84,7 @@ UpVal *lua_func_findupval (lua_State *L, StkId level) {
   UpVal **pp = &L->openupval;
   UpVal *p;
   while ((p = *pp) != NULL && uplevel(p) >= level) {  /* search for it */
-    lua_assert(!isdead(G(L), p));
+    lua_assert(!isdead(&L->gc, p));
     if (uplevel(p) == level)  /* corresponding upvalue? */
       return p;  /* return it */
     pp = &p->u.open.next;
@@ -104,7 +104,7 @@ static void callclosemethod (lua_State *L, TValue *obj, TValue *err, int yy) {
   StkId func = top;
   const TValue *tm = lua_tm_gettmbyobj(L, obj, TM_CLOSE);
   if (notm(tm))
-    tm = &G(L)->nilvalue;  /* (will raise a call error later) */
+    tm = &L->nilvalue;  /* (will raise a call error later) */
   setobj2s(L, top++, tm);  /* prepare to call metamethod... */
   setobj2s(L, top++, obj);  /* with 'self' as the 1st argument */
   if (err != NULL)  /* if there was an error... */

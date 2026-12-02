@@ -43,8 +43,8 @@
 #define GCSpause	8
 
 
-#define issweepphase(g)  \
-	(GCSswpallgc <= (g)->gcstate && (g)->gcstate <= GCSswpend)
+#define issweepphase(gc)  \
+	(GCSswpallgc <= (gc)->state && (gc)->state <= GCSswpend)
 
 
 /*
@@ -55,7 +55,7 @@
 ** are white again.
 */
 
-#define keepinvariant(g)	((g)->gcstate <= GCSatomic)
+#define keepinvariant(gc)	((gc)->state <= GCSatomic)
 
 
 /*
@@ -95,15 +95,15 @@
 
 #define tofinalize(x)	testbit((x)->marked, FINALIZEDBIT)
 
-#define otherwhite(g)	((g)->currentwhite ^ WHITEBITS)
+#define otherwhite(gc)	((gc)->currentwhite ^ WHITEBITS)
 #define isdeadm(ow,m)	((m) & (ow))
-#define isdead(g,v)	isdeadm(otherwhite(g), (v)->marked)
+#define isdead(gc,v)	isdeadm(otherwhite(gc), (v)->marked)
 
 #define changewhite(x)	((x)->marked ^= WHITEBITS)
 #define nw2black(x)  \
 	check_exp(!iswhite(x), l_setbit((x)->marked, BLACKBIT))
 
-#define lua_gc_white(g)	cast_byte((g)->currentwhite & WHITEBITS)
+#define lua_gc_white(gc)	cast_byte((gc)->currentwhite & WHITEBITS)
 
 
 /* object age in generational mode */
@@ -201,10 +201,14 @@
 #define LUAI_GCSTEPSIZE	(200 * sizeof(Table))
 
 
-#define setgcparam(g,p,v)  (g->gcparams[LUA_GCP##p] = lua_value_codeparam(v))
-#define applygcparam(g,p,x)  lua_value_applyparam(g->gcparams[LUA_GCP##p], x)
+#define setgcparam(gc,p,v)  ((gc)->params[LUA_GCP##p] = lua_value_codeparam(v))
+#define applygcparam(gc,p,x)  lua_value_applyparam((gc)->params[LUA_GCP##p], x)
 
 /* }====================================================== */
+
+
+/* Total allocated bytes, excluding the debt for the next GC step. */
+#define gettotalbytes(gc)	((gc)->totalbytes - (gc)->debt)
 
 
 /*
@@ -213,7 +217,7 @@
 #define GCSTPUSR	1  /* bit true when GC stopped by user */
 #define GCSTPGC		2  /* bit true when GC stopped by itself */
 #define GCSTPCLS	4  /* bit true when closing Lua state */
-#define gcrunning(g)	((g)->gcstp == 0)
+#define gcrunning(gc)	((gc)->stopflags == 0)
 
 
 /*
@@ -227,11 +231,11 @@
 #define condchangemem(L,pre,pos,emg)	((void)0)
 #else
 #define condchangemem(L,pre,pos,emg)  \
-	{ if (gcrunning(G(L))) { pre; lua_gc_fullgc(L, emg); pos; } }
+	{ if (gcrunning(&(L)->gc)) { pre; lua_gc_fullgc(L, emg); pos; } }
 #endif
 
 #define lua_gc_condGC(L,pre,pos) \
-	{ if (G(L)->GCdebt <= 0)  \
+	{ if ((L)->gc.debt <= 0)  \
 	  { pre; lua_gc_step(L); condchangemem(L,{},{},0); pos;} \
 	  else condchangemem(L,pre,pos,0); }
 
@@ -253,6 +257,7 @@
 	iscollectable(v) ? lua_gc_objbarrierback(L, p, gcvalue(v)) : cast_void(0))
 
 LUAI_FUNC void lua_gc_fix (lua_State *L, GCObject *o);
+LUAI_FUNC void lua_gc_setdebt (GC *gc, l_mem debt);
 LUAI_FUNC void lua_gc_freeallobjects (lua_State *L);
 LUAI_FUNC void lua_gc_step (lua_State *L);
 LUAI_FUNC void lua_gc_runtilstate (lua_State *L, int state, int fast);

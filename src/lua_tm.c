@@ -47,8 +47,8 @@ void lua_tm_init (lua_State *L) {
   };
   int i;
   for (i=0; i<TM_N; i++) {
-    G(L)->tmname[i] = lua_string_new(L, lua_tm_eventname[i]);
-    lua_gc_fix(L, obj2gco(G(L)->tmname[i]));  /* never collect these names */
+    L->tmname[i] = lua_string_new(L, lua_tm_eventname[i]);
+    lua_gc_fix(L, obj2gco(L->tmname[i]));  /* never collect these names */
   }
 }
 
@@ -78,9 +78,9 @@ const TValue *lua_tm_gettmbyobj (lua_State *L, const TValue *o, TMS event) {
       mt = uvalue(o)->metatable;
       break;
     default:
-      mt = G(L)->mt[ttype(o)];
+      mt = L->mt[ttype(o)];
   }
-  return (mt ? lua_table_Hgetshortstr(mt, G(L)->tmname[event]) : &G(L)->nilvalue);
+  return (mt ? lua_table_Hgetshortstr(mt, L->tmname[event]) : &L->nilvalue);
 }
 
 

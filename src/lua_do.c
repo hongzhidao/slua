@@ -100,7 +100,7 @@ typedef struct lua_longjmp {
 
 void lua_do_seterrorobj (lua_State *L, TStatus errcode, StkId oldtop) {
   if (errcode == LUA_ERRMEM) {  /* memory error? */
-    setsvalue2s(L, oldtop, G(L)->memerrmsg); /* reuse preregistered msg. */
+    setsvalue2s(L, oldtop, L->memerrmsg); /* reuse preregistered msg. */
   }
   else {
     lua_assert(errorstatus(errcode));  /* must be a real error */
@@ -117,11 +117,10 @@ l_noret lua_do_throw (lua_State *L, TStatus errcode) {
     LUAI_THROW(L, L->errorJmp);  /* jump to it */
   }
   else {  /* no error handler */
-    global_State *g = G(L);
     errcode = lua_state_resetstate(L, errcode);  /* close all upvalues */
     L->status = errcode;
-    if (g->panic) {  /* panic function? */
-      g->panic(L);  /* call panic function (last chance to jump out) */
+    if (L->panic) {  /* panic function? */
+      L->panic(L);  /* call panic function (last chance to jump out) */
     }
     abort();
   }
@@ -303,13 +302,13 @@ int lua_do_reallocstack (lua_State *L, int newsize, int raiseerror) {
   int i;
   StkId newstack;
   StkId oldstack = L->stack.p;
-  lu_byte oldgcstop = G(L)->gcstopem;
+  lu_byte oldgcstop = L->gc.stopemergency;
   lua_assert(newsize <= MAXSTACK || newsize == ERRORSTACKSIZE);
   relstack(L);  /* change pointers to offsets */
-  G(L)->gcstopem = 1;  /* stop emergency collection */
+  L->gc.stopemergency = 1;  /* stop emergency collection */
   newstack = lua_mem_reallocvector(L, oldstack, oldsize + EXTRA_STACK,
                                    newsize + EXTRA_STACK, StackValue);
-  G(L)->gcstopem = oldgcstop;  /* restore emergency collection */
+  L->gc.stopemergency = oldgcstop;  /* restore emergency collection */
   if (l_unlikely(newstack == NULL)) {  /* reallocation failed? */
     correctstack(L, oldstack);  /* change offsets back to pointers */
     if (raiseerror)

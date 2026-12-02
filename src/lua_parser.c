@@ -845,7 +845,7 @@ static void close_func (LexState *ls) {
   lua_mem_shrinkvector(L, f->upvalues, f->sizeupvalues, fs->nups, Upvaldesc);
   /* remove kcache table from scanner table ("weigh" its anchor) */
   sethvalue(L, &temp, fs->kcache);  /* key to be set to nil */
-  lua_table_set(L, ls->h, &temp, &G(L)->nilvalue);
+  lua_table_set(L, ls->h, &temp, &L->nilvalue);
   ls->fs = fs->prev;
   lua_gc_checkGC(L);
 }

@@ -168,6 +168,11 @@ static void independent (lua_State *L) {
   lua_pop(other, 1);
   lua_pushcfunction(L, yieldargs);
   checkresume(L, 0, LUA_YIELD, 0);
+  /* The two suspended VMs have independent collectors. */
+  lua_gc(other, LUA_GCSTOP);
+  assert(lua_gc(L, LUA_GCISRUNNING));
+  lua_gc(L, LUA_GCCOLLECT);
+  assert(!lua_gc(other, LUA_GCISRUNNING));
   lua_pushinteger(other, 20);
   checkresume(other, 1, LUA_OK, 1);
   assert(lua_tointeger(other, -1) == 20);

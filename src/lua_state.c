@@ -1,6 +1,6 @@
 /*
 ** $Id: lua_state.c $
-** Global State
+** VM state
 ** See Copyright Notice in lua.h
 */
 
@@ -8,6 +8,8 @@
 #define LUA_CORE
 
 #include "lua_prefix.h"
+
+#include <stddef.h>
 
 #include "lua.h"
 
@@ -36,19 +38,11 @@
 #endif
 
 
-/*
-** set GCdebt to a new value keeping the real number of allocated
-** objects (GCtotalobjs - GCdebt) invariant and avoiding overflows in
-** 'GCtotalobjs'.
-*/
-void lua_state_setdebt (global_State *g, l_mem debt) {
-  l_mem tb = gettotalbytes(g);
-  lua_assert(tb > 0);
-  if (debt > MAX_LMEM - tb)
-    debt = MAX_LMEM - tb;  /* will make GCtotalbytes == MAX_LMEM */
-  g->GCtotalbytes = tb + debt;
-  g->GCdebt = debt;
-}
+/* Single allocation for the host's extra space and the VM. */
+typedef struct LX {
+  lu_byte extra_[LUA_EXTRASPACE];
+  lua_State l;
+} LX;
 
 
 CallInfo *lua_state_extendCI (lua_State *L, int err) {
@@ -172,11 +166,11 @@ static void freestack (lua_State *L) {
 /*
 ** Create registry table and its predefined values
 */
-static void init_registry (lua_State *L, global_State *g) {
+static void init_registry (lua_State *L) {
   /* create registry */
   TValue aux;
   Table *registry = lua_table_new(L);
-  sethvalue(L, &g->l_registry, registry);
+  sethvalue(L, &L->l_registry, registry);
   lua_table_resize(L, registry, LUA_RIDX_LAST, 0);
   /* registry[1] = false */
   setbfvalue(&aux);
@@ -191,15 +185,14 @@ static void init_registry (lua_State *L, global_State *g) {
 ** open parts of the state that may cause memory-allocation errors.
 */
 static void f_luaopen (lua_State *L, void *ud) {
-  global_State *g = G(L);
   UNUSED(ud);
   stack_init(L);  /* init stack */
   lua_string_init(L);
   lua_tm_init(L);
   lua_lex_init(L);
-  init_registry(L, g);
-  g->gcstp = 0;  /* allow gc */
-  setnilvalue(&g->nilvalue);  /* now state is complete */
+  init_registry(L);
+  L->gc.stopflags = 0;  /* allow gc */
+  setnilvalue(&L->nilvalue);  /* now state is complete */
   luai_userstateopen(L);
 }
 
@@ -208,12 +201,13 @@ static void f_luaopen (lua_State *L, void *ud) {
 ** preinitialize a state with consistent values without allocating
 ** any memory (to avoid errors)
 */
-static void preinit_state (lua_State *L, global_State *g) {
-  G(L) = g;
+static void preinit_state (lua_State *L) {
+  int i;
   L->stack.p = NULL;
   L->ci = NULL;
   L->nci = 0;
   L->nCcalls = 0;
+  incnny(L);  /* host calls are non-yieldable outside lua_resume */
   L->errorJmp = NULL;
   L->hook = NULL;
   L->hookmask = 0;
@@ -225,6 +219,14 @@ static void preinit_state (lua_State *L, global_State *g) {
   L->errfunc = 0;
   L->oldpc = 0;
   L->base_ci.previous = L->base_ci.next = NULL;
+  L->warnf = NULL;
+  L->ud_warn = NULL;
+  L->panic = NULL;
+  L->strt.size = L->strt.nuse = 0;
+  L->strt.hash = NULL;
+  setnilvalue(&L->l_registry);
+  setivalue(&L->nilvalue, 0);  /* state is not fully built yet */
+  for (i = 0; i < LUA_NUMTYPES; i++) L->mt[i] = NULL;
 }
 
 
@@ -238,8 +240,8 @@ lu_mem lua_state_statesize (lua_State *L) {
 
 
 static void close_state (lua_State *L) {
-  global_State *g = G(L);
-  if (!completestate(g))  /* closing a partially built state? */
+  void *block = cast_charp(L) - offsetof(LX, l);  /* includes alignment padding */
+  if (!completestate(L))  /* closing a partially built state? */
     lua_gc_freeallobjects(L);  /* just collect its objects */
   else {  /* closing a fully built state */
     resetCI(L);
@@ -248,10 +250,10 @@ static void close_state (lua_State *L) {
     lua_gc_freeallobjects(L);  /* collect all objects */
     luai_userstateclose(L);
   }
-  lua_mem_freearray(L, G(L)->strt.hash, cast_sizet(G(L)->strt.size));
+  lua_mem_freearray(L, L->strt.hash, cast_sizet(L->strt.size));
   freestack(L);
-  lua_assert(gettotalbytes(g) == sizeof(global_State));
-  (*g->frealloc)(g->ud, g, sizeof(global_State), 0);  /* free main block */
+  lua_assert(gettotalbytes(&L->gc) == sizeof(LX));
+  (*L->frealloc)(L->ud, block, sizeof(LX), 0);
 }
 
 
@@ -278,51 +280,46 @@ LUA_API int lua_resetstate (lua_State *L) {
 }
 
 
-LUA_API lua_State *lua_newstate (lua_Alloc f, void *ud, unsigned seed) {
-  int i;
-  lua_State *L;
-  global_State *g = cast(global_State*,
-                       (*f)(ud, NULL, LUA_TSTATE, sizeof(global_State)));
-  if (g == NULL) return NULL;
-  L = &g->state.l;
+static void initgc (lua_State *L) {
+  GC *gc = &L->gc;
+  gc->currentwhite = bitmask(WHITE0BIT);
   L->tt = LUA_TSTATE;
-  g->currentwhite = bitmask(WHITE0BIT);
-  L->marked = lua_gc_white(g);
-  preinit_state(L, g);
-  g->allgc = obj2gco(L);  /* by now, the state is the first GC root */
+  L->marked = lua_gc_white(gc);
   L->next = NULL;
-  incnny(L);  /* host calls are non-yieldable outside lua_resume */
-  g->frealloc = f;
-  g->ud = ud;
-  g->warnf = NULL;
-  g->ud_warn = NULL;
-  g->seed = seed;
-  g->gcstp = GCSTPGC;  /* no GC while building state */
-  g->strt.size = g->strt.nuse = 0;
-  g->strt.hash = NULL;
-  setnilvalue(&g->l_registry);
-  g->panic = NULL;
-  g->gcstate = GCSpause;
-  g->gckind = KGC_INC;
-  g->gcstopem = 0;
-  g->gcemergency = 0;
-  g->finobj = g->tobefnz = g->fixedgc = NULL;
-  g->firstold1 = g->survival = g->old1 = g->reallyold = NULL;
-  g->finobjsur = g->finobjold1 = g->finobjrold = NULL;
-  g->sweepgc = NULL;
-  g->gray = g->grayagain = NULL;
-  g->weak = g->ephemeron = g->allweak = NULL;
-  g->GCtotalbytes = sizeof(global_State);
-  g->GCmarked = 0;
-  g->GCdebt = 0;
-  setivalue(&g->nilvalue, 0);  /* to signal that state is not yet built */
-  setgcparam(g, PAUSE, LUAI_GCPAUSE);
-  setgcparam(g, STEPMUL, LUAI_GCMUL);
-  setgcparam(g, STEPSIZE, LUAI_GCSTEPSIZE);
-  setgcparam(g, MINORMUL, LUAI_GENMINORMUL);
-  setgcparam(g, MINORMAJOR, LUAI_MINORMAJOR);
-  setgcparam(g, MAJORMINOR, LUAI_MAJORMINOR);
-  for (i=0; i < LUA_NUMTYPES; i++) g->mt[i] = NULL;
+  gc->allgc = obj2gco(L);  /* the VM is its own permanent root */
+  gc->stopflags = GCSTPGC;  /* no GC while building state */
+  gc->state = GCSpause;
+  gc->kind = KGC_INC;
+  gc->stopemergency = 0;
+  gc->emergency = 0;
+  gc->finobj = gc->tobefnz = gc->fixedgc = NULL;
+  gc->firstold1 = gc->survival = gc->old1 = gc->reallyold = NULL;
+  gc->finobjsur = gc->finobjold1 = gc->finobjrold = NULL;
+  gc->sweepgc = NULL;
+  gc->gray = gc->grayagain = NULL;
+  gc->weak = gc->ephemeron = gc->allweak = NULL;
+  gc->totalbytes = sizeof(LX);
+  gc->marked = gc->majorminor = 0;
+  gc->debt = 0;
+  setgcparam(gc, PAUSE, LUAI_GCPAUSE);
+  setgcparam(gc, STEPMUL, LUAI_GCMUL);
+  setgcparam(gc, STEPSIZE, LUAI_GCSTEPSIZE);
+  setgcparam(gc, MINORMUL, LUAI_GENMINORMUL);
+  setgcparam(gc, MINORMAJOR, LUAI_MINORMAJOR);
+  setgcparam(gc, MAJORMINOR, LUAI_MAJORMINOR);
+}
+
+
+LUA_API lua_State *lua_newstate (lua_Alloc f, void *ud, unsigned seed) {
+  lua_State *L;
+  LX *block = cast(LX *, (*f)(ud, NULL, LUA_TSTATE, sizeof(LX)));
+  if (block == NULL) return NULL;
+  L = &block->l;
+  L->frealloc = f;
+  L->ud = ud;
+  L->seed = seed;
+  preinit_state(L);
+  initgc(L);
   if (lua_do_rawrunprotected(L, f_luaopen, NULL) != LUA_OK) {
     /* memory allocation error: free partial state */
     close_state(L);
@@ -338,9 +335,9 @@ LUA_API void lua_close (lua_State *L) {
 
 
 void lua_state_warning (lua_State *L, const char *msg, int tocont) {
-  lua_WarnFunction wf = G(L)->warnf;
+  lua_WarnFunction wf = L->warnf;
   if (wf != NULL)
-    wf(G(L)->ud_warn, msg, tocont);
+    wf(L->ud_warn, msg, tocont);
 }
 
 

@@ -40,7 +40,7 @@ const char lua_ident[] =
 /*
 ** Test for a valid index (one that is not the 'nilvalue').
 */
-#define isvalid(L, o)	((o) != &G(L)->nilvalue)
+#define isvalid(L, o)	((o) != &(L)->nilvalue)
 
 
 /* test for pseudo index */
@@ -52,14 +52,14 @@ const char lua_ident[] =
 
 /*
 ** Convert an acceptable index to a pointer to its respective value.
-** Non-valid indices return the special nil value 'G(L)->nilvalue'.
+** Non-valid indices return the special nil value 'L->nilvalue'.
 */
 static TValue *index2value (lua_State *L, int idx) {
   CallInfo *ci = L->ci;
   if (idx > 0) {
     StkId o = ci->func.p + idx;
     api_check(L, idx <= ci->top.p - (ci->func.p + 1), "unacceptable index");
-    if (o >= L->top.p) return &G(L)->nilvalue;
+    if (o >= L->top.p) return &L->nilvalue;
     else return s2v(o);
   }
   else if (!ispseudo(idx)) {  /* negative index */
@@ -68,18 +68,18 @@ static TValue *index2value (lua_State *L, int idx) {
     return s2v(L->top.p + idx);
   }
   else if (idx == LUA_REGISTRYINDEX)
-    return &G(L)->l_registry;
+    return &L->l_registry;
   else {  /* upvalues */
     idx = LUA_REGISTRYINDEX - idx;
     api_check(L, idx <= MAXUPVAL + 1, "upvalue index too large");
     if (ttisCclosure(s2v(ci->func.p))) {  /* C closure? */
       CClosure *func = clCvalue(s2v(ci->func.p));
       return (idx <= func->nupvalues) ? &func->upvalue[idx-1]
-                                      : &G(L)->nilvalue;
+                                      : &L->nilvalue;
     }
     else {  /* light C function or Lua function (through a hook)?) */
       api_check(L, ttislcf(s2v(ci->func.p)), "caller not a C function");
-      return &G(L)->nilvalue;  /* no upvalues */
+      return &L->nilvalue;  /* no upvalues */
     }
   }
 }
@@ -122,8 +122,8 @@ LUA_API int lua_checkstack (lua_State *L, int n) {
 
 LUA_API lua_CFunction lua_atpanic (lua_State *L, lua_CFunction panicf) {
   lua_CFunction old;
-  old = G(L)->panic;
-  G(L)->panic = panicf;
+  old = L->panic;
+  L->panic = panicf;
   return old;
 }
 
@@ -607,7 +607,7 @@ static int auxgetstr (lua_State *L, const TValue *t, const char *k) {
 ** cannot collect it.
 */
 static void getGlobalTable (lua_State *L, TValue *gt) {
-  Table *registry = hvalue(&G(L)->l_registry);
+  Table *registry = hvalue(&L->l_registry);
   lu_byte tag = lua_table_getint(registry, LUA_RIDX_GLOBALS, gt);
   (void)tag;  /* avoid not-used warnings when checks are off */
   api_check(L, novariant(tag) == LUA_TTABLE, "global table must exist");
@@ -721,7 +721,7 @@ LUA_API int lua_getmetatable (lua_State *L, int objindex) {
       mt = uvalue(obj)->metatable;
       break;
     default:
-      mt = G(L)->mt[ttype(obj)];
+      mt = L->mt[ttype(obj)];
       break;
   }
   if (mt != NULL) {
@@ -881,7 +881,7 @@ LUA_API int lua_setmetatable (lua_State *L, int objindex) {
       break;
     }
     default: {
-      G(L)->mt[ttype(obj)] = mt;
+      L->mt[ttype(obj)] = mt;
       break;
     }
   }
@@ -1048,20 +1048,20 @@ LUA_API int lua_status (lua_State *L) {
 ** Garbage-collection function
 */
 LUA_API int lua_gc (lua_State *L, int what, ...) {
+  GC *gc = &L->gc;
   va_list argp;
   int res = 0;
-  global_State *g = G(L);
-  if (g->gcstp & (GCSTPGC | GCSTPCLS))  /* internal stop? */
+  if (gc->stopflags & (GCSTPGC | GCSTPCLS))  /* internal stop? */
     return -1;  /* all options are invalid when stopped */
   va_start(argp, what);
   switch (what) {
     case LUA_GCSTOP: {
-      g->gcstp = GCSTPUSR;  /* stopped by the user */
+      gc->stopflags = GCSTPUSR;  /* stopped by the user */
       break;
     }
     case LUA_GCRESTART: {
-      lua_state_setdebt(g, 0);
-      g->gcstp = 0;  /* (other bits must be zero here) */
+      lua_gc_setdebt(gc, 0);
+      gc->stopflags = 0;  /* (other bits must be zero here) */
       break;
     }
     case LUA_GCCOLLECT: {
@@ -1070,43 +1070,43 @@ LUA_API int lua_gc (lua_State *L, int what, ...) {
     }
     case LUA_GCCOUNT: {
       /* GC values are expressed in Kbytes: #bytes/2^10 */
-      res = cast_int(gettotalbytes(g) >> 10);
+      res = cast_int(gettotalbytes(gc) >> 10);
       break;
     }
     case LUA_GCCOUNTB: {
-      res = cast_int(gettotalbytes(g) & 0x3ff);
+      res = cast_int(gettotalbytes(gc) & 0x3ff);
       break;
     }
     case LUA_GCSTEP: {
-      lu_byte oldstp = g->gcstp;
+      lu_byte oldstp = gc->stopflags;
       l_mem n = cast(l_mem, va_arg(argp, size_t));
       l_mem newdebt;
       int work = 0;  /* true if GC did some work */
-      g->gcstp = 0;  /* allow GC to run (other bits must be zero here) */
+      gc->stopflags = 0;  /* allow GC to run (other bits must be zero here) */
       if (n <= 0)
         newdebt = 0;  /* force to run one basic step */
-      else if (g->GCdebt >= n - MAX_LMEM)  /* no overflow? */
-        newdebt = g->GCdebt - n;
+      else if (gc->debt >= n - MAX_LMEM)  /* no overflow? */
+        newdebt = gc->debt - n;
       else  /* overflow */
         newdebt = -MAX_LMEM;  /* set debt to mininum value */
-      lua_state_setdebt(g, newdebt);
+      lua_gc_setdebt(gc, newdebt);
       lua_gc_condGC(L, (void)0, work = 1);
-      if (work && g->gcstate == GCSpause)  /* end of cycle? */
+      if (work && gc->state == GCSpause)  /* end of cycle? */
         res = 1;  /* signal it */
-      g->gcstp = oldstp;  /* restore previous state */
+      gc->stopflags = oldstp;  /* restore previous state */
       break;
     }
     case LUA_GCISRUNNING: {
-      res = gcrunning(g);
+      res = gcrunning(gc);
       break;
     }
     case LUA_GCGEN: {
-      res = (g->gckind == KGC_INC) ? LUA_GCINC : LUA_GCGEN;
+      res = (gc->kind == KGC_INC) ? LUA_GCINC : LUA_GCGEN;
       lua_gc_changemode(L, KGC_GENMINOR);
       break;
     }
     case LUA_GCINC: {
-      res = (g->gckind == KGC_INC) ? LUA_GCINC : LUA_GCGEN;
+      res = (gc->kind == KGC_INC) ? LUA_GCINC : LUA_GCGEN;
       lua_gc_changemode(L, KGC_INC);
       break;
     }
@@ -1114,9 +1114,9 @@ LUA_API int lua_gc (lua_State *L, int what, ...) {
       int param = va_arg(argp, int);
       int value = va_arg(argp, int);
       api_check(L, 0 <= param && param < LUA_GCPN, "invalid parameter");
-      res = cast_int(lua_value_applyparam(g->gcparams[param], 100));
+      res = cast_int(lua_value_applyparam(gc->params[param], 100));
       if (value >= 0)
-        g->gcparams[param] = lua_value_codeparam(cast_uint(value));
+        gc->params[param] = lua_value_codeparam(cast_uint(value));
       break;
     }
     default: res = -1;  /* invalid option */
@@ -1137,7 +1137,7 @@ LUA_API int lua_error (lua_State *L) {
   errobj = s2v(L->top.p - 1);
   api_checkpop(L, 1);
   /* error object is the memory error message? */
-  if (ttisshrstring(errobj) && eqshrstr(tsvalue(errobj), G(L)->memerrmsg))
+  if (ttisshrstring(errobj) && eqshrstr(tsvalue(errobj), L->memerrmsg))
     lua_mem_error(L);  /* raise a memory error */
   else
     lua_debug_errormsg(L);  /* raise a regular error */
@@ -1191,21 +1191,21 @@ LUA_API void lua_len (lua_State *L, int idx) {
 
 LUA_API lua_Alloc lua_getallocf (lua_State *L, void **ud) {
   lua_Alloc f;
-  if (ud) *ud = G(L)->ud;
-  f = G(L)->frealloc;
+  if (ud) *ud = L->ud;
+  f = L->frealloc;
   return f;
 }
 
 
 LUA_API void lua_setallocf (lua_State *L, lua_Alloc f, void *ud) {
-  G(L)->ud = ud;
-  G(L)->frealloc = f;
+  L->ud = ud;
+  L->frealloc = f;
 }
 
 
 void lua_setwarnf (lua_State *L, lua_WarnFunction f, void *ud) {
-  G(L)->ud_warn = ud;
-  G(L)->warnf = f;
+  L->ud_warn = ud;
+  L->warnf = f;
 }
 
 
