@@ -1,0 +1,214 @@
+/* Host-driven suspension and recovery on a single Lua stack. */
+#undef NDEBUG
+#include <assert.h>
+#include <string.h>
+
+#include "lua.h"
+#include "lauxlib.h"
+#include "lualib.h"
+
+static int continued (lua_State *L, int status, lua_KContext ctx) {
+  assert(status == LUA_YIELD && ctx == 42);
+  assert(lua_status(L) == LUA_OK && lua_isyieldable(L));
+  return lua_gettop(L);
+}
+
+static int waitforhost (lua_State *L) {
+  return lua_yieldk(L, lua_gettop(L), 42, continued);
+}
+
+static int call (lua_State *L) {
+  lua_callk(L, 0, LUA_MULTRET, 42, continued);
+  return lua_gettop(L);
+}
+
+static int checkfinalizer (lua_State *L) {
+  assert(lua_status(L) == LUA_OK && !lua_isyieldable(L));
+  lua_getglobal(L, "type");
+  lua_pushnil(L);
+  lua_call(L, 1, 1);
+  return 1;
+}
+
+static int checkrunning (lua_State *L) {
+  int n;
+  assert(lua_resume(L, 0, &n) == LUA_ERRRUN && n == 1);
+  lua_pop(L, n);
+  assert(lua_resetstate(L) == LUA_ERRRUN && lua_gettop(L) == 0);
+  assert(lua_isyieldable(L));
+  return 0;
+}
+
+static void checkresume (lua_State *L, int args, int status, int results) {
+  int n;
+  assert(!lua_isyieldable(L));
+  assert(lua_resume(L, args, &n) == status && n == results);
+  assert(lua_status(L) == status && !lua_isyieldable(L));
+}
+
+static void roundtrip (lua_State *L, int mode) {
+  lua_gc(L, mode);
+  lua_gc(L, LUA_GCSTOP);
+  lua_pushliteral(L, "host value");
+  assert(luaL_loadstring(L,
+    "checkrunning(); local x = {...}; local get = function() return x[1] end;"
+    "finalized = nil;"
+    "setmetatable({}, {__gc = function() finalized = checkfinalizer() end});"
+    "local a,b = call(function() return waitforhost(11, 12) end);"
+    "assert(finalized == 'nil' and a == 21 and b == 22);"
+    "local ok,e = pcall(function() waitforhost(); error(37) end);"
+    "assert(not ok and e == 37); return get(), a, b") == LUA_OK);
+  lua_pushinteger(L, 99);
+  checkresume(L, 1, LUA_YIELD, 2);
+  assert(lua_tointeger(L, -2) == 11 && lua_tointeger(L, -1) == 12);
+  lua_pop(L, 2);
+  lua_gc(L, LUA_GCCOLLECT);
+  assert(lua_status(L) == LUA_YIELD);
+  lua_pushinteger(L, 21);
+  lua_pushinteger(L, 22);
+  checkresume(L, 2, LUA_YIELD, 0);
+  checkresume(L, 0, LUA_OK, 3);
+  assert(lua_gettop(L) == 4 && strcmp(lua_tostring(L, 1), "host value") == 0);
+  assert(lua_tointeger(L, 2) == 99 && lua_tointeger(L, 3) == 21 &&
+         lua_tointeger(L, 4) == 22);
+  lua_settop(L, 0);
+  lua_gc(L, LUA_GCRESTART);
+}
+
+static void checkreset (lua_State *L, int cancel) {
+  assert(luaL_loadstring(L,
+    "closed = false; local x <close> = setmetatable({}, {"
+    "__close = function(_, e) closed = e or 'cancelled' end});"
+    "waitforhost(); error('failed', 0)") == LUA_OK);
+  checkresume(L, 0, LUA_YIELD, 0);
+  if (cancel)
+    assert(lua_resetstate(L) == LUA_OK && lua_gettop(L) == 0);
+  else {
+    int n;
+    checkresume(L, 0, LUA_ERRRUN, 1);
+    assert(lua_resume(L, 0, &n) == LUA_ERRRUN && n == 1);
+    lua_pop(L, n);  /* discard rejection; keep the original error for reset */
+    luaL_traceback(L, "failed", 0);
+    assert(strstr(lua_tostring(L, -1), "stack traceback:"));
+    lua_pop(L, 1);
+    assert(lua_resetstate(L) == LUA_ERRRUN && lua_gettop(L) == 1);
+    assert(strcmp(lua_tostring(L, -1), "failed") == 0);
+    lua_pop(L, 1);
+  }
+  assert(lua_status(L) == LUA_OK);
+  assert(lua_getglobal(L, "closed") == LUA_TSTRING);
+  assert(strcmp(lua_tostring(L, -1), cancel ? "cancelled" : "failed") == 0);
+  lua_pop(L, 1);
+}
+
+static void checkclosing (lua_State *L) {
+  assert(luaL_loadstring(L,
+    "return pcall(function() local x <close> = setmetatable({}, {"
+    "__close = function(_, e) assert(e == 13); waitforhost(e); error(17) end});"
+    "error(13) end)") == LUA_OK);
+  checkresume(L, 0, LUA_YIELD, 1);
+  assert(lua_tointeger(L, -1) == 13);
+  lua_pop(L, 1);
+  checkresume(L, 0, LUA_OK, 2);
+  assert(!lua_toboolean(L, 1) && lua_tointeger(L, 2) == 17);
+  lua_settop(L, 0);
+
+  assert(luaL_loadstring(L,
+    "local x <close> = setmetatable({}, {__close = function() error(19) end});"
+    "waitforhost()") == LUA_OK);
+  checkresume(L, 0, LUA_YIELD, 0);
+  assert(lua_resetstate(L) == LUA_ERRRUN && lua_status(L) == LUA_OK);
+  assert(lua_gettop(L) == 1 && lua_tointeger(L, 1) == 19);
+  lua_pop(L, 1);
+}
+
+static int yieldargs (lua_State *L) {
+  return lua_yield(L, lua_gettop(L));
+}
+
+struct allocator {
+  lua_Alloc alloc;
+  void *ud;
+};
+
+/* Allow frees and shrinks, but reject all requests for more memory. */
+static void *failalloc (void *ud, void *ptr, size_t osize, size_t nsize) {
+  struct allocator *a = (struct allocator *)ud;
+  if (nsize != 0 && (ptr == NULL || nsize > osize))
+    return NULL;
+  return a->alloc(a->ud, ptr, osize, nsize);
+}
+
+static void checkmemerror (lua_State *L) {
+  struct allocator a;
+  int n;
+  a.alloc = lua_getallocf(L, &a.ud);
+  lua_setallocf(L, failalloc, &a);
+  /* Even allocating the diagnostic for a missing function fails. */
+  assert(lua_resume(L, 0, &n) == LUA_ERRMEM && n == 1);
+  lua_setallocf(L, a.alloc, a.ud);
+  assert(lua_status(L) == LUA_OK && lua_gettop(L) == 1);
+  lua_pop(L, 1);
+
+  assert(luaL_loadstring(L, "return {}") == LUA_OK);
+  lua_setallocf(L, failalloc, &a);
+  checkresume(L, 0, LUA_ERRMEM, 1);
+  lua_setallocf(L, a.alloc, a.ud);
+  assert(lua_resetstate(L) == LUA_ERRMEM && lua_gettop(L) == 1);
+  lua_pop(L, 1);
+}
+
+static void independent (lua_State *L) {
+  lua_State *other = luaL_newstate();
+  assert(other != NULL);
+  lua_pushcfunction(other, yieldargs);
+  lua_pushinteger(other, 10);
+  checkresume(other, 1, LUA_YIELD, 1);
+  assert(lua_tointeger(other, -1) == 10);
+  lua_pop(other, 1);
+  lua_pushcfunction(L, yieldargs);
+  checkresume(L, 0, LUA_YIELD, 0);
+  lua_pushinteger(other, 20);
+  checkresume(other, 1, LUA_OK, 1);
+  assert(lua_tointeger(other, -1) == 20);
+  lua_close(other);
+  checkresume(L, 0, LUA_OK, 0);
+}
+
+static void yieldhook (lua_State *L, lua_Debug *ar) {
+  assert(ar->event == LUA_HOOKLINE);
+  lua_sethook(L, NULL, 0, 0);
+  lua_yield(L, 0);
+}
+
+int main (void) {
+  lua_State *L = luaL_newstate();
+  assert(L != NULL);
+  luaL_openlibs(L);
+  lua_register(L, "waitforhost", waitforhost);
+  lua_register(L, "call", call);
+  lua_register(L, "checkfinalizer", checkfinalizer);
+  lua_register(L, "checkrunning", checkrunning);
+  checkmemerror(L);
+  roundtrip(L, LUA_GCINC);
+  roundtrip(L, LUA_GCGEN);
+  checkreset(L, 0);
+  checkreset(L, 1);
+  checkclosing(L);
+  independent(L);
+  lua_sethook(L, yieldhook, LUA_MASKLINE, 0);
+  assert(luaL_loadstring(L, "return 123") == LUA_OK);
+  checkresume(L, 0, LUA_YIELD, 0);
+  checkresume(L, 0, LUA_OK, 1);
+  assert(lua_tointeger(L, -1) == 123);
+  lua_pop(L, 1);
+  assert(luaL_loadstring(L,
+    "local ok, e = pcall(table.sort, {1,2}, waitforhost);"
+    "assert(not ok and e:find('yield'))") == LUA_OK);
+  checkresume(L, 0, LUA_OK, 0);
+  lua_getglobal(L, "waitforhost");
+  assert(lua_pcall(L, 0, 0, 0) == LUA_ERRRUN);
+  assert(strstr(lua_tostring(L, -1), "yield"));
+  lua_close(L);
+  return 0;
+}

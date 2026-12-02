@@ -72,10 +72,6 @@ static UpVal *newupval (lua_State *L, StkId level, UpVal **prev) {
   if (next)
     next->u.open.previous = &uv->u.open.next;
   *prev = uv;
-  if (!isintwups(L)) {  /* thread not in list of threads with upvalues? */
-    L->twups = G(L)->twups;  /* link it to the list */
-    G(L)->twups = L;
-  }
   return uv;
 }
 
@@ -87,7 +83,6 @@ static UpVal *newupval (lua_State *L, StkId level, UpVal **prev) {
 UpVal *lua_func_findupval (lua_State *L, StkId level) {
   UpVal **pp = &L->openupval;
   UpVal *p;
-  lua_assert(isintwups(L) || L->openupval == NULL);
   while ((p = *pp) != NULL && uplevel(p) >= level) {  /* search for it */
     lua_assert(!isdead(G(L), p));
     if (uplevel(p) == level)  /* corresponding upvalue? */

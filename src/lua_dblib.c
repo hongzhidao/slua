@@ -21,35 +21,8 @@
 #include "lua_limits.h"
 
 
-/*
-** The hook table at registry[HOOKKEY] maps threads to their current
-** hook function.
-*/
-static const char *const HOOKKEY = "_HOOKKEY";
-
-
-/*
-** If L1 != L, L1 can be in any state, and therefore there are no
-** guarantees about its stack space; any push in L1 must be
-** checked.
-*/
-static void checkstack (lua_State *L, lua_State *L1, int n) {
-  if (l_unlikely(L != L1 && !lua_checkstack(L1, n)))
-    luaL_error(L, "stack overflow");
-}
-
-
-/*
-** Push thread L1 on L's stack. L1 must be the result of 'getthread'.
-*/
-static void pushthread (lua_State *L, lua_State *L1) {
-  if (L1 == L)
-    lua_pushthread(L);
-  else if (lua_isthread(L, 1))
-    lua_pushvalue(L, 1);
-  else  /* thread was replaced by a table; get it there */
-    lua_rawgetp(L, 1, L1);
-}
+/* Registry key for this state's Lua debug hook. */
+static const char hookkey = 0;
 
 
 static int db_getregistry (lua_State *L) {
@@ -99,48 +72,6 @@ static int db_setuservalue (lua_State *L) {
 }
 
 
-static int restartGC (lua_State *L) {
-  lua_gc(L, LUA_GCRESTART);
-  return 0;
-}
-
-/*
-** Get an optional thread as function's first argument. When operating
-** on a different thread, a finalizer can change that thread while it is
-** being inspected and, with that, invalidate some data.  (For instance,
-** the finalizer can close the thread and remove from its stack a
-** function being inspected.) To avoid this, this function stops the
-** collector when getting a different thread, and creates an object
-** that, when closed, restarts the collector.
-*/
-static lua_State *getthread (lua_State *L, int *arg) {
-  lua_State *L1 = lua_tothread(L, 1);
-  if (L1 == NULL) {
-    *arg = 0;  /* no thread argument */
-    return L;  /* function will operate over current thread */
-  }
-  else if  (L1 == L) {  /* thread argument is running thread? */
-    *arg = 1;  /* to skip thread argument */
-    return L;  /* function will operate over current thread */
-  }
-  else {
-    if (lua_gc(L, LUA_GCISRUNNING)) {
-      lua_createtable(L, 0, 2);  /* when closed, will restart the collector */
-      lua_pushcfunction(L, restartGC);
-      lua_setfield(L, -2, "__close");
-      lua_pushvalue(L, 1);  /* thread L1 */
-      lua_rawsetp(L, -2, L1);  /* anchor thread in the table (arbitrary key) */
-      lua_copy(L, -1, 1);  /* table goes into thread's slot */
-      lua_setmetatable(L, 1);  /* make table its own metatable */
-      lua_toclose(L, 1);  /* mark it to be closed */
-      lua_gc(L, LUA_GCSTOP);  /* stops the collector */
-    }
-    *arg = 1;  /* skip this one when checking other parameters */
-    return L1;
-  }
-}
-
-
 /*
 ** Variations of 'lua_settable', used by 'db_getinfo' to put results
 ** from 'lua_getinfo' into result table. Key is always a string;
@@ -169,41 +100,31 @@ static void settabsb (lua_State *L, const char *k, int v) {
 ** 'lua_getinfo' on top of the result table so that it can call
 ** 'lua_setfield'.
 */
-static void treatstackoption (lua_State *L, lua_State *L1, const char *fname) {
-  if (L == L1)
-    lua_rotate(L, -2, 1);  /* exchange object and table */
-  else
-    lua_xmove(L1, L, 1);  /* move object to the "main" stack */
+static void treatstackoption (lua_State *L, const char *fname) {
+  lua_rotate(L, -2, 1);  /* exchange object and table */
   lua_setfield(L, -2, fname);  /* put object into table */
 }
 
 
 /*
 ** Calls 'lua_getinfo' and collects all results in a new table.
-** L1 needs stack space for an optional input (function) plus
-** two optional outputs (function and line table) from function
-** 'lua_getinfo'.
 */
 static int db_getinfo (lua_State *L) {
   lua_Debug ar;
-  int arg;
-  lua_State *L1 = getthread(L, &arg);
-  const char *options = luaL_optstring(L, arg+2, "flnSrtu");
-  checkstack(L, L1, 3);
-  luaL_argcheck(L, options[0] != '>', arg + 2, "invalid option '>'");
-  if (lua_isfunction(L, arg + 1)) {  /* info about a function? */
+  const char *options = luaL_optstring(L, 2, "flnSrtu");
+  luaL_argcheck(L, options[0] != '>', 2, "invalid option '>'");
+  if (lua_isfunction(L, 1)) {  /* info about a function? */
     options = lua_pushfstring(L, ">%s", options);  /* add '>' to 'options' */
-    lua_pushvalue(L, arg + 1);  /* move function to 'L1' stack */
-    lua_xmove(L, L1, 1);
+    lua_pushvalue(L, 1);
   }
   else {  /* stack level */
-    if (!lua_getstack(L1, (int)luaL_checkinteger(L, arg + 1), &ar)) {
+    if (!lua_getstack(L, (int)luaL_checkinteger(L, 1), &ar)) {
       luaL_pushfail(L);  /* level out of range */
       return 1;
     }
   }
-  if (!lua_getinfo(L1, options, &ar))
-    return luaL_argerror(L, arg+2, "invalid option");
+  if (!lua_getinfo(L, options, &ar))
+    return luaL_argerror(L, 2, "invalid option");
   lua_newtable(L);  /* table to collect results */
   if (strchr(options, 'S')) {
     lua_pushlstring(L, ar.source, ar.srclen);
@@ -233,32 +154,28 @@ static int db_getinfo (lua_State *L) {
     settabsi(L, "extraargs", ar.extraargs);
   }
   if (strchr(options, 'L'))
-    treatstackoption(L, L1, "activelines");
+    treatstackoption(L, "activelines");
   if (strchr(options, 'f'))
-    treatstackoption(L, L1, "func");
+    treatstackoption(L, "func");
   return 1;  /* return table */
 }
 
 
 static int db_getlocal (lua_State *L) {
-  int arg;
-  lua_State *L1 = getthread(L, &arg);
-  int nvar = (int)luaL_checkinteger(L, arg + 2);  /* local-variable index */
-  if (lua_isfunction(L, arg + 1)) {  /* function argument? */
-    lua_pushvalue(L, arg + 1);  /* push function */
+  int nvar = (int)luaL_checkinteger(L, 2);  /* local-variable index */
+  if (lua_isfunction(L, 1)) {  /* function argument? */
+    lua_pushvalue(L, 1);  /* push function */
     lua_pushstring(L, lua_getlocal(L, NULL, nvar));  /* push local name */
     return 1;  /* return only name (there is no value) */
   }
   else {  /* stack-level argument */
     lua_Debug ar;
     const char *name;
-    int level = (int)luaL_checkinteger(L, arg + 1);
-    if (l_unlikely(!lua_getstack(L1, level, &ar)))  /* out of range? */
-      return luaL_argerror(L, arg+1, "level out of range");
-    checkstack(L, L1, 1);
-    name = lua_getlocal(L1, &ar, nvar);
+    int level = (int)luaL_checkinteger(L, 1);
+    if (l_unlikely(!lua_getstack(L, level, &ar)))  /* out of range? */
+      return luaL_argerror(L, 1, "level out of range");
+    name = lua_getlocal(L, &ar, nvar);
     if (name) {
-      lua_xmove(L1, L, 1);  /* move local value */
       lua_pushstring(L, name);  /* push name */
       lua_rotate(L, -2, 1);  /* re-order */
       return 2;
@@ -272,21 +189,17 @@ static int db_getlocal (lua_State *L) {
 
 
 static int db_setlocal (lua_State *L) {
-  int arg;
   const char *name;
-  lua_State *L1 = getthread(L, &arg);
   lua_Debug ar;
-  int level = (int)luaL_checkinteger(L, arg + 1);
-  int nvar = (int)luaL_checkinteger(L, arg + 2);
-  if (l_unlikely(!lua_getstack(L1, level, &ar)))  /* out of range? */
-    return luaL_argerror(L, arg+1, "level out of range");
-  luaL_checkany(L, arg+3);
-  lua_settop(L, arg+3);
-  checkstack(L, L1, 1);
-  lua_xmove(L, L1, 1);
-  name = lua_setlocal(L1, &ar, nvar);
+  int level = (int)luaL_checkinteger(L, 1);
+  int nvar = (int)luaL_checkinteger(L, 2);
+  if (l_unlikely(!lua_getstack(L, level, &ar)))  /* out of range? */
+    return luaL_argerror(L, 1, "level out of range");
+  luaL_checkany(L, 3);
+  lua_settop(L, 3);
+  name = lua_setlocal(L, &ar, nvar);
   if (name == NULL)
-    lua_pop(L1, 1);  /* pop value (if not popped by 'lua_setlocal') */
+    lua_pop(L, 1);  /* pop value (if not popped by 'lua_setlocal') */
   lua_pushstring(L, name);
   return 1;
 }
@@ -356,16 +269,11 @@ static int db_upvaluejoin (lua_State *L) {
 }
 
 
-/*
-** Call hook function registered at hook table for the current
-** thread (if there is one)
-*/
+/* Call the Lua hook registered for this state, if any. */
 static void hookf (lua_State *L, lua_Debug *ar) {
   static const char *const hooknames[] =
     {"call", "return", "line", "count", "tail call"};
-  lua_getfield(L, LUA_REGISTRYINDEX, HOOKKEY);
-  lua_pushthread(L);
-  if (lua_rawget(L, -2) == LUA_TFUNCTION) {  /* is there a hook function? */
+  if (lua_rawgetp(L, LUA_REGISTRYINDEX, &hookkey) == LUA_TFUNCTION) {
     lua_pushstring(L, hooknames[(int)ar->event]);  /* push event name */
     if (ar->currentline >= 0)
       lua_pushinteger(L, ar->currentline);  /* push current line */
@@ -402,67 +310,40 @@ static char *unmakemask (int mask, char *smask) {
 }
 
 
-/*
-** Get/create table in the registry that keeps function hooks for
-** different threads.
-*/
-static void gethooktable (lua_State *L) {
-  if (lua_getfield(L, LUA_REGISTRYINDEX, HOOKKEY) == LUA_TNIL) {
-    lua_createtable(L, 0, 2);  /* 1 field for '__mode' and 1 for the thread */
-    lua_pushliteral(L, "k");
-    lua_setfield(L, -2, "__mode");  /** hooktable.__mode = "k" */
-    lua_pushvalue(L, -1);
-    lua_setmetatable(L, -2);  /* metatable(hooktable) = hooktable */
-    lua_pushvalue(L, -1);  /* to store it and leave a copy on the stack */
-    lua_setfield(L, LUA_REGISTRYINDEX, HOOKKEY);  /* store it in the registry */
-  }
-  /* else table already on the stack */
-}
-
-
 static int db_sethook (lua_State *L) {
-  int arg, mask, count;
+  int mask, count;
   lua_Hook func;
-  lua_State *L1 = getthread(L, &arg);
-  if (lua_isnoneornil(L, arg+1)) {  /* no hook? */
-    lua_settop(L, arg+1);
+  if (lua_isnoneornil(L, 1)) {  /* no hook? */
+    lua_settop(L, 1);
     func = NULL; mask = 0; count = 0;  /* turn off hooks */
   }
   else {
-    const char *smask = luaL_checkstring(L, arg+2);
-    luaL_checktype(L, arg+1, LUA_TFUNCTION);
-    count = (int)luaL_optinteger(L, arg + 3, 0);
+    const char *smask = luaL_checkstring(L, 2);
+    luaL_checktype(L, 1, LUA_TFUNCTION);
+    count = (int)luaL_optinteger(L, 3, 0);
     func = hookf; mask = makemask(smask, count);
   }
-  gethooktable(L);
-  pushthread(L, L1);  /* key (thread) */
-  lua_pushvalue(L, arg + 1);  /* value (hook function) */
-  lua_rawset(L, -3);  /* hooktable[L1] = new Lua hook */
-  lua_sethook(L1, func, mask, count);
+  lua_pushvalue(L, 1);
+  lua_rawsetp(L, LUA_REGISTRYINDEX, &hookkey);
+  lua_sethook(L, func, mask, count);
   return 0;
 }
 
 
 static int db_gethook (lua_State *L) {
-  int arg;
-  lua_State *L1 = getthread(L, &arg);
   char buff[5];
-  int mask = lua_gethookmask(L1);
-  lua_Hook hook = lua_gethook(L1);
+  int mask = lua_gethookmask(L);
+  lua_Hook hook = lua_gethook(L);
   if (hook == NULL) {  /* no hook? */
     luaL_pushfail(L);
     return 1;
   }
   else if (hook != hookf)  /* external hook? */
     lua_pushliteral(L, "external hook");
-  else {  /* hook table must exist */
-    lua_getfield(L, LUA_REGISTRYINDEX, HOOKKEY);
-    pushthread(L, L1);
-    lua_rawget(L, -2);   /* 1st result = hooktable[L1] */
-    lua_remove(L, -2);  /* remove hook table */
-  }
+  else
+    lua_rawgetp(L, LUA_REGISTRYINDEX, &hookkey);
   lua_pushstring(L, unmakemask(mask, buff));  /* 2nd result = mask */
-  lua_pushinteger(L, lua_gethookcount(L1));  /* 3rd result = count */
+  lua_pushinteger(L, lua_gethookcount(L));  /* 3rd result = count */
   return 3;
 }
 
@@ -483,14 +364,12 @@ static int db_debug (lua_State *L) {
 
 
 static int db_traceback (lua_State *L) {
-  int arg;
-  lua_State *L1 = getthread(L, &arg);
-  const char *msg = lua_tostring(L, arg + 1);
-  if (msg == NULL && !lua_isnoneornil(L, arg + 1))  /* non-string 'msg'? */
-    lua_pushvalue(L, arg + 1);  /* return it untouched */
+  const char *msg = lua_tostring(L, 1);
+  if (msg == NULL && !lua_isnoneornil(L, 1))  /* non-string 'msg'? */
+    lua_pushvalue(L, 1);  /* return it untouched */
   else {
-    int level = (int)luaL_optinteger(L, arg + 2, (L == L1) ? 1 : 0);
-    luaL_traceback(L, L1, msg, level);
+    int level = (int)luaL_optinteger(L, 2, 1);
+    luaL_traceback(L, msg, level);
   }
   return 1;
 }

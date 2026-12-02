@@ -387,21 +387,6 @@ checkmessage("string.gsub('s', 's', setmetatable)", "'setmetatable'")
 _G.aaa = nil
 
 
--- tests for errors in coroutines
-
-local function f (n)
-  local c = coroutine.create(f)
-  local a,b = coroutine.resume(c)
-  return b
-end
-assert(string.find(f(), "C stack overflow"))
-
-checkmessage("coroutine.yield()", "outside a coroutine")
-
-f = coroutine.wrap(function () table.sort({1,2,3}, coroutine.yield) end)
-checkerr("yield across", f)
-
-
 -- testing size of 'source' info; size of buffer for that info is
 -- LUA_IDSIZE, declared as 60 in luaconf. Get one position for '\0'.
 local idsize = 60 - 1

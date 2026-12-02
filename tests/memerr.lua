@@ -140,10 +140,6 @@ testamem("string creation", function ()
   return "XXX" .. "YYY"
 end)
 
-testamem("coroutine creation", function()
-           return coroutine.create(print)
-end)
-
 do  -- vararg tables
   local function pack (...t) return t end
   local b = testamem("vararg table", function ()
@@ -167,31 +163,6 @@ testamem("to-be-closed variables", function()
     local x = {}
   end
   return flag
-end)
-
-
--- testing threads
-
--- get main thread from registry
-local mt = T.testC("rawgeti R !M; return 1")
-assert(type(mt) == "thread" and coroutine.running() == mt)
-
-
-
-local function expand (n,s)
-  if n==0 then return "" end
-  local e = string.rep("=", n)
-  return string.format("T.doonnewstack([%s[ %s;\n collectgarbage(); %s]%s])\n",
-                              e, s, expand(n-1,s), e)
-end
-
-G=0; collectgarbage()
-load(expand(20,"G=G+1"))()
-assert(G==20); collectgarbage()
-G = nil
-
-testamem("running code on new thread", function ()
-  return T.doonnewstack("local x=1") == 0  -- try to create thread
 end)
 
 
@@ -275,15 +246,6 @@ testamem("closure creation", function ()
    return function (x) return b + x end
   end
   return (close(2)(4) == 6)
-end)
-
-testamem("using coroutines", function ()
-  local a = coroutine.wrap(function ()
-              coroutine.yield(string.rep("a", 10))
-              return {}
-            end)
-  assert(string.len(a()) == 10)
-  return a()
 end)
 
 do   -- auxiliary buffer
@@ -382,25 +344,6 @@ do
   collectgarbage(oldmode)
 end
 
-
-do
-  print("checking that GC doesn't run while inspecting another thread")
-  global coroutine
-  local co = coroutine.create(function (a) coroutine.yield(a) end)
-  coroutine.resume(co)
-  local X = false
-  local t = setmetatable({}, {__gc = function () X = true end})
-
-  -- getinfo creates one table (2 allocations: header + hash part;
-  -- "__close" is anchored in this file) and then next check should run
-  -- the GC---but it will not happen in getinfo because it stopped the GC!
-  t = nil
-  T.allocfailhist("..g")
-  local info = debug.getinfo(co, 1)
-  assert(not X and info.what == "Lua")
-  -- next check runs the GC
-  t = {}; assert(X)
-end
 
 print "Ok"
 

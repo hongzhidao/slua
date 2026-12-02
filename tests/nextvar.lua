@@ -159,7 +159,7 @@ end
 -- testing C library sizes
 do
   local debug = require "debug"
-  local libs = {coroutine, debug, io, math, os, package, string, table, utf8}
+  local libs = {debug, io, math, os, package, string, table, utf8}
   for _, t in ipairs(libs) do
     local n = 0
     for _ in pairs(t) do n = n + 1 end   -- count number of entries
@@ -487,12 +487,11 @@ do    -- testing 'next' with all kinds of keys
     [string.rep('x', 1000)] = 4,    -- long string
     [print] = 5,                    -- C function
     [checkerror] = 6,               -- Lua function
-    [coroutine.running()] = 7,      -- thread
-    [true] = 8,                     -- boolean
-    [io.stdin] = 9,                 -- userdata
-    [{}] = 10,                      -- table
+    [true] = 7,                     -- boolean
+    [io.stdin] = 8,                 -- userdata
+    [{}] = 9,                      -- table
   }
-  local b = {}; for i = 1, 10 do b[i] = true end
+  local b = {}; for i = 1, 9 do b[i] = true end
   for k, v in pairs(a) do
     assert(b[v]); b[v] = undef
   end
@@ -518,18 +517,6 @@ assert(n == 5)
 do
   print("testing next x GC of deleted keys")
   -- bug in 5.4.1
-  local co = coroutine.wrap(function (t)
-    for k, v in pairs(t) do
-        local k1 = next(t)    -- all previous keys were deleted
-        assert(k == k1)       -- current key is the first in the table
-        t[k] = nil
-        local expected = (type(k) == "table" and k[1] or
-                          type(k) == "function" and k() or
-                          string.sub(k, 1, 1))
-        assert(expected == v)
-        coroutine.yield(v)
-    end
-  end)
   local t = {}
   t[{1}] = 1    -- add several unanchored, collectable keys
   t[{2}] = 2
@@ -539,7 +526,12 @@ do
   t[string.rep("c", 10)] = "c"    -- short string
   t[function () return 10 end] = 10
   local count = 7
-  while co(t) do
+  for k, v in pairs(t) do
+    assert(k == next(t))   -- all previous keys were deleted
+    t[k] = nil
+    local expected = (type(k) == "table" and k[1] or
+                      type(k) == "function" and k() or string.sub(k, 1, 1))
+    assert(expected == v)
     collectgarbage("collect")   -- collect dead keys
     count = count - 1
   end
@@ -952,25 +944,5 @@ for k,v in ipairs(a) do
 end
 assert(i == a.n)
 
-
--- testing yield inside __pairs
-do
-  local t = setmetatable({10, 20, 30}, {__pairs = function (t)
-    local inc = coroutine.yield()
-    return function (t, i)
-             if i > 1 then return i - inc, t[i - inc]  else return nil end
-           end, t, #t + 1
-  end})
-
-  local res = {}
-  local co = coroutine.wrap(function ()
-    for i,p in pairs(t) do res[#res + 1] = p end
-  end)
-
-  co()     -- start coroutine
-  co(1)    -- continue after yield
-  assert(res[1] == 30 and res[2] == 20 and res[3] == 10 and #res == 3)
-
-end
 
 print"OK"

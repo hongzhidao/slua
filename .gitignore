@@ -11,6 +11,7 @@ tests/time.txt
 tests/time-debug.txt
 
 tests/libs/all
+tests/async
 
 temp
 lua

@@ -647,7 +647,7 @@ int lua_vm_equalobj (lua_State *L, const TValue *t1, const TValue *t2) {
       }
       case LUA_VLCF:
         return (fvalue(t1) == fvalue(t2));
-      default:  /* functions and threads */
+      default:  /* closures */
         return (gcvalue(t1) == gcvalue(t2));
     }
     if (tm == NULL)  /* no TM? */

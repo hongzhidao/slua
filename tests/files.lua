@@ -195,20 +195,6 @@ assert(os.remove(tempname))
 
 
 
--- test yielding during 'dofile'
-f = assert(io.open(tempname, "w"))
-f:write[[
-local x, z = coroutine.yield(10)
-local y = coroutine.yield(20)
-return x + y * z
-]]
-assert(f:close())
-f = coroutine.wrap(dofile)
-assert(f(tempname) == 10)
-assert(f(100, 101) == 20)
-assert(f(200) == 100 + 200 * 101)
-assert(os.remove(tempname))
-
 
 f = assert(io.open(tempname, "w"))
 -- test number termination

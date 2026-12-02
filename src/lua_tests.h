@@ -102,20 +102,11 @@ extern int lua_printallstack (lua_State *L);
 
 /* test for lock/unlock */
 
-struct L_EXTRA { int lock; int *plock; };
-#undef LUA_EXTRASPACE
-#define LUA_EXTRASPACE	sizeof(struct L_EXTRA)
-#define getlock(l)	cast(struct L_EXTRA*, lua_getextraspace(l))
-#define luai_userstateopen(l)  \
-	(getlock(l)->lock = 0, getlock(l)->plock = &(getlock(l)->lock))
-#define luai_userstateclose(l)  \
-  lua_assert(getlock(l)->lock == 1 && getlock(l)->plock == &(getlock(l)->lock))
-#define luai_userstatethread(l,l1) \
-  lua_assert(getlock(l1)->plock == getlock(l)->plock)
-#define luai_userstatefree(l,l1) \
-  lua_assert(getlock(l)->plock == getlock(l1)->plock)
-#define lua_lock(l)     lua_assert((*getlock(l)->plock)++ == 0)
-#define lua_unlock(l)   lua_assert(--(*getlock(l)->plock) == 0)
+#define getlock(l)	(*(int *)lua_getextraspace(l))
+#define luai_userstateopen(l)	(getlock(l) = 0)
+#define luai_userstateclose(l)	lua_assert(getlock(l) == 1)
+#define lua_lock(l)	lua_assert(getlock(l)++ == 0)
+#define lua_unlock(l)	lua_assert(--getlock(l) == 0)
 
 
 

@@ -6,6 +6,7 @@ ln -s ../src ltests
 tar --create --gzip --no-recursion --file=$NAME.tar.gz  \
 $NAME/all.lua  \
 $NAME/api.lua  \
+$NAME/async.c  \
 $NAME/attrib.lua  \
 $NAME/big.lua  \
 $NAME/bitwise.lua  \
@@ -14,7 +15,6 @@ $NAME/calls.lua  \
 $NAME/closure.lua  \
 $NAME/code.lua  \
 $NAME/constructs.lua  \
-$NAME/coroutine.lua  \
 $NAME/cstack.lua  \
 $NAME/db.lua  \
 $NAME/errors.lua  \

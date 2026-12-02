@@ -101,7 +101,7 @@ CORE_O=	obj/lua_api.o obj/lua_code.o obj/lua_ctype.o obj/lua_debug.o \
 	obj/lua_table.o obj/lua_tm.o obj/lua_undump.o obj/lua_vm.o obj/lua_zio.o obj/lua_tests.o
 AUX_O=	obj/lua_auxlib.o
 LIB_O=	obj/lua_baselib.o obj/lua_dblib.o obj/lua_iolib.o obj/lua_mathlib.o obj/lua_oslib.o \
-	obj/lua_tablib.o obj/lua_strlib.o obj/lua_utf8lib.o obj/lua_corolib.o obj/lua_loadlib.o obj/lua_init.o
+	obj/lua_tablib.o obj/lua_strlib.o obj/lua_utf8lib.o obj/lua_loadlib.o obj/lua_init.o
 
 LUA_T=	lua
 LUA_O=	obj/lua.o
@@ -111,14 +111,23 @@ ALL_T= $(CORE_T) $(LUA_T)
 ALL_O= $(CORE_O) $(LUA_O) $(AUX_O) $(LIB_O)
 ALL_A= $(CORE_T)
 
+TEST_BINS= tests/async
+
 .PHONY: all test
 all:	$(ALL_T)
 
 TEST_STACK_KB= 1100
-test: $(LUA_T)
+test: $(LUA_T) test-async
 	$(MAKE) -C tests/libs
 	ulimit -S -s $(TEST_STACK_KB) && cd tests && true | LUA_TEST_INTERPRETER="../$(LUA_T)" "../$(LUA_T)" all.lua
 
+
+.PHONY: test-async
+test-async: tests/async
+	ulimit -S -s $(TEST_STACK_KB) && ./tests/async
+
+$(TEST_BINS): tests/%: tests/%.c $(CORE_T)
+	$(CC) $(CPPFLAGS) $(CFLAGS) -Isrc $(MYLDFLAGS) -o $@ $< $(CORE_T) $(LIBS) $(MYLIBS) $(DL)
 
 o:	$(ALL_O)
 
@@ -140,7 +149,7 @@ $(LUA_T): $(LUA_O) $(CORE_T)
 	$(CC) -o $@ $(MYLDFLAGS) $(LUA_O) $(CORE_T) $(LIBS) $(MYLIBS) $(DL)
 
 clean:
-	$(RM) $(ALL_T) $(ALL_O) $(ALL_O:.o=.d) $(CORE_T).tmp
+	$(RM) $(ALL_T) $(ALL_O) $(ALL_O:.o=.d) $(CORE_T).tmp $(TEST_BINS)
 
 depend:
 	@set -e; for src in src/*.c; do \

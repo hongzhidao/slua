@@ -282,7 +282,7 @@ error error]=]===]
 local x = {"=", "[", "]", "\n"}
 local len = 4
 local function gen (c, n)
-  if n==0 then coroutine.yield(c)
+  if n==0 then assert(c == load("return [====[\n"..c.."]====]", "")())
   else
     for _, a in pairs(x) do
       gen(c..a, n-1)
@@ -290,9 +290,7 @@ local function gen (c, n)
   end
 end
 
-for s in coroutine.wrap(function () gen("", len) end) do
-  assert(s == load("return [====[\n"..s.."]====]", "")())
-end
+gen("", len)
 
 
 -- testing decimal point locale

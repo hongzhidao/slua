@@ -83,21 +83,14 @@ end
 do   -- another bug in 5.4.0
   local old = {10}
   collectgarbage()   -- make 'old' old
-  local co = coroutine.create(
-    function ()
-      local x = nil
-      local f = function ()
-                  return x[1]
-                end
-      x = coroutine.yield(f)
-      coroutine.yield()
-    end
-  )
-  local _, f = coroutine.resume(co)   -- create closure over 'x' in coroutine
-  collectgarbage("step")   -- make upvalue a survival
-  old[1] = {"hello"}    -- 'old' go to grayagain as 'touched1'
-  coroutine.resume(co, {123})     -- its value will be new
-  co = nil
+  local f
+  do
+    local x
+    f = function () return x[1] end
+    collectgarbage("step")   -- make the open upvalue a survival
+    old[1] = {"hello"}
+    x = {123}   -- the upvalue points to a young value when closed
+  end
   collectgarbage("step")   -- hit the barrier
   assert(f() == 123 and old[1][1] == "hello")
   collectgarbage("step")   -- run the collector once more

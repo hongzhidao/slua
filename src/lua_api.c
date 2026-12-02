@@ -122,22 +122,6 @@ LUA_API int lua_checkstack (lua_State *L, int n) {
 }
 
 
-LUA_API void lua_xmove (lua_State *from, lua_State *to, int n) {
-  int i;
-  if (from == to) return;
-  lua_lock(to);
-  api_checkpop(from, n);
-  api_check(from, G(from) == G(to), "moving among independent states");
-  api_check(from, to->ci->top.p - to->top.p >= n, "stack overflow");
-  from->top.p -= n;
-  for (i = 0; i < n; i++) {
-    setobjs2s(to, to->top.p, from->top.p + i);
-    to->top.p++;  /* stack already checked by previous 'api_check' */
-  }
-  lua_unlock(to);
-}
-
-
 LUA_API lua_CFunction lua_atpanic (lua_State *L, lua_CFunction panicf) {
   lua_CFunction old;
   lua_lock(L);
@@ -477,12 +461,6 @@ LUA_API void *lua_touserdata (lua_State *L, int idx) {
 }
 
 
-LUA_API lua_State *lua_tothread (lua_State *L, int idx) {
-  const TValue *o = index2value(L, idx);
-  return (!ttisthread(o)) ? NULL : thvalue(o);
-}
-
-
 /*
 ** Returns a pointer to the internal representation of an object.
 ** Note that ISO C does not allow the conversion of a pointer to
@@ -650,15 +628,6 @@ LUA_API void lua_pushlightuserdata (lua_State *L, void *p) {
   setpvalue(s2v(L->top.p), p);
   api_incr_top(L);
   lua_unlock(L);
-}
-
-
-LUA_API int lua_pushthread (lua_State *L) {
-  lua_lock(L);
-  setthvalue(L, s2v(L->top.p), L);
-  api_incr_top(L);
-  lua_unlock(L);
-  return (mainthread(G(L)) == L);
 }
 
 
@@ -1042,7 +1011,7 @@ LUA_API void lua_callk (lua_State *L, int nargs, int nresults,
   api_check(L, k == NULL || !isLua(L->ci),
     "cannot use continuations inside hooks");
   api_checkpop(L, nargs + 1);
-  api_check(L, L->status == LUA_OK, "cannot do calls on non-normal thread");
+  api_check(L, L->status == LUA_OK, "cannot do calls on non-normal state");
   checkresults(L, nargs, nresults);
   func = L->top.p - (nargs+1);
   if (k != NULL && yieldable(L)) {  /* need to prepare continuation? */
@@ -1083,7 +1052,7 @@ LUA_API int lua_pcallk (lua_State *L, int nargs, int nresults, int errfunc,
   api_check(L, k == NULL || !isLua(L->ci),
     "cannot use continuations inside hooks");
   api_checkpop(L, nargs + 1);
-  api_check(L, L->status == LUA_OK, "cannot do calls on non-normal thread");
+  api_check(L, L->status == LUA_OK, "cannot do calls on non-normal state");
   checkresults(L, nargs, nresults);
   if (errfunc == 0)
     func = 0;
@@ -1102,7 +1071,7 @@ LUA_API int lua_pcallk (lua_State *L, int nargs, int nresults, int errfunc,
     ci->u.c.k = k;  /* save continuation */
     ci->u.c.ctx = ctx;  /* save context */
     /* save information for error recovery */
-    ci->u2.funcidx = cast_int(savestack(L, c.func));
+    ci->u2.funcidx = cast_int(c.func - L->stack.p);
     ci->u.c.old_errfunc = L->errfunc;
     L->errfunc = func;
     setoah(ci, L->allowhook);  /* save value of 'allowhook' */

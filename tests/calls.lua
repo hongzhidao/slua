@@ -184,9 +184,8 @@ do   -- tail calls x chain of __call
     foo = setmetatable({}, {__call = foo})
   end
 
-  -- call the first one as a tail call in a new coroutine
-  -- (to ensure stack is not preallocated)
-  assert(coroutine.wrap(function() return foo() end)() == 1023)
+  collectgarbage()  -- shrink the stack before the tail call
+  assert((function () return foo() end)() == 1023)
 end
 
 print('+')

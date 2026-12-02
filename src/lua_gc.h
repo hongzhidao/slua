@@ -24,7 +24,7 @@
 ** "gray list" (gray, grayagain, weak, allweak, ephemeron) so that it
 ** can be visited again before finishing the collection cycle. (Open
 ** upvalues are an exception to this rule, as they are attached to
-** a corresponding thread.)  These lists have no meaning when the
+** the execution stack.)  These lists have no meaning when the
 ** invariant is not being enforced (e.g., sweep phase).
 */
 
@@ -152,7 +152,7 @@
 ** The generational mode must also control the colors of objects,
 ** because of the barriers.  While the mutator is running, young objects
 ** are kept white. 'old', 'old1', and 'touched2' objects are kept black,
-** as they cannot point to new objects; exceptions are threads and open
+** as they cannot point to new objects; exceptions are the stack and open
 ** upvalues, which age to 'old1' and 'old' but are kept gray. 'old0'
 ** objects may be gray or black, as in the incremental mode. 'touched1'
 ** objects are kept gray, as they must be visited again at the end of
@@ -258,8 +258,6 @@ LUAI_FUNC void lua_gc_step (lua_State *L);
 LUAI_FUNC void lua_gc_runtilstate (lua_State *L, int state, int fast);
 LUAI_FUNC void lua_gc_fullgc (lua_State *L, int isemergency);
 LUAI_FUNC GCObject *lua_gc_newobj (lua_State *L, lu_byte tt, size_t sz);
-LUAI_FUNC GCObject *lua_gc_newobjdt (lua_State *L, lu_byte tt, size_t sz,
-                                                 size_t offset);
 LUAI_FUNC void lua_gc_barrier_ (lua_State *L, GCObject *o, GCObject *v);
 LUAI_FUNC void lua_gc_barrierback_ (lua_State *L, GCObject *o);
 LUAI_FUNC void lua_gc_checkfinalizer (lua_State *L, GCObject *o, Table *mt);

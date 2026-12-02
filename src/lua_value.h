@@ -19,9 +19,10 @@
 /*
 ** Extra types for collectable non-values
 */
-#define LUA_TUPVAL	LUA_NUMTYPES  /* upvalues */
-#define LUA_TPROTO	(LUA_NUMTYPES+1)  /* function prototypes */
-#define LUA_TDEADKEY	(LUA_NUMTYPES+2)  /* removed keys in tables */
+#define LUA_TSTATE	LUA_NUMTYPES  /* the VM's permanent GC root */
+#define LUA_TUPVAL	(LUA_NUMTYPES+1)  /* upvalues */
+#define LUA_TPROTO	(LUA_NUMTYPES+2)  /* function prototypes */
+#define LUA_TDEADKEY	(LUA_NUMTYPES+3)  /* removed keys in tables */
 
 
 
@@ -263,28 +264,6 @@ typedef union {
 
 #define setbfvalue(obj)		settt_(obj, LUA_VFALSE)
 #define setbtvalue(obj)		settt_(obj, LUA_VTRUE)
-
-/* }================================================================== */
-
-
-/*
-** {==================================================================
-** Threads
-** ===================================================================
-*/
-
-#define LUA_VTHREAD		makevariant(LUA_TTHREAD, 0)
-
-#define ttisthread(o)		checktag((o), ctb(LUA_VTHREAD))
-
-#define thvalue(o)	check_exp(ttisthread(o), gco2th(val_(o).gc))
-
-#define setthvalue(L,obj,x) \
-  { TValue *io = (obj); lua_State *x_ = (x); \
-    val_(io).gc = obj2gco(x_); settt_(io, ctb(LUA_VTHREAD)); \
-    checkliveness(L,io); }
-
-#define setthvalue2s(L,o,t)	setthvalue(L,s2v(o),t)
 
 /* }================================================================== */
 

@@ -8,7 +8,6 @@ assert(require"math" == math)
 assert(require"table" == table)
 assert(require"io" == io)
 assert(require"os" == os)
-assert(require"coroutine" == coroutine)
 
 assert(type(package.path) == "string")
 assert(type(package.cpath) == "string")

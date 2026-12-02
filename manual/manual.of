@@ -75,10 +75,9 @@ All values in Lua are first-class values.
 This means that all values can be stored in variables,
 passed as arguments to other functions, and returned as results.
 
-There are eight @x{basic types} in Lua:
-@def{nil}, @def{boolean}, @def{number},
-@def{string}, @def{function}, @def{userdata},
-@def{thread}, and @def{table}.
+There are seven @x{basic types} in Lua:
+@def{nil}, @def{boolean}, @def{number}, @def{string},
+@def{function}, @def{userdata}, and @def{table}.
 The type @emph{nil} has one single value, @nil,
 whose main property is to be different from any other value;
 it often represents the absence of a useful value.
@@ -150,12 +149,6 @@ only through the @N{C API}.
 This guarantees the integrity of data owned by
 the host program and @N{C libraries}.
 
-The type @def{thread} represents independent threads of execution
-and it is used to implement coroutines @see{coroutine}.
-Lua threads are not related to operating-system threads.
-Lua supports coroutines on all systems,
-even those that do not support threads natively.
-
 The type @emph{table} implements @x{associative arrays},
 that is, @x{arrays} that can have as indices not only numbers,
 but any Lua value except @nil and @x{NaN}.
@@ -200,7 +193,7 @@ For instance, if you write @T{a[2.0] = true},
 the actual key inserted into the table will be the integer @T{2}.
 
 
-Tables, functions, threads, and (full) userdata values are @emph{objects}:
+Tables, functions, and (full) userdata values are @emph{objects}:
 variables do not actually @emph{contain} these values,
 only @emph{references} to them.
 Assignment, parameter passing, and function returns
@@ -684,7 +677,7 @@ or freeing it when the objects are no longer needed.
 Lua manages memory automatically by running
 a @def{garbage collector} to collect all @emph{dead} objects.
 All memory used by Lua is subject to automatic management:
-strings, tables, userdata, functions, threads, internal structures, etc.
+strings, tables, userdata, functions, internal structures, etc.
 
 An object is considered @def{dead}
 as soon as the collector can be sure the object
@@ -702,9 +695,8 @@ that is inaccessible from Lua.
 @emph{inaccessible from Lua} means that neither a variable nor
 another live object refer to the object.)
 Because Lua has no knowledge about @N{C code},
-it never collects objects accessible through the registry @see{registry},
-which includes the global environment @see{globalenv} and
-the main thread.
+it never collects objects accessible through the stack or the registry
+@see{registry}, which includes the global environment @see{globalenv}.
 
 
 The garbage collector (GC) in Lua can work in two modes:
@@ -951,113 +943,6 @@ If a weak table is among the resurrected objects in a collection cycle,
 it may not be properly cleared until the next cycle.
 
 }
-
-}
-
-@sect2{coroutine| @title{Coroutines}
-
-Lua supports coroutines,
-also called @emphx{collaborative multithreading}.
-A coroutine in Lua represents an independent thread of execution.
-Unlike threads in multithread systems, however,
-a coroutine only suspends its execution by explicitly calling
-a yield function.
-
-You create a coroutine by calling @Lid{coroutine.create}.
-Its sole argument is a function
-that is the main function of the coroutine.
-The @id{create} function only creates a new coroutine and
-returns a handle to it (an object of type @emph{thread});
-it does not start the coroutine.
-
-You execute a coroutine by calling @Lid{coroutine.resume}.
-When you first call @Lid{coroutine.resume},
-passing as its first argument
-a thread returned by @Lid{coroutine.create},
-the coroutine starts its execution by
-calling its main function.
-Extra arguments passed to @Lid{coroutine.resume} are passed
-as arguments to that function.
-After the coroutine starts running,
-it runs until it terminates or @emph{yields}.
-
-A coroutine can terminate its execution in three ways:
-normally, when its main function returns;
-abnormally, if there is an unprotected error;
-or explicitly, through function @Lid{coroutine.close}.
-In case of normal termination,
-@Lid{coroutine.resume} returns @true,
-plus any values returned by the coroutine main function.
-In case of errors, @Lid{coroutine.resume} returns @false
-plus the error object.
-In this case, the coroutine does not unwind its stack,
-so that it is possible to inspect it after the error
-with the debug API.
-
-A coroutine yields by calling @Lid{coroutine.yield}.
-When a coroutine yields,
-the corresponding @Lid{coroutine.resume} returns immediately,
-even if the yield happens inside nested function calls
-(that is, not in the main function,
-but in a function directly or indirectly called by the main function).
-In the case of a yield, @Lid{coroutine.resume} also returns @true,
-plus any values passed to @Lid{coroutine.yield}.
-The next time you resume the same coroutine,
-it continues its execution from the point where it yielded,
-with the call to @Lid{coroutine.yield} returning any extra
-arguments passed to @Lid{coroutine.resume}.
-
-Like @Lid{coroutine.create},
-the @Lid{coroutine.wrap} function also creates a coroutine,
-but instead of returning the coroutine itself,
-it returns a function that, when called, resumes the coroutine.
-Any arguments passed to this function
-go as extra arguments to @Lid{coroutine.resume}.
-@Lid{coroutine.wrap} returns all the values returned by @Lid{coroutine.resume},
-except the first one (the boolean error code).
-Unlike @Lid{coroutine.resume},
-the function created by @Lid{coroutine.wrap}
-propagates any error to the caller.
-In this case,
-the function also closes the coroutine @seeF{coroutine.close}.
-
-As an example of how coroutines work,
-consider the following code:
-@verbatim{
-function foo (a)
-  print("foo", a)
-  return coroutine.yield(2*a)
-end
-
-co = coroutine.create(function (a,b)
-      print("co-body", a, b)
-      local r = foo(a+1)
-      print("co-body", r)
-      local r, s = coroutine.yield(a+b, a-b)
-      print("co-body", r, s)
-      return b, "end"
-end)
-
-print("main", coroutine.resume(co, 1, 10))
-print("main", coroutine.resume(co, "r"))
-print("main", coroutine.resume(co, "x", "y"))
-print("main", coroutine.resume(co, "x", "y"))
-}
-When you run it, it produces the following output:
-@verbatim{
-co-body 1       10
-foo     2
-main    true    4
-co-body r
-main    true    11      -9
-co-body x       y
-main    true    10      end
-main    false   cannot resume dead coroutine
-}
-
-You can also create and manipulate coroutines through the C API:
-see functions @Lid{lua_newthread}, @Lid{lua_resume},
-and @Lid{lua_yield}.
 
 }
 
@@ -1769,21 +1654,10 @@ where the variable was defined.
 After an error,
 the other pending closing methods will still be called.
 
-If a coroutine yields and is never resumed again,
-some variables may never go out of scope,
-and therefore they will never be closed.
-(These variables are the ones created inside the coroutine
-and in scope at the point where the coroutine yielded.)
-Similarly, if a coroutine ends with an error,
-it does not unwind its stack,
-so it does not close any variable.
-In both cases,
-you can either use finalizers
-or call @Lid{coroutine.close} to close the variables.
-However, if the coroutine was created
-through @Lid{coroutine.wrap},
-then its corresponding function will close the coroutine
-in case of errors.
+When a C host suspends execution, pending to-be-closed variables
+remain on the stack. If the host abandons a suspended call or a call
+that failed in @Lid{lua_resume}, it can use @Lid{lua_resetstate}
+to unwind the stack and close these variables.
 
 }
 
@@ -1982,11 +1856,11 @@ Otherwise, the values of the operands are compared.
 Strings are equal if they have the same byte content.
 Numbers are equal if they denote the same mathematical value.
 
-Tables, userdata, and threads
+Tables and userdata
 are compared by reference:
 two objects are considered equal only if they are the same object.
 Every time you create a new object
-(a table, a userdata, or a thread),
+(a table or a userdata),
 this new object is different from any previously existing object.
 A function is always equal to itself.
 Functions with any detectable difference
@@ -2567,16 +2441,9 @@ it has no global variables.
 It keeps all information it needs in a dynamic structure,
 called the @def{Lua state}.
 
-Each Lua state has one or more threads,
-which correspond to independent, cooperative lines of execution.
-The type @Lid{lua_State} (despite its name) refers to a thread.
-(Indirectly, through the thread, it also refers to the
-Lua state associated to the thread.)
-
-A pointer to a thread must be passed as the first argument to
-every function in the library, except to @Lid{lua_newstate},
-which creates a Lua state from scratch and returns a pointer
-to the @emph{main thread} in the new state.
+Each Lua state has one execution stack. Most API functions take a pointer
+to the state as their first argument. @Lid{lua_newstate} creates an
+independent state and returns this pointer to the host.
 
 }
 
@@ -2794,11 +2661,6 @@ These predefined values are indexed with integer keys
 defined as constants in @id{lua.h}.
 The following constants are defined:
 @description{
-@item{@defid{LUA_RIDX_MAINTHREAD}| At this index the registry has
-the main thread of the state.
-(The main thread is the one created together with the state.)
-}
-
 @item{@defid{LUA_RIDX_GLOBALS}| At this index the registry has
 the @x{global environment}.
 }
@@ -2846,11 +2708,8 @@ when a @N{C function} is called by Lua with a Lua state,
 it can do whatever it wants on that Lua state,
 as it should be already protected.
 However,
-when C code operates on other Lua states
-(e.g., a Lua-state argument to the function,
-a Lua state stored in the registry, or
-the result of @Lid{lua_newthread}),
-it should use them only in API calls that cannot raise errors.
+when C code operates on another independent Lua state,
+it should use that state only in API calls that cannot raise errors.
 
 The panic function runs as if it were a @x{message handler} @see{error};
 in particular, the error object is on the top of the stack.
@@ -2890,7 +2749,7 @@ until this loop exhausts the stack and cause this error.
 @item{@defid{LUA_ERRSYNTAX}| syntax error during precompilation
 or format error in a binary chunk.}
 
-@item{@defid{LUA_YIELD}| the thread (coroutine) yields.}
+@item{@defid{LUA_YIELD}| the call yields to its C host.}
 
 @item{@defid{LUA_ERRFILE}| a file-related error;
 e.g., it cannot open or read the file.}
@@ -2904,7 +2763,7 @@ These constants are defined in the header file @id{lua.h}.
 
 @sect2{continuations|@title{Handling Yields in C}
 
-Internally, Lua uses the C @id{longjmp} facility to yield a coroutine.
+Internally, Lua uses the C @id{longjmp} facility to suspend execution.
 Therefore, if a @N{C function} @id{foo} calls an API function
 and this API function yields
 (directly or indirectly by calling another function that yields),
@@ -2923,13 +2782,13 @@ We have a @N{C function} called from Lua which we will call
 the @emph{original function}.
 This original function then calls one of those three functions in the C API,
 which we will call the @emph{callee function},
-that then yields the current thread.
+that then suspends the current call.
 This can happen when the callee function is @Lid{lua_yieldk},
 or when the callee function is either @Lid{lua_callk} or @Lid{lua_pcallk}
 and the function called by them yields.
 
-Suppose the running thread yields while executing the callee function.
-After the thread resumes,
+Suppose the running call yields while executing the callee function.
+After execution resumes,
 it eventually will finish running the callee function.
 However,
 the callee function cannot return to the original function,
@@ -3085,7 +2944,7 @@ When @id{ptr} is @id{NULL},
 @id{osize} encodes the kind of object that Lua is allocating.
 @id{osize} is any of
 @Lid{LUA_TSTRING}, @Lid{LUA_TTABLE}, @Lid{LUA_TFUNCTION},
-@Lid{LUA_TUSERDATA}, or @Lid{LUA_TTHREAD} when (and only when)
+or @Lid{LUA_TUSERDATA} when (and only when)
 Lua is creating a new object of that type.
 When @id{osize} is some other value,
 Lua is allocating memory for something else.
@@ -3299,7 +3158,7 @@ it is left unchanged.
 @APIEntry{void lua_close (lua_State *L);|
 @apii{0,0,-}
 
-Close all active to-be-closed variables in the main thread,
+Close all active to-be-closed variables on the execution stack,
 release all objects in the given Lua state
 (calling the corresponding garbage-collection metamethods, if any),
 and frees all dynamic memory used by this state.
@@ -3321,36 +3180,6 @@ The index must be the last index previously marked to be closed
 
 A @idx{__close} metamethod cannot yield
 when called through this function.
-
-}
-
-@APIEntry{int lua_closethread (lua_State *L, lua_State *from);|
-@apii{?,?,e}
-
-Resets a thread, cleaning its call stack and closing all pending
-to-be-closed variables.
-The parameter @id{from} represents the coroutine that is resetting @id{L}.
-If there is no such coroutine,
-this parameter can be @id{NULL}.
-
-Unless @id{L} is equal to @id{from},
-the call returns a status code:
-@Lid{LUA_OK} for no errors in the thread
-(either the original error that stopped the thread or
-errors in closing methods),
-or an error status otherwise.
-In case of error,
-the error object is put on the top of the stack.
-
-If @id{L} is equal to @id{from},
-it corresponds to a thread closing itself.
-In that case,
-the call does not return;
-instead, the resume that (re)started the thread returns.
-The thread must be running inside a resume.
-
-This function raises an error if a coroutine tries to close itself
-in a non-yieldable place @seeF{coroutine.close}.
 
 }
 
@@ -3562,9 +3391,6 @@ given Lua state.
 The application can use this area for any purpose;
 Lua does not use it for anything.
 
-Each new thread has this area initialized with a copy
-of the area of the @x{main thread}.
-
 By default, this area has the size of a pointer to void,
 but you can recompile Lua with a different size for this area.
 (See @id{LUA_EXTRASPACE} in @id{luaconf.h}.)
@@ -3757,14 +3583,6 @@ and @N{0 otherwise}.
 
 }
 
-@APIEntry{int lua_isthread (lua_State *L, int index);|
-@apii{0,0,-}
-
-Returns 1 if the value at the given index is a thread,
-and @N{0 otherwise}.
-
-}
-
 @APIEntry{int lua_isuserdata (lua_State *L, int index);|
 @apii{0,0,-}
 
@@ -3776,7 +3594,7 @@ Returns 1 if the value at the given index is a userdata
 @APIEntry{int lua_isyieldable (lua_State *L);|
 @apii{0,0,-}
 
-Returns 1 if the given coroutine can yield,
+Returns 1 if the current call can yield to its C host,
 and @N{0 otherwise}.
 
 }
@@ -3876,7 +3694,7 @@ Other upvalues are initialized with @nil.
                                    unsigned int seed);|
 @apii{0,0,-}
 
-Creates a new independent state and returns its main thread.
+Creates a new independent state and returns a pointer to it.
 Returns @id{NULL} if it cannot create the state
 (due to lack of memory).
 The argument @id{f} is the @x{allocator function};
@@ -3894,20 +3712,6 @@ is a seed for the hashing of strings.
 
 Creates a new empty table and pushes it onto the stack.
 It is equivalent to @T{lua_createtable(L,0,0)}.
-
-}
-
-@APIEntry{lua_State *lua_newthread (lua_State *L);|
-@apii{0,1,m}
-
-Creates a new thread, pushes it on the stack,
-and returns a pointer to a @Lid{lua_State} that represents this new thread.
-The new thread returned by this function shares with the original thread
-its global environment,
-but has an independent execution stack.
-
-Threads are subject to garbage collection,
-like any Lua object.
 
 }
 
@@ -4261,14 +4065,6 @@ If @id{s} is @id{NULL}, pushes @nil and returns @id{NULL}.
 
 }
 
-@APIEntry{int lua_pushthread (lua_State *L);|
-@apii{0,1,-}
-
-Pushes the thread represented by @id{L} onto the stack.
-Returns 1 if this thread is the @x{main thread} of its state.
-
-}
-
 @APIEntry{void lua_pushvalue (lua_State *L, int index);|
 @apii{0,1,-}
 
@@ -4438,42 +4234,43 @@ and then pops the top element.
 }
 
 
-@APIEntry{int lua_resume (lua_State *L, lua_State *from, int nargs,
-                          int *nresults);|
+@APIEntry{int lua_resetstate (lua_State *L);|
 @apii{?,?,-}
 
-Starts and resumes a coroutine in the given thread @id{L}.
+Unwinds the stack, closes all pending to-be-closed variables, and leaves
+the state ready for a new call. The globals and registry are preserved.
+The host can use it to cancel a suspended call or recover after an error
+from @Lid{lua_resume}. For a failed call, leave the error object on top
+of the stack so it can be passed to closing methods.
+On success this function returns @Lid{LUA_OK} and the stack is empty.
+If the call failed or a closing method raises an error, it returns the
+error status and leaves the error object as the only value on the stack.
+Attempting to reset a running call returns @Lid{LUA_ERRRUN}
+and leaves the call and its stack unchanged.
 
-To start a coroutine,
-you push the main function plus any arguments
-onto the empty stack of the thread.
-Then you call @Lid{lua_resume},
-with @id{nargs} being the number of arguments.
-The function returns when the coroutine suspends,
-finishes its execution, or raises an unprotected error.
-When it returns without errors,
-@id{*nresults} is updated and
-the top of the stack contains
-the @id{*nresults} values passed to @Lid{lua_yield}
-or returned by the body function.
-@Lid{lua_resume} returns
-@Lid{LUA_YIELD} if the coroutine yields,
-@Lid{LUA_OK} if the coroutine finishes its execution
-without errors,
-or an error code in case of errors @see{statuscodes}.
-In case of errors,
-the error object is pushed on the top of the stack.
-(In that case, @id{nresults} is not updated,
-as its value would have to be 1 for the sole error object.)
+}
 
-To resume a suspended coroutine,
-you remove the @id{*nresults} yielded values from its stack,
-push the values to be passed as results from @id{yield},
-and then call @Lid{lua_resume}.
+@APIEntry{int lua_resume (lua_State *L, int nargs, int *nresults);|
+@apii{?,?,-}
 
-The parameter @id{from} represents the coroutine that is resuming @id{L}.
-If there is no such coroutine,
-this parameter can be @id{NULL}.
+Starts or continues a resumable call on the state's single stack.
+To start a call, the host pushes the function,
+followed by its @id{nargs} arguments. The call runs until it returns,
+yields through the C API, or raises an unprotected error.
+
+On @Lid{LUA_YIELD}, the top @id{*nresults} values are the yielded
+values. Remove those values, push the arguments for the continuation,
+and call @id{lua_resume} again with their count in @id{nargs}.
+The suspended stack and its open upvalues remain live between calls.
+
+On @Lid{LUA_OK}, the function and its arguments have been replaced by
+the @id{*nresults} return values. Values below the function are preserved,
+and the host can start another call on the same state.
+On error, @id{*nresults} is 1 and the error object is on top.
+An unprotected execution error leaves the stack available for inspection;
+call @Lid{lua_resetstate} before starting another call.
+A request to resume an already running or failed call returns an error
+without changing its execution status.
 
 }
 
@@ -4597,8 +4394,7 @@ the warning function.
 
 @APIEntry{typedef struct lua_State lua_State;|
 
-An opaque structure that points to a thread and indirectly
-(through the thread) to the whole state of a Lua interpreter.
+An opaque structure representing a Lua interpreter and its execution stack.
 The Lua library is fully reentrant:
 it has no global variables.
 All information about a state is accessible through this structure.
@@ -4612,17 +4408,10 @@ which creates a Lua state from scratch.
 @APIEntry{int lua_status (lua_State *L);|
 @apii{0,0,-}
 
-Returns the status of the thread @id{L}.
-
-The status can be @Lid{LUA_OK} for a normal thread,
-an error code if the thread finished the execution
-of a @Lid{lua_resume} with an error,
-or @Lid{LUA_YIELD} if the thread is suspended.
-
-You can call functions only in threads with status @Lid{LUA_OK}.
-You can resume threads with status @Lid{LUA_OK}
-(to start a new coroutine) or @Lid{LUA_YIELD}
-(to resume a coroutine).
+Returns the execution status of @id{L}: @Lid{LUA_OK} for normal execution,
+@Lid{LUA_YIELD} for a suspended call, or an error code after a failed
+@Lid{lua_resume}. Only a state with status @Lid{LUA_OK} can start
+a new call. Resume a suspended call with @Lid{lua_resume}.
 
 }
 
@@ -4775,7 +4564,7 @@ indicates whether the operation succeeded.
 
 Converts the value at the given index to a generic
 @N{C pointer} (@T{void*}).
-The value can be a userdata, a table, a thread, a string, or a function;
+The value can be a userdata, a table, a string, or a function;
 otherwise, @id{lua_topointer} returns @id{NULL}.
 Different objects will give different pointers.
 There is no way to convert the pointer back to its original value.
@@ -4788,16 +4577,6 @@ Typically this function is used only for hashing and debug information.
 @apii{0,0,m}
 
 Equivalent to @Lid{lua_tolstring} with @id{len} equal to @id{NULL}.
-
-}
-
-@APIEntry{lua_State *lua_tothread (lua_State *L, int index);|
-@apii{0,0,-}
-
-Converts the value at the given index to a Lua thread
-(represented as @T{lua_State*}).
-This value must be a thread;
-otherwise, the function returns @id{NULL}.
 
 }
 
@@ -4826,7 +4605,6 @@ defined in @id{lua.h}:
 @defid{LUA_TTABLE},
 @defid{LUA_TFUNCTION},
 @defid{LUA_TUSERDATA},
-@defid{LUA_TTHREAD},
 and
 @defid{LUA_TLIGHTUSERDATA}.
 
@@ -4913,22 +4691,12 @@ calling the writer again.
 
 }
 
-@APIEntry{void lua_xmove (lua_State *from, lua_State *to, int n);|
-@apii{?,?,-}
-
-Exchange values between different threads of the same state.
-
-This function pops @id{n} values from the stack @id{from},
-and pushes them onto the stack @id{to}.
-
-}
-
 @APIEntry{int lua_yield (lua_State *L, int nresults);|
 @apii{?,?,v}
 
 This function is equivalent to @Lid{lua_yieldk},
 but it has no continuation @see{continuations}.
-Therefore, when the thread resumes,
+Therefore, when execution resumes,
 it continues the function that called
 the function calling @id{lua_yield}.
 To avoid surprises,
@@ -4944,15 +4712,15 @@ int lua_yieldk (lua_State *L,
                 lua_KFunction k);|
 @apii{?,?,v}
 
-Yields a coroutine (thread).
+Yields execution to the C host.
 
 When a @N{C function} calls @Lid{lua_yieldk},
-the running coroutine suspends its execution,
-and the call to @Lid{lua_resume} that started this coroutine returns.
+the current call suspends,
+and the call to @Lid{lua_resume} that started or resumed it returns.
 The parameter @id{nresults} is the number of values from the stack
 that will be passed as results to @Lid{lua_resume}.
 
-When the coroutine is resumed again,
+When execution is resumed,
 Lua calls the given @x{continuation function} @id{k} to continue
 the execution of the @N{C function} that yielded @see{continuations}.
 This continuation function receives the same stack
@@ -4964,7 +4732,7 @@ the continuation function receives the value @id{ctx}
 that was passed to @Lid{lua_yieldk}.
 
 Usually, this function does not return;
-when the coroutine eventually resumes,
+when execution resumes,
 it continues executing the continuation function.
 However, there is one special case,
 which is when this function is called
@@ -4973,15 +4741,12 @@ In that case, @id{lua_yieldk} should be called with no continuation
 (probably in the form of @Lid{lua_yield}) and no results,
 and the hook should return immediately after the call.
 Lua will yield and,
-when the coroutine resumes again,
+when execution resumes,
 it will continue the normal execution
 of the (Lua) function that triggered the hook.
 
-This function can raise an error if it is called from a thread
-with a pending C call with no continuation function
-(what is called a @emphx{C-call boundary}),
-or it is called from a thread that is not running inside a resume
-(typically the main thread).
+This function raises an error outside a call started by @Lid{lua_resume},
+or when yielding would cross a non-yieldable C call.
 
 }
 
@@ -6385,11 +6150,10 @@ and uses the result of the call as its result.
 }
 
 @APIEntry{
-void luaL_traceback (lua_State *L, lua_State *L1, const char *msg,
-                     int level);|
+void luaL_traceback (lua_State *L, const char *msg, int level);|
 @apii{0,1,m}
 
-Creates and pushes a traceback of the stack @id{L1}.
+Creates and pushes a traceback of the stack @id{L}.
 If @id{msg} is not @id{NULL}, it is appended
 at the beginning of the traceback.
 The @id{level} parameter tells at which level
@@ -6488,8 +6252,6 @@ Currently, Lua has the following standard libraries:
 
 @item{@link{predefined|basic library};}
 
-@item{@link{corolib|coroutine library};}
-
 @item{@link{packlib|package library};}
 
 @item{@link{strlib|string manipulation};}
@@ -6555,7 +6317,6 @@ Both are masks formed by a bitwise OR of the following constants:
 @description{
 @item{@defid{LUA_GLIBK} | the basic library.}
 @item{@defid{LUA_LOADLIBK} | the package library.}
-@item{@defid{LUA_COLIBK} | the coroutine library.}
 @item{@defid{LUA_STRLIBK} | the string library.}
 @item{@defid{LUA_UTF8LIBK} | the UTF-8 library.}
 @item{@defid{LUA_TABLIBK} | the table library.}
@@ -6996,7 +6757,6 @@ The possible results of this function are
 @St{boolean},
 @St{table},
 @St{function},
-@St{thread},
 and @St{userdata}.
 
 }
@@ -7030,130 +6790,6 @@ it ignores unknown control messages.
 
 This function is similar to @Lid{pcall},
 except that it sets a new @x{message handler} @id{msgh}.
-
-}
-
-}
-
-@sect2{corolib| @title{Coroutine Manipulation}
-
-This library comprises the operations to manipulate coroutines,
-which come inside the table @defid{coroutine}.
-See @See{coroutine} for a general description of coroutines.
-
-
-@LibEntry{coroutine.close ([co])|
-
-Closes coroutine @id{co},
-that is,
-closes all its pending to-be-closed variables
-and puts the coroutine in a dead state.
-The given coroutine must be dead, suspended,
-or be the running coroutine.
-The default for @id{co} is the running coroutine.
-
-For the running coroutine,
-this function does not return.
-Instead, the resume that (re)started the coroutine returns,
-with the status and possibly an error object corresponding
-to the close of its pending to-be-closed variables.
-
-For other coroutines,
-in case of error
-(either the original error that stopped the coroutine or
-errors in closing methods),
-this function returns @false plus the error object;
-otherwise it returns @true.
-
-A coroutine can only close itself in a point
-where it is yieldable @seeF{coroutine.isyieldable}.
-
-}
-
-@LibEntry{coroutine.create (f)|
-
-Creates a new coroutine, with body @id{f}.
-@id{f} must be a function.
-Returns this new coroutine,
-an object with type @T{"thread"}.
-
-}
-
-@LibEntry{coroutine.isyieldable ([co])|
-
-Returns @true when the coroutine @id{co} can yield.
-The default for @id{co} is the running coroutine.
-
-A coroutine is yieldable if it is not the main thread and
-it is not inside a non-yieldable @N{C function}.
-Yields are also invalid inside metamethods in general,
-except for the call metamethod.
-
-}
-
-@LibEntry{coroutine.resume (co [, val1, @Cdots])|
-
-Starts or continues the execution of coroutine @id{co}.
-The first time you resume a coroutine,
-it starts running its body.
-The values @id{val1}, @ldots are passed
-as the arguments to the body function.
-If the coroutine has yielded,
-@id{resume} restarts it;
-the values @id{val1}, @ldots are passed
-as the results from the yield.
-
-If the coroutine runs without any errors,
-@id{resume} returns @true plus any values passed to @id{yield}
-(when the coroutine yields) or any values returned by the body function
-(when the coroutine terminates).
-If there is any error,
-@id{resume} returns @false plus the error message.
-
-}
-
-@LibEntry{coroutine.running ()|
-
-Returns the running coroutine plus a boolean,
-@true when the running coroutine is the main one.
-
-}
-
-@LibEntry{coroutine.status (co)|
-
-Returns the status of the coroutine @id{co}, as a string:
-@T{"running"},
-if the coroutine is running
-(that is, it is the one that called @id{status});
-@T{"suspended"}, if the coroutine is suspended in a call to @id{yield},
-or if it has not started running yet;
-@T{"normal"} if the coroutine is active but not running
-(that is, it has resumed another coroutine);
-and @T{"dead"} if the coroutine has finished its body function,
-or if it has stopped with an error.
-
-}
-
-@LibEntry{coroutine.wrap (f)|
-
-Creates a new coroutine, with body @id{f};
-@id{f} must be a function.
-Returns a function that resumes the coroutine each time it is called.
-Any arguments passed to this function behave as the
-extra arguments to @id{resume}.
-The function returns the same values returned by @id{resume},
-except the first boolean.
-In case of error,
-the function closes the coroutine and propagates the error.
-
-}
-
-@LibEntry{coroutine.yield (@Cdots)|
-
-Suspends the execution of the calling coroutine.
-Any arguments to @id{yield} are passed as extra results to @id{resume}.
-See @Lid{coroutine.isyieldable} for details on where
-this function cannot be used.
 
 }
 
@@ -7603,7 +7239,7 @@ the corresponding string argument should not contain @x{embedded zeros}.
 The specifier @id{p} formats the pointer
 returned by @Lid{lua_topointer}.
 That gives a unique string identifier for tables, userdata,
-threads, strings, and functions.
+strings, and functions.
 For other values (numbers, nil, booleans),
 this specifier results in a string representing
 the pointer @id{NULL}.
@@ -9169,10 +8805,6 @@ before using it.
 
 All functions in this library are provided
 inside the @defid{debug} table.
-All functions that operate over a thread
-have an optional first argument which is the
-thread to operate over.
-The default is always the current thread.
 
 
 @LibEntry{debug.debug ()|
@@ -9190,9 +8822,9 @@ within any function and so have no direct access to local variables.
 
 }
 
-@LibEntry{debug.gethook ([thread])|
+@LibEntry{debug.gethook ()|
 
-Returns the current hook settings of the thread, as three values:
+Returns the current hook settings, as three values:
 the current hook function, the current hook mask,
 and the current hook count,
 as set by the @Lid{debug.sethook} function.
@@ -9201,13 +8833,12 @@ Returns @fail if there is no active hook.
 
 }
 
-@LibEntry{debug.getinfo ([thread,] f [, what])|
+@LibEntry{debug.getinfo (f [, what])|
 
 Returns a table with information about a function.
 You can give the function directly
 or you can give a number as the value of @id{f},
-which means the function running at level @id{f} of the call stack
-of the given thread:
+which means the function running at level @id{f} of the call stack:
 @N{level 0} is the current function (@id{getinfo} itself);
 @N{level 1} is the function that called @id{getinfo}
 (except for tail calls, which do not count in the stack);
@@ -9236,7 +8867,7 @@ about the @Lid{print} function.
 
 }
 
-@LibEntry{debug.getlocal ([thread,] f, local)|
+@LibEntry{debug.getlocal (f, local)|
 
 This function returns the name and the value of the local variable
 with index @id{local} of the function at level @id{f} of the stack.
@@ -9311,7 +8942,7 @@ to the userdata @id{u} plus a boolean,
 
 }
 
-@LibEntry{debug.sethook ([thread,] hook, mask [, count])|
+@LibEntry{debug.sethook (hook, mask [, count])|
 
 Sets the given function as the debug hook.
 The string @id{mask} and the number @id{count} describe
@@ -9344,7 +8975,7 @@ and @N{level 1} is the hook function.)
 
 }
 
-@LibEntry{debug.setlocal ([thread,] level, local, value)|
+@LibEntry{debug.setlocal (level, local, value)|
 
 This function assigns the value @id{value} to the local variable
 with index @id{local} of the function at level @id{level} of the stack.
@@ -9390,7 +9021,7 @@ or @fail if the userdata does not have that value.
 
 }
 
-@LibEntry{debug.traceback ([thread,] [message [, level]])|
+@LibEntry{debug.traceback ([message [, level]])|
 
 If @id{message} is present but is neither a string nor @nil,
 this function returns @id{message} without further processing.
@@ -9590,12 +9221,6 @@ Previously, this limit was unspecified.
 @item{
 @Lid{lua_newstate} has a third parameter,
 a seed for the hashing of strings.
-}
-
-@item{
-The function @id{lua_resetthread} is deprecated;
-it is equivalent to @Lid{lua_closethread} with
-@id{from} being @id{NULL}.
 }
 
 @item{

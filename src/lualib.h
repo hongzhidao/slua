@@ -22,12 +22,8 @@ LUAMOD_API int (luaopen_base) (lua_State *L);
 LUAMOD_API int (luaopen_package) (lua_State *L);
 
 
-#define LUA_COLIBNAME	"coroutine"
-#define LUA_COLIBK	(LUA_LOADLIBK << 1)
-LUAMOD_API int (luaopen_coroutine) (lua_State *L);
-
 #define LUA_DBLIBNAME	"debug"
-#define LUA_DBLIBK	(LUA_COLIBK << 1)
+#define LUA_DBLIBK	(LUA_LOADLIBK << 2)
 LUAMOD_API int (luaopen_debug) (lua_State *L);
 
 #define LUA_IOLIBNAME	"io"

@@ -75,7 +75,7 @@ typedef struct CallInfo CallInfo;
 **   That includes
 **   - black objects got in a write barrier;
 **   - all kinds of weak tables during propagation phase;
-**   - all threads.
+**   - the execution stack.
 ** 'weak': tables with weak values to be cleared;
 ** 'ephemeron': ephemeron tables with white->white entries;
 ** 'allweak': tables with weak keys and/or weak values to be cleared.
@@ -100,7 +100,7 @@ typedef struct CallInfo CallInfo;
 */
 
 
-/* true if this thread does not have non-yieldable calls in the stack */
+/* true if the state does not have non-yieldable calls in the stack */
 #define yieldable(L)		(((L)->nCcalls & 0xffff0000) == 0)
 
 /* real number of C calls */
@@ -177,8 +177,8 @@ typedef struct stringtable {
 ** - field 'l' is used only for Lua functions;
 ** - field 'c' is used only for C functions.
 ** About union 'u2':
-** - field 'funcidx' is used only by C functions while doing a
-** protected call;
+** - field 'funcidx' saves the function's stack index for a yieldable
+** protected call, or for the host's call in the base frame;
 ** - field 'nyield' is used only while a function is "doing" an
 ** yield (from the yield until the next resume);
 ** - field 'nres' is used only while closing tbc variables when
@@ -255,7 +255,7 @@ struct CallInfo {
 
 /*
 ** Field CIST_RECST stores the "recover status", used to keep the error
-** status while closing to-be-closed variables in coroutines, so that
+** status while closing to-be-closed variables in resumable calls, so that
 ** Lua can correctly resume after an yield from a __close method called
 ** because of an error.  (Three bits are enough for error status.)
 */
@@ -280,7 +280,7 @@ struct CallInfo {
 
 
 /*
-** 'per thread' state
+** Execution stack and status
 */
 struct lua_State {
   CommonHeader;
@@ -294,7 +294,6 @@ struct lua_State {
   UpVal *openupval;  /* list of open upvalues in this stack */
   StkIdRel tbclist;  /* list of to-be-closed variables */
   GCObject *gclist;
-  struct lua_State *twups;  /* list of threads with open upvalues */
   struct lua_longjmp *errorJmp;  /* current error recover point */
   CallInfo base_ci;  /* CallInfo for first level (C host) */
   volatile lua_Hook hook;
@@ -313,7 +312,7 @@ struct lua_State {
 
 
 /*
-** thread state + extra space
+** execution state + extra space
 */
 typedef struct LX {
   lu_byte extra_[LUA_EXTRASPACE];
@@ -322,7 +321,7 @@ typedef struct LX {
 
 
 /*
-** 'global state', shared by all threads of this state
+** VM-wide data
 */
 typedef struct global_State {
   lua_Alloc frealloc;  /* function to reallocate memory */
@@ -360,7 +359,6 @@ typedef struct global_State {
   GCObject *finobjsur;  /* list of survival objects with finalizers */
   GCObject *finobjold1;  /* list of old1 objects with finalizers */
   GCObject *finobjrold;  /* list of really old objects with finalizers */
-  struct lua_State *twups;  /* list of threads with open upvalues */
   lua_CFunction panic;  /* to be called in unprotected errors */
   TString *memerrmsg;  /* message for memory-allocation errors */
   TString *tmname[TM_N];  /* array with tag-method names */
@@ -368,12 +366,16 @@ typedef struct global_State {
   TString *strcache[STRCACHE_N][STRCACHE_M];  /* cache for strings in API */
   lua_WarnFunction warnf;  /* warning function */
   void *ud_warn;         /* auxiliary data to 'warnf' */
-  LX mainth;  /* main thread of this state */
+  LX state;  /* execution state with its extra space */
 } global_State;
 
 
 #define G(L)	(L->l_G)
-#define mainthread(G)	(&(G)->mainth.l)
+#define Gstate(g)	(&(g)->state.l)
+
+/* A host entry cannot replace a call or a protected operation in progress. */
+#define isrunning(L)  ((L)->errorJmp != NULL || \
+                       ((L)->status == LUA_OK && (L)->ci != &(L)->base_ci))
 
 /*
 ** 'g->nilvalue' being a nil value flags that the state was completely
@@ -398,7 +400,7 @@ union GCUnion {
   union Closure cl;
   struct Table h;
   struct Proto p;
-  struct lua_State th;  /* thread */
+  struct lua_State state;
   struct UpVal upv;
 };
 
@@ -420,7 +422,7 @@ union GCUnion {
 #define gco2cl(o)	gco2nv(LUA_TFUNCTION, Closure, o)
 #define gco2t(o)	gco2(LUA_VTABLE, Table, o)
 #define gco2p(o)	gco2(LUA_VPROTO, Proto, o)
-#define gco2th(o)	gco2(LUA_VTHREAD, lua_State, o)
+#define gco2state(o)	gco2(LUA_TSTATE, lua_State, o)
 #define gco2upv(o)	gco2(LUA_VUPVAL, UpVal, o)
 
 
@@ -436,15 +438,14 @@ union GCUnion {
 
 
 LUAI_FUNC void lua_state_setdebt (global_State *g, l_mem debt);
-LUAI_FUNC void lua_state_freethread (lua_State *L, lua_State *L1);
-LUAI_FUNC lu_mem lua_state_threadsize (lua_State *L);
+LUAI_FUNC lu_mem lua_state_statesize (lua_State *L);
 LUAI_FUNC CallInfo *lua_state_extendCI (lua_State *L, int err);
 LUAI_FUNC void lua_state_shrinkCI (lua_State *L);
 LUAI_FUNC void lua_state_checkcstack (lua_State *L);
 LUAI_FUNC void lua_state_incCstack (lua_State *L);
 LUAI_FUNC void lua_state_warning (lua_State *L, const char *msg, int tocont);
 LUAI_FUNC void lua_state_warnerror (lua_State *L, const char *where);
-LUAI_FUNC TStatus lua_state_resetthread (lua_State *L, TStatus status);
+LUAI_FUNC TStatus lua_state_resetstate (lua_State *L, TStatus status);
 
 
 #endif

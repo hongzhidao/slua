@@ -414,8 +414,8 @@ do
   -- trivial error
   assert(T.checkpanic("pushstring hi; error") == "hi")
 
- -- thread status inside panic (bug in 5.4.4)
-  assert(T.checkpanic("pushstring hi; error", "threadstatus; return 2") ==
+ -- state status inside panic (bug in 5.4.4)
+  assert(T.checkpanic("pushstring hi; error", "status; return 2") ==
          "ERRRUN")
 
   -- using the stack inside panic
@@ -430,7 +430,7 @@ do
       "bad argument #4 (string expected, got no value)")
 
 
-  -- memory error + thread status
+  -- memory error + state status
   local x = T.checkpanic(
     [[ alloccount 0    # force a memory error in next line
        newtable
@@ -438,7 +438,7 @@ do
     [[
        alloccount -1   # allow free allocations again
        pushstring XX
-       threadstatus
+       status
        concat 2     # to make sure message came from here
        return 1
     ]])
@@ -543,13 +543,6 @@ check3(":1:", T.testC("loadstring 2 name t; return *", "x="))
 check3("%.", T.testC("loadfile 2; return *", "."))
 check3("xxxx", T.testC("loadfile 2; return *", "xxxx"))
 
--- test errors in non protected threads
-local function checkerrnopro (code, msg)
-  local th = coroutine.create(function () end)  -- create new thread
-  local stt, err = pcall(T.testC, th, code)   -- run code there
-  assert(not stt and string.find(err, msg))
-end
-
 
 do
   print("testing load of binaries in fixed buffers")
@@ -597,15 +590,6 @@ do
 end
 
 
-if not _soft then
-  collectgarbage("stop")   -- avoid __gc with full stack
-  checkerrnopro("pushnum 3; call 0 0", "attempt to call")
-  print"testing stack overflow in unprotected thread"
-  function F () F() end
-  checkerrnopro("getglobal 'F'; call 0 0;", "stack overflow")
-  F = nil
-  collectgarbage("restart")
-end
 print"+"
 
 

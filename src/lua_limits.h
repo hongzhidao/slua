@@ -43,7 +43,7 @@ typedef unsigned char lu_byte;
 typedef signed char ls_byte;
 
 
-/* Type for thread status/error codes */
+/* Type for execution status/error codes */
 typedef lu_byte TStatus;
 
 /* The C API still uses 'int' for status/error codes */

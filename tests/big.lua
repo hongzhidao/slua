@@ -25,18 +25,15 @@ f()
 assert(env.X[lim] == lim - 1 and env.X[lim + 1] == lim)
 for k in pairs(env) do env[k] = undef end
 
--- yields during accesses larger than K (in RK)
+-- accesses larger than K (in RK) through metamethods
+local accesses = {}
 setmetatable(env, {
-  __index = function (t, n) coroutine.yield('g'); return _G[n] end,
-  __newindex = function (t, n, v) coroutine.yield('s'); _G[n] = v end,
+  __index = function (t, n) accesses[#accesses + 1] = 'g'; return _G[n] end,
+  __newindex = function (t, n, v) accesses[#accesses + 1] = 's'; _G[n] = v end,
 })
 
 X = nil
-local co = coroutine.wrap(f)
-assert(co() == 's')
-assert(co() == 'g')
-assert(co() == 'g')
-assert(co() == 0)
+assert(f() == 0 and table.concat(accesses) == 'sgg')
 
 assert(X[lim] == lim - 1 and X[lim + 1] == lim)
 
@@ -52,8 +49,6 @@ local e, m = xpcall(f, debug.traceback)
 assert(not e and m:find("'newindex'"))
 
 f, X = nil
-
-coroutine.yield'b'
 
 if 2^32 == 0 then   -- (small integers) {   
 

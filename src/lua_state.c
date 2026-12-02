@@ -9,10 +9,6 @@
 
 #include "lua_prefix.h"
 
-
-#include <stddef.h>
-#include <string.h>
-
 #include "lua.h"
 
 #include "lua_api.h"
@@ -28,12 +24,8 @@
 #include "lua_tm.h"
 
 
-
-#define fromstate(L)	(cast(LX *, cast(lu_byte *, (L)) - offsetof(LX, l)))
-
-
 /*
-** these macros allow user-specific actions when a thread is
+** these macros allow user-specific actions when a state is
 ** created/deleted
 */
 #if !defined(luai_userstateopen)
@@ -42,14 +34,6 @@
 
 #if !defined(luai_userstateclose)
 #define luai_userstateclose(L)		((void)L)
-#endif
-
-#if !defined(luai_userstatethread)
-#define luai_userstatethread(L,L1)	((void)L)
-#endif
-
-#if !defined(luai_userstatefree)
-#define luai_userstatefree(L,L1)	((void)L)
 #endif
 
 
@@ -88,7 +72,7 @@ CallInfo *lua_state_extendCI (lua_State *L, int err) {
 
 
 /*
-** free all CallInfo structures not in use by a thread
+** free all CallInfo structures not in use by a state
 */
 static void freeCI (lua_State *L) {
   CallInfo *ci = L->ci;
@@ -103,7 +87,7 @@ static void freeCI (lua_State *L) {
 
 
 /*
-** free half of the CallInfo structures not in use by a thread,
+** free half of the CallInfo structures not in use by a state,
 ** keeping the first one.
 */
 void lua_state_shrinkCI (lua_State *L) {
@@ -156,21 +140,22 @@ static void resetCI (lua_State *L) {
   ci->u.c.k = NULL;
   ci->callstatus = CIST_C;
   L->status = LUA_OK;
+  L->allowhook = 1;
   L->errfunc = 0;  /* stack unwind can "throw away" the error function */
 }
 
 
-static void stack_init (lua_State *L1, lua_State *L) {
+static void stack_init (lua_State *L) {
   int i;
   /* initialize stack array */
-  L1->stack.p = lua_mem_newvector(L, BASIC_STACK_SIZE + EXTRA_STACK, StackValue);
-  L1->tbclist.p = L1->stack.p;
+  L->stack.p = lua_mem_newvector(L, BASIC_STACK_SIZE + EXTRA_STACK, StackValue);
+  L->tbclist.p = L->stack.p;
   for (i = 0; i < BASIC_STACK_SIZE + EXTRA_STACK; i++)
-    setnilvalue2s(L1->stack.p + i);  /* erase new stack */
-  L1->stack_last.p = L1->stack.p + BASIC_STACK_SIZE;
+    setnilvalue2s(L->stack.p + i);  /* erase new stack */
+  L->stack_last.p = L->stack.p + BASIC_STACK_SIZE;
   /* initialize first ci */
-  resetCI(L1);
-  L1->top.p = L1->stack.p + 1;  /* +1 for 'function' entry */
+  resetCI(L);
+  L->top.p = L->stack.p + 1;  /* +1 for 'function' entry */
 }
 
 
@@ -197,9 +182,6 @@ static void init_registry (lua_State *L, global_State *g) {
   /* registry[1] = false */
   setbfvalue(&aux);
   lua_table_setint(L, registry, 1, &aux);
-  /* registry[LUA_RIDX_MAINTHREAD] = L */
-  setthvalue(L, &aux, L);
-  lua_table_setint(L, registry, LUA_RIDX_MAINTHREAD, &aux);
   /* registry[LUA_RIDX_GLOBALS] = new table (table of globals) */
   sethvalue(L, &aux, lua_table_new(L));
   lua_table_setint(L, registry, LUA_RIDX_GLOBALS, &aux);
@@ -212,7 +194,7 @@ static void init_registry (lua_State *L, global_State *g) {
 static void f_luaopen (lua_State *L, void *ud) {
   global_State *g = G(L);
   UNUSED(ud);
-  stack_init(L, L);  /* init stack */
+  stack_init(L);  /* init stack */
   lua_string_init(L);
   lua_tm_init(L);
   lua_lex_init(L);
@@ -224,15 +206,14 @@ static void f_luaopen (lua_State *L, void *ud) {
 
 
 /*
-** preinitialize a thread with consistent values without allocating
+** preinitialize a state with consistent values without allocating
 ** any memory (to avoid errors)
 */
-static void preinit_thread (lua_State *L, global_State *g) {
+static void preinit_state (lua_State *L, global_State *g) {
   G(L) = g;
   L->stack.p = NULL;
   L->ci = NULL;
   L->nci = 0;
-  L->twups = L;  /* thread has no upvalues */
   L->nCcalls = 0;
   L->errorJmp = NULL;
   L->hook = NULL;
@@ -248,7 +229,7 @@ static void preinit_thread (lua_State *L, global_State *g) {
 }
 
 
-lu_mem lua_state_threadsize (lua_State *L) {
+lu_mem lua_state_statesize (lua_State *L) {
   lu_mem sz = cast(lu_mem, sizeof(LX))
             + cast_uint(L->nci) * sizeof(CallInfo);
   if (L->stack.p != NULL)
@@ -263,7 +244,7 @@ static void close_state (lua_State *L) {
     lua_gc_freeallobjects(L);  /* just collect its objects */
   else {  /* closing a fully built state */
     resetCI(L);
-    lua_do_closeprotected(L, 1, LUA_OK);  /* close all upvalues */
+    lua_do_closeprotected(L, savestack(L, L->stack.p + 1), LUA_OK);
     L->top.p = L->stack.p + 1;  /* empty the stack to run finalizers */
     lua_gc_freeallobjects(L);  /* collect all objects */
     luai_userstateclose(L);
@@ -275,48 +256,11 @@ static void close_state (lua_State *L) {
 }
 
 
-LUA_API lua_State *lua_newthread (lua_State *L) {
-  global_State *g = G(L);
-  GCObject *o;
-  lua_State *L1;
-  lua_lock(L);
-  lua_gc_checkGC(L);
-  /* create new thread */
-  o = lua_gc_newobjdt(L, LUA_TTHREAD, sizeof(LX), offsetof(LX, l));
-  L1 = gco2th(o);
-  /* anchor it on L stack */
-  setthvalue2s(L, L->top.p, L1);
-  api_incr_top(L);
-  preinit_thread(L1, g);
-  L1->hookmask = L->hookmask;
-  L1->basehookcount = L->basehookcount;
-  L1->hook = L->hook;
-  resethookcount(L1);
-  /* initialize L1 extra space */
-  memcpy(lua_getextraspace(L1), lua_getextraspace(mainthread(g)),
-         LUA_EXTRASPACE);
-  luai_userstatethread(L, L1);
-  stack_init(L1, L);  /* init stack */
-  lua_unlock(L);
-  return L1;
-}
-
-
-void lua_state_freethread (lua_State *L, lua_State *L1) {
-  LX *l = fromstate(L1);
-  lua_func_closeupval(L1, L1->stack.p);  /* close all upvalues */
-  lua_assert(L1->openupval == NULL);
-  luai_userstatefree(L, L1);
-  freestack(L1);
-  lua_mem_free(L, l);
-}
-
-
-TStatus lua_state_resetthread (lua_State *L, TStatus status) {
+TStatus lua_state_resetstate (lua_State *L, TStatus status) {
   resetCI(L);
   if (status == LUA_YIELD)
     status = LUA_OK;
-  status = lua_do_closeprotected(L, 1, status);
+  status = lua_do_closeprotected(L, savestack(L, L->stack.p + 1), status);
   if (status != LUA_OK)  /* errors? */
     lua_do_seterrorobj(L, status, L->stack.p + 1);
   else  /* keep in the stack only the fake function-entry for basic ci */
@@ -326,19 +270,14 @@ TStatus lua_state_resetthread (lua_State *L, TStatus status) {
 }
 
 
-LUA_API int lua_closethread (lua_State *L, lua_State *from) {
+LUA_API int lua_resetstate (lua_State *L) {
   TStatus status;
   lua_lock(L);
-  if (L != from) {  /* closing another coroutine? */
-    L->nCcalls = (from) ? getCcalls(from) : 0;
-    status = lua_state_resetthread(L, L->status);
+  if (isrunning(L)) {
+    lua_unlock(L);
+    return LUA_ERRRUN;  /* only the host may discard the call stack */
   }
-  else {  /* closing itself */
-    if (!yieldable(L))
-      lua_debug_runerror(L, "cannot close self when non-yieldable");
-    status = lua_state_resetthread(L, L->status);
-    lua_do_throw(L, status);  /* jump back to 'resume' */
-  }
+  status = lua_state_resetstate(L, L->status);
   lua_unlock(L);
   return APIstatus(status);
 }
@@ -348,16 +287,16 @@ LUA_API lua_State *lua_newstate (lua_Alloc f, void *ud, unsigned seed) {
   int i;
   lua_State *L;
   global_State *g = cast(global_State*,
-                       (*f)(ud, NULL, LUA_TTHREAD, sizeof(global_State)));
+                       (*f)(ud, NULL, LUA_TSTATE, sizeof(global_State)));
   if (g == NULL) return NULL;
-  L = &g->mainth.l;
-  L->tt = LUA_VTHREAD;
+  L = &g->state.l;
+  L->tt = LUA_TSTATE;
   g->currentwhite = bitmask(WHITE0BIT);
   L->marked = lua_gc_white(g);
-  preinit_thread(L, g);
-  g->allgc = obj2gco(L);  /* by now, only object is the main thread */
+  preinit_state(L, g);
+  g->allgc = obj2gco(L);  /* by now, the state is the first GC root */
   L->next = NULL;
-  incnny(L);  /* main thread is always non yieldable */
+  incnny(L);  /* host calls are non-yieldable outside lua_resume */
   g->frealloc = f;
   g->ud = ud;
   g->warnf = NULL;
@@ -378,7 +317,6 @@ LUA_API lua_State *lua_newstate (lua_Alloc f, void *ud, unsigned seed) {
   g->sweepgc = NULL;
   g->gray = g->grayagain = NULL;
   g->weak = g->ephemeron = g->allweak = NULL;
-  g->twups = NULL;
   g->GCtotalbytes = sizeof(global_State);
   g->GCmarked = 0;
   g->GCdebt = 0;
@@ -401,7 +339,6 @@ LUA_API lua_State *lua_newstate (lua_Alloc f, void *ud, unsigned seed) {
 
 LUA_API void lua_close (lua_State *L) {
   lua_lock(L);
-  L = mainthread(G(L));  /* only the main thread can be closed */
   close_state(L);
 }
 
@@ -428,4 +365,3 @@ void lua_state_warnerror (lua_State *L, const char *where) {
   lua_state_warning(L, msg, 1);
   lua_state_warning(L, ")", 0);
 }
-

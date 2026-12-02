@@ -85,14 +85,13 @@ _G.a = nil; _G.f = nil;
 _G[string.rep("p", 400)] = nil
 
 
-do  -- testing debug library when the collector is already stopped
-  local co = coroutine.create(function (a,b) coroutine.yield(a) end)
-  assert(coroutine.resume(co))
+do  -- debugging the current stack with the collector stopped
+  local function hook () end
   assert(collectgarbage("isrunning"))
   collectgarbage("stop")
-  debug.sethook(co, print, "l")
-  assert(debug.gethook(co) == print and debug.gethook() == nil
-         and debug.gethook(coroutine.running()) == nil)
+  debug.sethook(hook, "l")
+  assert(debug.gethook() == hook and debug.getinfo(1).what == "main")
+  debug.sethook()
   assert(not collectgarbage("isrunning"))
   collectgarbage("restart")
 end
@@ -276,14 +275,10 @@ assert(not debug.getlocal(test, -2147483648))
 
 -- parameter names
 local function foo (a,b,...) local d, e end
-local co = coroutine.create(foo)
 
 assert(debug.getlocal(foo, 1) == 'a')
 assert(debug.getlocal(foo, 2) == 'b')
 assert(not debug.getlocal(foo, 3))
-assert(debug.getlocal(co, foo, 1) == 'a')
-assert(debug.getlocal(co, foo, 2) == 'b')
-assert(not debug.getlocal(co, foo, 3))
 
 assert(not debug.getlocal(print, 1))
 
@@ -338,8 +333,16 @@ end
 _ENV.a = nil
 
 
--- hook table has weak keys
-assert(getmetatable(debug.getregistry()._HOOKKEY).__mode == 'k')
+-- Clearing the hook releases the registry's reference to it.
+do
+  local weak = setmetatable({function () end}, {__mode = 'v'})
+  debug.sethook(weak[1], 'l')
+  collectgarbage()
+  assert(weak[1] == debug.gethook())
+  debug.sethook()
+  collectgarbage()
+  assert(weak[1] == nil)
+end
 
 
 a = {}; local L = nil
@@ -755,139 +758,6 @@ assert(t.isvararg == true and t.nparams == 0 and t.nups > 0)
 
 
 
--- testing debugging of coroutines
-
-
-do  -- operations on main coroutine
-  local info = debug.getinfo(coroutine.running(), 1)
-  assert(info.what == "main")
-end
-
-local function checktraceback (co, p, level)
-  local tb = debug.traceback(co, nil, level)
-  local i = 0
-  for l in string.gmatch(tb, "[^\n]+\n?") do
-    assert(i == 0 or string.find(l, p[i]))
-    i = i+1
-  end
-  assert(p[i] == undef)
-end
-
-
-local function f (n)
-  if n > 0 then f(n-1)
-  else coroutine.yield() end
-end
-
-local co = coroutine.create(f)
-coroutine.resume(co, 3)
-checktraceback(co, {"yield", "db.lua", "db.lua", "db.lua", "db.lua"})
-checktraceback(co, {"db.lua", "db.lua", "db.lua", "db.lua"}, 1)
-checktraceback(co, {"db.lua", "db.lua", "db.lua"}, 2)
-checktraceback(co, {"db.lua"}, 4)
-checktraceback(co, {}, 40)
-
-
-co = coroutine.create(function (x)
-       local a = 1
-       coroutine.yield(debug.getinfo(1, "l"))
-       coroutine.yield(debug.getinfo(1, "l").currentline)
-       return a
-     end)
-
-local tr = {}
-local foo = function (e, l) if l then table.insert(tr, l) end end
-debug.sethook(co, foo, "lcr")
-
-local _, l = coroutine.resume(co, 10)
-local x = debug.getinfo(co, 1, "lfLS")
-assert(x.currentline == l.currentline and x.activelines[x.currentline])
-assert(type(x.func) == "function")
-for i=x.linedefined + 1, x.lastlinedefined do
-  assert(x.activelines[i])
-  x.activelines[i] = undef
-end
-assert(next(x.activelines) == nil)   -- no 'extra' elements
-assert(not debug.getinfo(co, 2))
-local a,b = debug.getlocal(co, 1, 1)
-assert(a == "x" and b == 10)
-a,b = debug.getlocal(co, 1, 2)
-assert(a == "a" and b == 1)
-debug.setlocal(co, 1, 2, "hi")
-assert(debug.gethook(co) == foo)
-assert(#tr == 2 and
-       tr[1] == l.currentline-1 and tr[2] == l.currentline)
-
-a,b,c = pcall(coroutine.resume, co)
-assert(a and b and c == l.currentline+1)
-checktraceback(co, {"yield", "in function <"})
-
-a,b = coroutine.resume(co)
-assert(a and b == "hi")
-assert(#tr == 4 and tr[4] == l.currentline+2)
-assert(debug.gethook(co) == foo)
-assert(not debug.gethook())
-checktraceback(co, {})
-
-
--- check get/setlocal in coroutines
-co = coroutine.create(function (x)
-  local a, b = coroutine.yield(x)
-  assert(a == 100 and b == nil)
-  return x
-end)
-a, b = coroutine.resume(co, 10)
-assert(a and b == 10)
-a, b = debug.getlocal(co, 1, 1)
-assert(a == "x" and b == 10)
-assert(not debug.getlocal(co, 1, 5))
-assert(debug.setlocal(co, 1, 1, 30) == "x")
-assert(not debug.setlocal(co, 1, 5, 40))
-a, b = coroutine.resume(co, 100)
-assert(a and b == 30)
-
-
--- check traceback of suspended (or dead with error) coroutines
-
-function f(i)
-  if i == 0 then error(i)
-  else coroutine.yield(); f(i-1)
-  end
-end
-
-
-co = coroutine.create(function (x) f(x) end)
-a, b = coroutine.resume(co, 3)
-t = {"'yield'", "'f'", "in function <"}
-while coroutine.status(co) == "suspended" do
-  checktraceback(co, t)
-  a, b = coroutine.resume(co)
-  table.insert(t, 2, "'f'")   -- one more recursive call to 'f'
-end
-t[1] = "'error'"
-checktraceback(co, t)
-
-
--- test accessing line numbers of a coroutine from a resume inside
--- a C function (this is a known bug in Lua 5.0)
-
-local function g(x)
-    coroutine.yield(x)
-end
-
-local function f (i)
-  debug.sethook(function () end, "l")
-  for j=1,1000 do
-    g(i+j)
-  end
-end
-
-local co = coroutine.wrap(f)
-co(10)
-pcall(co)
-pcall(co)
-
-
 assert(type(debug.getregistry()) == "table")
 
 
@@ -963,8 +833,12 @@ do
     end
   end
 
+  local outerframes = 0
+  while debug.getinfo(outerframes + 1, "") do outerframes = outerframes + 1 end
+
   local function checkdeep (total, start)
     local s = deep(total, start)
+    s = s:gsub("\n\t%(%.%.%.tail calls%.%.%.%)", "")  -- count frames only
     local rest = string.match(s, "^message\nstack traceback:\n(.*)$")
     local cl = countlines(rest)
     -- at most 10 lines in first part, 11 in second, plus '...'
@@ -975,14 +849,13 @@ do
       local rest2 = string.sub(rest, brk, #rest)
       assert(countlines(rest1) == 10 and countlines(rest2) == 11)
     else
-      assert(cl == total - start + 2)
+      assert(cl == total - start + 2 + outerframes)
     end
   end
 
   for d = 1, 51, 10 do
     for l = 1, d do
-      -- use coroutines to ensure complete control of the stack
-      coroutine.wrap(checkdeep)(d, l)
+      checkdeep(d, l)
     end
   end
 

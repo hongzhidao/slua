@@ -78,7 +78,7 @@
 	((*getArrTag(t,i) & BIT_ISCOLLECTABLE) ? getArrVal(t,i)->gc : NULL)
 
 
-#define markvalue(g,o) { checkliveness(mainthread(g),o); \
+#define markvalue(g,o) { checkliveness(Gstate(g),o); \
   if (valiswhite(o)) reallymarkobject(g,gcvalue(o)); }
 
 #define markkey(g, n)	{ if keyiswhite(n) reallymarkobject(g,gckey(n)); }
@@ -136,8 +136,8 @@ static l_mem objsize (GCObject *o) {
       res = lua_func_protosize(gco2p(o));
       break;
     }
-    case LUA_VTHREAD: {
-      res = lua_state_threadsize(gco2th(o));
+    case LUA_TSTATE: {
+      res = lua_state_statesize(gco2state(o));
       break;
     }
     case LUA_VSHRSTR: {
@@ -165,7 +165,7 @@ static GCObject **getgclist (GCObject *o) {
     case LUA_VTABLE: return &gco2t(o)->gclist;
     case LUA_VLCL: return &gco2lcl(o)->gclist;
     case LUA_VCCL: return &gco2ccl(o)->gclist;
-    case LUA_VTHREAD: return &gco2th(o)->gclist;
+    case LUA_TSTATE: return &gco2state(o)->gclist;
     case LUA_VPROTO: return &gco2p(o)->gclist;
     case LUA_VUSERDATA: {
       Udata *u = gco2u(o);
@@ -291,13 +291,12 @@ void lua_gc_fix (lua_State *L, GCObject *o) {
 
 
 /*
-** create a new collectable object (with given type, size, and offset)
+** create a new collectable object (with given type and size)
 ** and link it to 'allgc' list.
 */
-GCObject *lua_gc_newobjdt (lua_State *L, lu_byte tt, size_t sz, size_t offset) {
+GCObject *lua_gc_newobj (lua_State *L, lu_byte tt, size_t sz) {
   global_State *g = G(L);
-  char *p = cast_charp(lua_mem_newobject(L, novariant(tt), sz));
-  GCObject *o = cast(GCObject *, p + offset);
+  GCObject *o = cast(GCObject *, lua_mem_newobject(L, novariant(tt), sz));
   o->marked = lua_gc_white(g);
   o->tt = tt;
   o->next = g->allgc;
@@ -305,13 +304,6 @@ GCObject *lua_gc_newobjdt (lua_State *L, lu_byte tt, size_t sz, size_t offset) {
   return o;
 }
 
-
-/*
-** create a new collectable object with no offset.
-*/
-GCObject *lua_gc_newobj (lua_State *L, lu_byte tt, size_t sz) {
-  return lua_gc_newobjdt(L, tt, sz, 0);
-}
 
 /* }====================================================== */
 
@@ -327,12 +319,10 @@ GCObject *lua_gc_newobj (lua_State *L, lu_byte tt, size_t sz) {
 /*
 ** Mark an object.  Userdata with no user values, strings, and closed
 ** upvalues are visited and turned black here.  Open upvalues are
-** already indirectly linked through their respective threads in the
-** 'twups' list, so they don't go to the gray list; nevertheless, they
-** are kept gray to avoid barriers, as their values will be revisited
-** by the thread or by 'remarkupvals'.  Other objects are added to the
-** gray list to be visited (and turned black) later.  Both userdata and
-** upvalues can call this function recursively, but this recursion goes
+** linked from the execution stack and stay gray without entering a
+** gray list; their values will be revisited when marking the stack.
+** Other objects are added to the gray list to be visited later. Both
+** userdata and upvalues can call this function recursively, but this recursion goes
 ** for at most two levels: An upvalue cannot refer to another upvalue
 ** (only closures can), and a userdata's metatable must be a table.
 */
@@ -363,7 +353,7 @@ static void reallymarkobject (global_State *g, GCObject *o) {
       /* else... */
     }  /* FALLTHROUGH */
     case LUA_VLCL: case LUA_VCCL: case LUA_VTABLE:
-    case LUA_VTHREAD: case LUA_VPROTO: {
+    case LUA_TSTATE: case LUA_VPROTO: {
       linkobjgclist(o, g->gray);  /* to be visited later */
       break;
     }
@@ -392,40 +382,6 @@ static void markbeingfnz (global_State *g) {
 }
 
 
-/*
-** For each non-marked thread, simulates a barrier between each open
-** upvalue and its value. (If the thread is collected, the value will be
-** assigned to the upvalue, but then it can be too late for the barrier
-** to act. The "barrier" does not need to check colors: A non-marked
-** thread must be young; upvalues cannot be older than their threads; so
-** any visited upvalue must be young too.) Also removes the thread from
-** the list, as it was already visited. Removes also threads with no
-** upvalues, as they have nothing to be checked. (If the thread gets an
-** upvalue later, it will be linked in the list again.)
-*/
-static void remarkupvals (global_State *g) {
-  lua_State *thread;
-  lua_State **p = &g->twups;
-  while ((thread = *p) != NULL) {
-    if (!iswhite(thread) && thread->openupval != NULL)
-      p = &thread->twups;  /* keep marked thread with upvalues in the list */
-    else {  /* thread is not marked or without upvalues */
-      UpVal *uv;
-      lua_assert(!isold(thread) || thread->openupval == NULL);
-      *p = thread->twups;  /* remove thread from the list */
-      thread->twups = thread;  /* mark that it is out of list */
-      for (uv = thread->openupval; uv != NULL; uv = uv->u.open.next) {
-        lua_assert(getage(uv) <= getage(thread));
-        if (!iswhite(uv)) {  /* upvalue already visited? */
-          lua_assert(upisopen(uv) && isgray(uv));
-          markvalue(g, uv->v.p);  /* mark its value */
-        }
-      }
-    }
-  }
-}
-
-
 static void cleargraylists (global_State *g) {
   g->gray = g->grayagain = NULL;
   g->weak = g->allweak = g->ephemeron = NULL;
@@ -440,7 +396,7 @@ static void cleargraylists (global_State *g) {
 static void restartcollection (global_State *g) {
   cleargraylists(g);
   g->GCmarked = 0;
-  markobject(g, mainthread(g));
+  markobject(g, Gstate(g));
   markvalue(g, &g->l_registry);
   markmt(g);
   markbeingfnz(g);  /* mark any finalizing object left from previous cycle */
@@ -681,42 +637,30 @@ static l_mem traverseLclosure (global_State *g, LClosure *cl) {
 
 
 /*
-** Traverse a thread, marking the elements in the stack up to its top
-** and cleaning the rest of the stack in the final traversal. That
-** ensures that the entire stack have valid (non-dead) objects.
-** Threads have no barriers. In gen. mode, old threads must be visited
-** at every cycle, because they might point to young objects.  In inc.
-** mode, the thread can still be modified before the end of the cycle,
-** and therefore it must be visited again in the atomic phase. To ensure
-** these visits, threads must return to a gray list if they are not new
-** (which can only happen in generational mode) or if the traverse is in
-** the propagate phase (which can only happen in incremental mode).
+** Mark the execution stack and its open upvalues. Stack writes have no
+** barriers: revisit the stack every minor collection in generational
+** mode and in the atomic phase in incremental mode. On the final visit,
+** clear unused slots so they cannot refer to dead objects.
 */
-static l_mem traversethread (global_State *g, lua_State *th) {
+static l_mem traversestack (lua_State *L) {
+  global_State *g = G(L);
   UpVal *uv;
-  StkId o = th->stack.p;
-  if (isold(th) || g->gcstate == GCSpropagate)
-    linkgclist(th, g->grayagain);  /* insert into 'grayagain' list */
+  StkId o = L->stack.p;
+  if (isold(L) || g->gcstate == GCSpropagate)
+    linkgclist(L, g->grayagain);
   if (o == NULL)
     return 0;  /* stack not completely built yet */
-  lua_assert(g->gcstate == GCSatomic ||
-             th->openupval == NULL || isintwups(th));
-  for (; o < th->top.p; o++)  /* mark live elements in the stack */
+  for (; o < L->top.p; o++)  /* mark live elements in the stack */
     markvalue(g, s2v(o));
-  for (uv = th->openupval; uv != NULL; uv = uv->u.open.next)
+  for (uv = L->openupval; uv != NULL; uv = uv->u.open.next)
     markobject(g, uv);  /* open upvalues cannot be collected */
   if (g->gcstate == GCSatomic) {  /* final traversal? */
     if (!g->gcemergency)
-      lua_do_shrinkstack(th); /* do not change stack in emergency cycle */
-    for (o = th->top.p; o < th->stack_last.p + EXTRA_STACK; o++)
+      lua_do_shrinkstack(L);  /* do not change stack in emergency cycle */
+    for (o = L->top.p; o < L->stack_last.p + EXTRA_STACK; o++)
       setnilvalue2s(o);  /* clear dead stack slice */
-    /* 'remarkupvals' may have removed thread from 'twups' list */
-    if (!isintwups(th) && th->openupval != NULL) {
-      th->twups = g->twups;  /* link it back to the list */
-      g->twups = th;
-    }
   }
-  return 1 + (th->top.p - th->stack.p);
+  return 1 + (L->top.p - L->stack.p);
 }
 
 
@@ -734,7 +678,7 @@ static l_mem propagatemark (global_State *g) {
     case LUA_VLCL: return traverseLclosure(g, gco2lcl(o));
     case LUA_VCCL: return traverseCclosure(g, gco2ccl(o));
     case LUA_VPROTO: return traverseproto(g, gco2p(o));
-    case LUA_VTHREAD: return traversethread(g, gco2th(o));
+    case LUA_TSTATE: return traversestack(gco2state(o));
     default: lua_assert(0); return 0;
   }
 }
@@ -855,9 +799,6 @@ static void freeobj (lua_State *L, GCObject *o) {
     case LUA_VTABLE:
       lua_table_free(L, gco2t(o));
       break;
-    case LUA_VTHREAD:
-      lua_state_freethread(L, gco2th(o));
-      break;
     case LUA_VUSERDATA: {
       Udata *u = gco2u(o);
       lua_mem_freemem(L, o, sizeudata(u->nuvalue, u->len));
@@ -974,6 +915,7 @@ static void GCTM (lua_State *L) {
   tm = lua_tm_gettmbyobj(L, &v, TM_GC);
   if (!notm(tm)) {  /* is there a finalizer? */
     TStatus status;
+    TStatus oldstatus = L->status;
     lu_byte oldah = L->allowhook;
     lu_byte oldgcstp  = g->gcstp;
     g->gcstp |= GCSTPGC;  /* avoid GC steps */
@@ -981,7 +923,9 @@ static void GCTM (lua_State *L) {
     setobj2s(L, L->top.p++, tm);  /* push finalizer... */
     setobj2s(L, L->top.p++, &v);  /* ... and its argument */
     L->ci->callstatus |= CIST_FIN;  /* will run a finalizer */
+    L->status = LUA_OK;  /* the host may collect while execution is suspended */
     status = lua_do_pcall(L, dothecall, NULL, savestack(L, L->top.p - 2), 0);
+    L->status = oldstatus;
     L->ci->callstatus &= ~CIST_FIN;  /* not running a finalizer anymore */
     L->allowhook = oldah;  /* restore hooks */
     g->gcstp = oldgcstp;  /* restore state */
@@ -1129,9 +1073,8 @@ static void setpause (global_State *g) {
 
 /*
 ** Sweep a list of objects to enter generational mode.  Deletes dead
-** objects and turns the non dead to old. All non-dead threads---which
-** are now old---must be in a gray list. Everything else is not in a
-** gray list. Open upvalues are also kept gray.
+** objects and turns survivors old. The execution stack stays on a gray
+** list. Open upvalues are also kept gray, but are not in a gray list.
 */
 static void sweep2old (lua_State *L, GCObject **p) {
   GCObject *curr;
@@ -1144,9 +1087,9 @@ static void sweep2old (lua_State *L, GCObject **p) {
     }
     else {  /* all surviving objects become old */
       setage(curr, G_OLD);
-      if (curr->tt == LUA_VTHREAD) {  /* threads must be watched */
-        lua_State *th = gco2th(curr);
-        linkgclist(th, g->grayagain);  /* insert into 'grayagain' list */
+      if (curr->tt == LUA_TSTATE) {
+        lua_assert(curr == obj2gco(L));
+        linkgclist(L, g->grayagain);
       }
       else if (curr->tt == LUA_VUPVAL && upisopen(gco2upv(curr)))
         set2gray(curr);  /* open upvalues are always gray */
@@ -1220,7 +1163,7 @@ static GCObject **sweepgen (lua_State *L, global_State *g, GCObject **p,
 ** Because this correction is done after sweeping, young objects might
 ** be turned white and still be in the list. They are only removed.
 ** 'TOUCHED1' objects are advanced to 'TOUCHED2' and remain on the list;
-** Non-white threads also remain on the list. 'TOUCHED2' objects and
+** The non-white execution stack also stays on the list. 'TOUCHED2' objects and
 ** anything else become regular old, are marked black, and are removed
 ** from the list.
 */
@@ -1236,9 +1179,9 @@ static GCObject **correctgraylist (GCObject **p) {
       setage(curr, G_TOUCHED2);
       goto remain;  /* keep it in the list and go to next element */
     }
-    else if (curr->tt == LUA_VTHREAD) {
+    else if (curr->tt == LUA_TSTATE) {
       lua_assert(isgray(curr));
-      goto remain;  /* keep non-white threads on the list */
+      goto remain;  /* revisit the stack next collection */
     }
     else {  /* everything else is removed */
       lua_assert(isold(curr));  /* young objects should be white here */
@@ -1383,8 +1326,7 @@ static void youngcollection (lua_State *L, global_State *g) {
 /*
 ** Clears all gray lists, sweeps objects, and prepare sublists to enter
 ** generational mode. The sweeps remove dead objects and turn all
-** surviving objects to old. Threads go back to 'grayagain'; everything
-** else is turned black (not in any gray list).
+** surviving objects to old. Only the execution stack goes back to 'grayagain'.
 */
 static void atomic2gen (lua_State *L, global_State *g) {
   cleargraylists(g);
@@ -1525,7 +1467,7 @@ static void deletelist (lua_State *L, GCObject *p, GCObject *limit) {
 
 /*
 ** Call all finalizers of the objects in the given Lua state, and
-** then free all objects, except for the main thread.
+** then free all objects except the state itself.
 */
 void lua_gc_freeallobjects (lua_State *L) {
   global_State *g = G(L);
@@ -1534,7 +1476,7 @@ void lua_gc_freeallobjects (lua_State *L) {
   separatetobefnz(g, 1);  /* separate all objects with finalizers */
   lua_assert(g->finobj == NULL);
   callallpendingfinalizers(L);
-  deletelist(L, g->allgc, obj2gco(mainthread(g)));
+  deletelist(L, g->allgc, obj2gco(Gstate(g)));
   lua_assert(g->finobj == NULL);  /* no new finalizers */
   deletelist(L, g->fixedgc, NULL);  /* collect fixed objects */
   lua_assert(g->strt.nuse == 0);
@@ -1547,16 +1489,12 @@ static void atomic (lua_State *L) {
   GCObject *grayagain = g->grayagain;  /* save original list */
   g->grayagain = NULL;
   lua_assert(g->ephemeron == NULL && g->weak == NULL);
-  lua_assert(!iswhite(mainthread(g)));
+  lua_assert(!iswhite(Gstate(g)));
   g->gcstate = GCSatomic;
-  markobject(g, L);  /* mark running thread */
   /* registry and global metatables may be changed by API */
   markvalue(g, &g->l_registry);
   markmt(g);  /* mark global metatables */
   propagateall(g);  /* empties 'gray' list */
-  /* remark occasional upvalues of (maybe) dead threads */
-  remarkupvals(g);
-  propagateall(g);  /* propagate changes */
   g->gray = grayagain;
   propagateall(g);  /* traverse 'grayagain' list */
   convergeephemerons(g);
@@ -1606,7 +1544,7 @@ static void sweepstep (lua_State *L, global_State *g,
 ** object.) When 'fast' is true, 'singlestep' tries to finish a state
 ** "as fast as possible". In particular, it skips the propagation
 ** phase and leaves all objects to be traversed by the atomic phase:
-** That avoids traversing twice some objects, such as threads and
+** That avoids traversing twice some objects, such as the stack and
 ** weak tables.
 */
 

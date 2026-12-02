@@ -124,19 +124,19 @@ static int lastlevel (lua_State *L) {
 }
 
 
-LUALIB_API void luaL_traceback (lua_State *L, lua_State *L1,
-                                const char *msg, int level) {
+LUALIB_API void luaL_traceback (lua_State *L, const char *msg, int level) {
   luaL_Buffer b;
   lua_Debug ar;
-  int last = lastlevel(L1);
+  int last = lastlevel(L);
   int limit2show = (last - level > LEVELS1 + LEVELS2) ? LEVELS1 : -1;
+  luaL_checkstack(L, LUA_MINSTACK, NULL);  /* also usable after a failed resume */
   luaL_buffinit(L, &b);
   if (msg) {
     luaL_addstring(&b, msg);
     luaL_addchar(&b, '\n');
   }
   luaL_addstring(&b, "stack traceback:");
-  while (lua_getstack(L1, level++, &ar)) {
+  while (lua_getstack(L, level++, &ar)) {
     if (limit2show-- == 0) {  /* too many levels? */
       int n = last - level - LEVELS2 + 1;  /* number of levels to skip */
       lua_pushfstring(L, "\n\t...\t(skipping %d levels)", n);
@@ -144,7 +144,7 @@ LUALIB_API void luaL_traceback (lua_State *L, lua_State *L1,
       level += n;  /* and skip to last levels */
     }
     else {
-      lua_getinfo(L1, "Slnt", &ar);
+      lua_getinfo(L, "Slnt", &ar);
       if (ar.currentline <= 0)
         lua_pushfstring(L, "\n\t%s: in ", ar.short_src);
       else
@@ -633,20 +633,6 @@ LUALIB_API void luaL_addstring (luaL_Buffer *B, const char *s) {
 }
 
 
-/*
-** Get the main thread associated with a thread. (To be used as the
-** userdata of 'l_alloc': By the time something is deallocated,
-** the thread that created that something may no longer exist.)
-*/
-static lua_State *getmain (lua_State *L) {
-  lua_State *LM;
-  lua_geti(L, LUA_REGISTRYINDEX, LUA_RIDX_MAINTHREAD);  /* get main */
-  LM = lua_tothread(L, -1);
-  lua_pop(L, 1);
-  return LM;
-}
-
-
 LUALIB_API void luaL_pushresult (luaL_Buffer *B) {
   lua_State *L = B->L;
   checkbufferlevel(B, -1);
@@ -661,7 +647,7 @@ LUALIB_API void luaL_pushresult (luaL_Buffer *B) {
     s[len] = '\0';  /* add ending zero */
     /* clear box, as Lua will take control of the buffer */
     box->bsize = 0;  box->box = NULL;
-    lua_pushexternalstring(L, s, len, l_alloc, getmain(L));
+    lua_pushexternalstring(L, s, len, l_alloc, L);
     lua_closeslot(L, -2);  /* close the box */
     lua_gc(L, LUA_GCSTEP, len);
   }

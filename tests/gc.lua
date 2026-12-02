@@ -499,53 +499,6 @@ if not _soft then
   collectgarbage()
 end
 
--- create many threads with self-references and open upvalues
-print("self-referenced threads")
-local thread_id = 0
-local threads = {}
-
-local function fn (thread)
-    local x = {}
-    threads[thread_id] = function()
-                             thread = x
-                         end
-    coroutine.yield()
-end
-
-while thread_id < 1000 do
-    local thread = coroutine.create(fn)
-    coroutine.resume(thread, thread)
-    thread_id = thread_id + 1
-end
-
-
--- Create a closure (function inside 'f') with an upvalue ('param') that
--- points (through a table) to the closure itself and to the thread
--- ('co' and the initial value of 'param') where closure is running.
--- Then, assert that table (and therefore everything else) will be
--- collected.
-do
-  local collected = false   -- to detect collection
-  collectgarbage(); collectgarbage("stop")
-  do
-    local function f (param)
-      ;(function ()
-        assert(type(f) == 'function' and type(param) == 'thread')
-        param = {param, f}
-        setmetatable(param, {__gc = function () collected = true end})
-        coroutine.yield(100)
-      end)()
-    end
-    local co = coroutine.create(f)
-    assert(coroutine.resume(co, co))
-  end
-  -- Now, thread and closure are not reachable any more.
-  collectgarbage()
-  assert(collected)
-  collectgarbage("restart")
-end
-
-
 do
   collectgarbage()
   collectgarbage"stop"
@@ -559,31 +512,7 @@ do
 end
 
 
-if T then   -- tests for weird cases collecting upvalues
-
-  local function foo ()
-    local a = {x = 20}
-    coroutine.yield(function () return a.x end)  -- will run collector
-    assert(a.x == 20)   -- 'a' is 'ok'
-    a = {x = 30}   -- create a new object
-    assert(T.gccolor(a) == "white")   -- of course it is new...
-    coroutine.yield(100)   -- 'a' is still local to this thread
-  end
-
-  local t = setmetatable({}, {__mode = "kv"})
-  collectgarbage(); collectgarbage('stop')
-  -- create coroutine in a weak table, so it will never be marked
-  t.co = coroutine.wrap(foo)
-  local f = t.co()   -- create function to access local 'a'
-  T.gcstate("enteratomic")   -- ensure all objects are traversed
-  assert(T.gcstate() == "enteratomic")
-  assert(t.co() == 100)   -- resume coroutine, creating new table for 'a'
-  assert(T.gccolor(t.co) == "white")  -- thread was not traversed
-  T.gcstate("pause")   -- collect thread, but should mark 'a' before that
-  assert(t.co == nil and f() == 30)   -- ensure correct access to 'a'
-
-  collectgarbage("restart")
-
+if T then
   -- test barrier in sweep phase (backing userdata to gray)
   local u = T.newuserdata(0, 1)   -- create a userdata
   collectgarbage()
@@ -644,9 +573,6 @@ if T then
   t = T.totalmem("function")
   a = function () end   -- create 1 new closure
   assert(T.totalmem("function") == t + 1)
-  t = T.totalmem("thread")
-  a = coroutine.create(function () end)   -- create 1 new coroutine
-  assert(T.totalmem("thread") == t + 1)
 end
 
 

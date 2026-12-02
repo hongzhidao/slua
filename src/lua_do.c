@@ -39,8 +39,7 @@
 
 
 /*
-** these macros allow user-specific actions when a thread is
-** resumed/yielded.
+** These macros allow user-specific actions on resume and yield.
 */
 #if !defined(luai_userstateresume)
 #define luai_userstateresume(L,n)	((void)L)
@@ -113,26 +112,19 @@ void lua_do_seterrorobj (lua_State *L, TStatus errcode, StkId oldtop) {
 
 
 l_noret lua_do_throw (lua_State *L, TStatus errcode) {
-  if (L->errorJmp) {  /* thread has an error handler? */
+  if (L->errorJmp) {  /* state has an error handler? */
     L->errorJmp->status = errcode;  /* set status */
     LUAI_THROW(L, L->errorJmp);  /* jump to it */
   }
-  else {  /* thread has no error handler */
+  else {  /* no error handler */
     global_State *g = G(L);
-    lua_State *mainth = mainthread(g);
-    errcode = lua_state_resetthread(L, errcode);  /* close all upvalues */
+    errcode = lua_state_resetstate(L, errcode);  /* close all upvalues */
     L->status = errcode;
-    if (mainth->errorJmp) {  /* main thread has a handler? */
-      setobjs2s(L, mainth->top.p++, L->top.p - 1);  /* copy error obj. */
-      lua_do_throw(mainth, errcode);  /* re-throw in main thread */
+    if (g->panic) {  /* panic function? */
+      lua_unlock(L);
+      g->panic(L);  /* call panic function (last chance to jump out) */
     }
-    else {  /* no handler at all; abort */
-      if (g->panic) {  /* panic function? */
-        lua_unlock(L);
-        g->panic(L);  /* call panic function (last chance to jump out) */
-      }
-      abort();
-    }
+    abort();
   }
 }
 
@@ -341,9 +333,7 @@ int lua_do_reallocstack (lua_State *L, int newsize, int raiseerror) {
 int lua_do_growstack (lua_State *L, int n, int raiseerror) {
   int size = stacksize(L);
   if (l_unlikely(size > MAXSTACK)) {
-    /* if stack is larger than maximum, thread is already using the
-       extra space reserved for errors, that is, thread is handling
-       a stack error; cannot grow further than that. */
+    /* Already using the extra space reserved for handling stack errors. */
     lua_assert(stacksize(L) == ERRORSTACKSIZE);
     if (raiseerror)
       lua_do_errerr(L);  /* stack error inside message handler */
@@ -399,8 +389,7 @@ static int stackinuse (lua_State *L) {
 void lua_do_shrinkstack (lua_State *L) {
   int inuse = stackinuse(L);
   int max = (inuse > MAXSTACK / 3) ? MAXSTACK : inuse * 3;
-  /* if thread is currently not handling a stack overflow and its
-     size is larger than maximum "reasonable" size, shrink it */
+  /* Shrink an oversized stack unless handling a stack overflow. */
   if (inuse <= MAXSTACK && stacksize(L) > max) {
     int nsize = (inuse > MAXSTACK / 2) ? MAXSTACK : inuse * 2;
     lua_do_reallocstack(L, nsize, 0);  /* ok if that fails */
@@ -790,7 +779,7 @@ static TStatus finishpcallk (lua_State *L,  CallInfo *ci) {
   if (l_likely(status == LUA_OK))  /* no error? */
     status = LUA_YIELD;  /* was interrupted by an yield */
   else {  /* error */
-    StkId func = restorestack(L, ci->u2.funcidx);
+    StkId func = L->stack.p + ci->u2.funcidx;
     L->allowhook = getoah(ci);  /* restore 'allowhook' */
     func = lua_func_close(L, func, status, 1);  /* can yield or raise an error */
     lua_do_seterrorobj(L, status, func);
@@ -844,7 +833,7 @@ static void finishCcall (lua_State *L, CallInfo *ci) {
 
 /*
 ** Executes "full continuation" (everything in the stack) of a
-** previously interrupted coroutine until the stack is empty (or another
+** previously interrupted call until the stack is empty (or another
 ** interruption long-jumps out of the loop).
 */
 static void unroll (lua_State *L, void *ud) {
@@ -862,8 +851,7 @@ static void unroll (lua_State *L, void *ud) {
 
 
 /*
-** Try to find a suspended protected call (a "recover point") for the
-** given thread.
+** Try to find a suspended protected call (a "recover point").
 */
 static CallInfo *findpcall (lua_State *L) {
   CallInfo *ci;
@@ -875,34 +863,39 @@ static CallInfo *findpcall (lua_State *L) {
 }
 
 
-/*
-** Signal an error in the call to 'lua_resume', not in the execution
-** of the coroutine itself. (Such errors should not be handled by any
-** coroutine error handler and should not kill the coroutine.)
-*/
+static void pushresumeerror (lua_State *L, void *ud) {
+  const char *msg = *cast(const char **, ud);
+  lua_do_checkstack(L, 1);
+  setsvalue2s(L, L->top.p, lua_string_new(L, msg));
+  L->top.p++;
+}
+
+
+/* Report an invalid resume without changing the execution status, even
+** if allocating the diagnostic fails. */
 static int resume_error (lua_State *L, const char *msg, int narg) {
-  api_checkpop(L, narg);
-  L->top.p -= narg;  /* remove args from the stack */
-  setsvalue2s(L, L->top.p, lua_string_new(L, msg));  /* push error message */
-  api_incr_top(L);
+  TStatus status;
+  L->top.p -= narg;
+  status = lua_do_pcall(L, pushresumeerror, &msg, savestack(L, L->top.p), 0);
+  adjustresults(L, LUA_MULTRET);
   lua_unlock(L);
-  return LUA_ERRRUN;
+  return (status == LUA_OK) ? LUA_ERRRUN : APIstatus(status);
 }
 
 
 /*
 ** Do the work for 'lua_resume' in protected mode. Most of the work
-** depends on the status of the coroutine: initial state, suspended
-** inside a hook, or regularly suspended (optionally with a continuation
-** function), plus erroneous cases: non-suspended coroutine or dead
-** coroutine.
+** depends on whether this is the initial call, a yield inside a hook,
+** or a regular yield (optionally with a continuation function).
 */
 static void resume (lua_State *L, void *ud) {
   int n = *(cast(int*, ud));  /* number of arguments */
   StkId firstArg = L->top.p - n;  /* first argument */
   CallInfo *ci = L->ci;
-  if (L->status == LUA_OK)  /* starting a coroutine? */
-    ccall(L, firstArg - 1, LUA_MULTRET, 0);  /* just call its body */
+  if (L->status == LUA_OK) {  /* starting a new call? */
+    ci->u2.funcidx = cast_int(firstArg - 1 - L->stack.p);
+    ccall(L, firstArg - 1, LUA_MULTRET, 0);
+  }
   else {  /* resuming from previous yield */
     lua_assert(L->status == LUA_YIELD);
     L->status = LUA_OK;  /* mark that it is running (again) */
@@ -929,7 +922,7 @@ static void resume (lua_State *L, void *ud) {
 
 
 /*
-** Unrolls a coroutine in protected mode while there are recoverable
+** Unrolls the stack in protected mode while there are recoverable
 ** errors, that is, errors inside a protected call. (Any error
 ** interrupts 'unroll', and this loop protects it again so it can
 ** continue.) Stops with a normal end (status == LUA_OK), an yield
@@ -947,36 +940,44 @@ static TStatus precover (lua_State *L, TStatus status) {
 }
 
 
-LUA_API int lua_resume (lua_State *L, lua_State *from, int nargs,
-                                      int *nresults) {
+LUA_API int lua_resume (lua_State *L, int nargs, int *nresults) {
   TStatus status;
   lua_lock(L);
-  if (L->status == LUA_OK) {  /* may be starting a coroutine */
-    if (L->ci != &L->base_ci)  /* not in base level? */
-      return resume_error(L, "cannot resume non-suspended coroutine", nargs);
-    else if (L->top.p - (L->ci->func.p + 1) == nargs)  /* no function? */
-      return resume_error(L, "cannot resume dead coroutine", nargs);
+  api_check(L, nargs >= 0, "negative argument count");
+  api_checkpop(L, nargs);
+  *nresults = 1;  /* all errors return one diagnostic */
+  if (isrunning(L))
+    return resume_error(L, "cannot resume a running state", nargs);
+  if (L->status == LUA_OK) {
+    if (L->top.p - (L->ci->func.p + 1) == nargs)
+      return resume_error(L, "no function to resume", nargs);
+    api_checkpop(L, nargs + 1);  /* the function will be popped too */
   }
   else if (L->status != LUA_YIELD)  /* ended with errors? */
-    return resume_error(L, "cannot resume dead coroutine", nargs);
-  L->nCcalls = (from) ? getCcalls(from) : 0;
-  if (getCcalls(L) >= LUAI_MAXCCALLS)
-    return resume_error(L, "C stack overflow", nargs);
+    return resume_error(L, "cannot resume a failed state", nargs);
+  decnny(L);  /* only this host entry point permits yields */
   L->nCcalls++;
   luai_userstateresume(L, nargs);
-  api_checkpop(L, (L->status == LUA_OK) ? nargs + 1 : nargs);
   status = lua_do_rawrunprotected(L, resume, &nargs);
-   /* continue running after recoverable errors */
+  /* continue running after recoverable errors */
   status = precover(L, status);
-  if (l_likely(!errorstatus(status)))
+  L->nCcalls--;
+  incnny(L);  /* back in the synchronous host context */
+  if (l_likely(!errorstatus(status))) {
     lua_assert(status == L->status);  /* normal end or yield */
+    if (status == LUA_YIELD)
+      *nresults = L->ci->u2.nyield;
+    else {
+      StkId first = L->stack.p + L->base_ci.u2.funcidx;
+      *nresults = cast_int(L->top.p - first);
+      adjustresults(L, LUA_MULTRET);
+    }
+  }
   else {  /* unrecoverable error */
-    L->status = status;  /* mark thread as 'dead' */
+    L->status = status;  /* preserve the stack for inspection and reset */
     lua_do_seterrorobj(L, status, L->top.p);  /* push error message */
     L->ci->top.p = L->top.p;
   }
-  *nresults = (status == LUA_YIELD) ? L->ci->u2.nyield
-                                    : cast_int(L->top.p - (L->ci->func.p + 1));
   lua_unlock(L);
   return APIstatus(status);
 }
@@ -994,12 +995,8 @@ LUA_API int lua_yieldk (lua_State *L, int nresults, lua_KContext ctx,
   lua_lock(L);
   ci = L->ci;
   api_checkpop(L, nresults);
-  if (l_unlikely(!yieldable(L))) {
-    if (L != mainthread(G(L)))
-      lua_debug_runerror(L, "attempt to yield across a C-call boundary");
-    else
-      lua_debug_runerror(L, "attempt to yield from outside a coroutine");
-  }
+  if (l_unlikely(!yieldable(L)))
+    lua_debug_runerror(L, "attempt to yield across a non-yieldable C-call boundary");
   L->status = LUA_YIELD;
   ci->u2.nyield = nresults;  /* save number of results */
   if (isLua(ci)) {  /* inside a hook? */
@@ -1059,7 +1056,7 @@ TStatus lua_do_closeprotected (lua_State *L, ptrdiff_t level, TStatus status) {
 
 /*
 ** Call the C function 'func' in protected mode, restoring basic
-** thread information ('allowhook', etc.) and in particular
+** state information ('allowhook', etc.) and in particular
 ** its stack level in case of errors.
 */
 TStatus lua_do_pcall (lua_State *L, Pfunc func, void *u, ptrdiff_t old_top,

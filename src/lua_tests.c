@@ -48,7 +48,7 @@ void *l_Trick = 0;
 #define obj_at(L,k)	s2v(L->ci->func.p + (k))
 
 
-static int runC (lua_State *L, lua_State *L1, const char *pc);
+static int runC (lua_State *L, const char *pc);
 
 
 static void setnameval (lua_State *L, const char *name, int val) {
@@ -193,7 +193,7 @@ typedef union memHeader {
 
 Memcontrol l_memcontrol =
   {NULL, 0, 0UL, 0UL, 0UL, 0UL, (~0UL), NULL,
-   {0UL, 0UL, 0UL, 0UL, 0UL, 0UL, 0UL, 0UL, 0UL}};
+   {0UL}};
 
 
 static void freeblock (Memcontrol *mc, memHeader *block) {
@@ -305,7 +305,7 @@ void *debug_realloc (void *ud, void *b, size_t oldsize, size_t size) {
 ** point to a white one. For generational mode, really old objects
 ** cannot point to young objects. Both old1 and touched2 objects
 ** cannot point to new objects (but can point to survivals).
-** (Threads and open upvalues, despite being marked "really old",
+** (The stack and open upvalues, despite being marked "really old",
 ** continue to be visited in all collections, and therefore can point to
 ** new objects. They, and only they, are old but gray.)
 */
@@ -370,8 +370,6 @@ void lua_printvalue (TValue *v) {
       printf("C closure: %p", clCvalue(v)); break;
     case LUA_VLCL:
       printf("Lua function: %p", clLvalue(v)); break;
-    case LUA_VTHREAD:
-      printf("thread: %p", thvalue(v)); break;
     case LUA_VTABLE:
       printf("table: %p", hvalue(v)); break;
     default:
@@ -426,7 +424,7 @@ static void checktable (global_State *g, Table *h) {
   for (n = gnode(h, 0); n < limit; n++) {
     if (!isempty(gval(n))) {
       TValue k;
-      getnodekey(mainthread(g), &k, n);
+      getnodekey(Gstate(g), &k, n);
       assert(!keyisnil(n));
       checkvalref(g, hgc, &k);
       checkvalref(g, hgc, gval(n));
@@ -500,7 +498,7 @@ static void check_stack (global_State *g, lua_State *L1) {
   CallInfo *ci;
   UpVal *uv;
   assert(!isdead(g, L1));
-  if (L1->stack.p == NULL) {  /* incomplete thread? */
+  if (L1->stack.p == NULL) {  /* incomplete state? */
     assert(L1->openupval == NULL && L1->ci == NULL);
     return;
   }
@@ -531,8 +529,8 @@ static void checkrefs (global_State *g, GCObject *o) {
       checktable(g, gco2t(o));
       break;
     }
-    case LUA_VTHREAD: {
-      check_stack(g, gco2th(o));
+    case LUA_TSTATE: {
+      check_stack(g, gco2state(o));
       break;
     }
     case LUA_VLCL: {
@@ -566,7 +564,7 @@ static void checkrefs (global_State *g, GCObject *o) {
 **   * objects must be old enough for their lists ('listage').
 **   * old objects cannot be white.
 **   * old objects must be black, except for 'touched1', 'old0',
-**     threads, and open upvalues.
+**     the execution stack, and open upvalues.
 **   * 'touched1' objects must be gray.
 */
 static void checkobject (global_State *g, GCObject *o, int maybedead,
@@ -582,7 +580,7 @@ static void checkobject (global_State *g, GCObject *o, int maybedead,
         assert(isblack(o) ||
         getage(o) == G_TOUCHED1 ||
         getage(o) == G_OLD0 ||
-        o->tt == LUA_VTHREAD ||
+        o->tt == LUA_TSTATE ||
         (o->tt == LUA_VUPVAL && upisopen(gco2upv(o))));
       }
       assert(getage(o) != G_TOUCHED1 || isgray(o));
@@ -605,7 +603,7 @@ static l_mem checkgraylist (global_State *g, GCObject *o) {
       case LUA_VTABLE: o = gco2t(o)->gclist; break;
       case LUA_VLCL: o = gco2lcl(o)->gclist; break;
       case LUA_VCCL: o = gco2ccl(o)->gclist; break;
-      case LUA_VTHREAD: o = gco2th(o)->gclist; break;
+      case LUA_TSTATE: o = gco2state(o)->gclist; break;
       case LUA_VPROTO: o = gco2p(o)->gclist; break;
       case LUA_VUSERDATA:
         assert(gco2u(o)->nuvalue > 0);
@@ -690,7 +688,7 @@ int lua_checkmemory (lua_State *L) {
   l_mem totalin;  /* total of objects that are in gray lists */
   l_mem totalshould;  /* total of objects that should be in gray lists */
   if (keepinvariant(g)) {
-    assert(!iswhite(mainthread(g)));
+    assert(!iswhite(Gstate(g)));
     assert(!iswhite(gcvalue(&g->l_registry)));
   }
   assert(!isdead(g, gcvalue(&g->l_registry)));
@@ -1076,7 +1074,7 @@ static int gc_state (lua_State *L) {
 
 static int tracinggc = 0;
 void luai_tracegctest (lua_State *L, int first) {
-  if (!tracinggc) return;
+  if (!tracinggc || lua_status(L) != LUA_OK) return;
   else {
     global_State *g = G(L);
     lua_unlock(L);
@@ -1133,7 +1131,7 @@ static int stacklevel (lua_State *L) {
 }
 
 
-static int resetCI (lua_State *L) {
+static int test_resetCI (lua_State *L) {
   CallInfo *ci = L->ci;
   while (ci->next != NULL) {
     CallInfo *tofree = ci->next;
@@ -1325,18 +1323,6 @@ static int udataval (lua_State *L) {
 }
 
 
-static int doonnewstack (lua_State *L) {
-  lua_State *L1 = lua_newthread(L);
-  size_t l;
-  const char *s = luaL_checklstring(L, 1, &l);
-  int status = luaL_loadbufferx(L1, s, l, s, "t");
-  if (status == LUA_OK)
-    status = lua_pcall(L1, 0, 0, 0);
-  lua_pushinteger(L, status);
-  return 1;
-}
-
-
 static int s2d (lua_State *L) {
   lua_pushnumber(L, cast_num(*cast(const double *, luaL_checkstring(L, 1))));
   return 1;
@@ -1435,7 +1421,7 @@ static int log2_aux (lua_State *L) {
 }
 
 
-struct Aux { jmp_buf jb; const char *paniccode; lua_State *L; };
+struct Aux { jmp_buf jb; const char *paniccode; };
 
 /*
 ** does a long-jump back to "main program".
@@ -1446,7 +1432,7 @@ static int panicback (lua_State *L) {
   lua_getfield(L, LUA_REGISTRYINDEX, "_jmpbuf");  /* get 'Aux' struct */
   b = (struct Aux *)lua_touserdata(L, -1);
   lua_pop(L, 1);  /* remove 'Aux' struct */
-  runC(b->L, L, b->paniccode);  /* run optional panic code */
+  runC(L, b->paniccode);  /* run optional panic code */
   longjmp(b->jb, 1);
   return 1;  /* to avoid warnings */
 }
@@ -1458,7 +1444,6 @@ static int checkpanic (lua_State *L) {
   const char *code = luaL_checkstring(L, 1);
   lua_Alloc f = lua_getallocf(L, &ud);
   b.paniccode = luaL_optstring(L, 2, "");
-  b.L = L;
   L1 = lua_newstate(f, ud, 0);  /* create new state */
   if (L1 == NULL) {  /* error? */
     lua_pushstring(L, MEMERRMSG);
@@ -1468,7 +1453,7 @@ static int checkpanic (lua_State *L) {
   lua_pushlightuserdata(L1, &b);
   lua_setfield(L1, LUA_REGISTRYINDEX, "_jmpbuf");  /* store 'Aux' struct */
   if (setjmp(b.jb) == 0) {  /* set jump buffer */
-    runC(L, L1, code);  /* run code unprotected */
+    runC(L1, code);  /* run code unprotected */
     lua_pushliteral(L, "no errors");
   }
   else {  /* error handling */
@@ -1534,18 +1519,18 @@ static void skip (const char **pc) {
   }
 }
 
-static int getnum_aux (lua_State *L, lua_State *L1, const char **pc) {
+static int getnum_aux (lua_State *L, const char **pc) {
   int res = 0;
   int sig = 1;
   skip(pc);
   if (**pc == '.') {
-    res = cast_int(lua_tointeger(L1, -1));
-    lua_pop(L1, 1);
+    res = cast_int(lua_tointeger(L, -1));
+    lua_pop(L, 1);
     (*pc)++;
     return res;
   }
   else if (**pc == '*') {
-    res = lua_gettop(L1);
+    res = lua_gettop(L);
     (*pc)++;
     return res;
   }
@@ -1553,8 +1538,6 @@ static int getnum_aux (lua_State *L, lua_State *L1, const char **pc) {
     (*pc)++;
     if (**pc == 'G')
       res = LUA_RIDX_GLOBALS;
-    else if (**pc == 'M')
-      res = LUA_RIDX_MAINTHREAD;
     else lua_assert(0);
     (*pc)++;
     return res;
@@ -1589,17 +1572,17 @@ static const char *getstring_aux (lua_State *L, char *buff, const char **pc) {
 }
 
 
-static int getindex_aux (lua_State *L, lua_State *L1, const char **pc) {
+static int getindex_aux (lua_State *L, const char **pc) {
   skip(pc);
   switch (*(*pc)++) {
     case 'R': return LUA_REGISTRYINDEX;
-    case 'U': return lua_upvalueindex(getnum_aux(L, L1, pc));
+    case 'U': return lua_upvalueindex(getnum_aux(L, pc));
     default: {
       int n;
       (*pc)--;  /* to read again */
-      n = getnum_aux(L, L1, pc);
+      n = getnum_aux(L, pc);
       if (n == 0) return 0;
-      else return lua_absindex(L1, n);
+      else return lua_absindex(L, n);
     }
   }
 }
@@ -1623,9 +1606,9 @@ static void regcodes (lua_State *L) {
 
 #define EQ(s1)	(strcmp(s1, inst) == 0)
 
-#define getnum		(getnum_aux(L, L1, &pc))
+#define getnum		(getnum_aux(L, &pc))
 #define getstring	(getstring_aux(L, buff, &pc))
-#define getindex	(getindex_aux(L, L1, &pc))
+#define getindex	(getindex_aux(L, &pc))
 
 
 static int testC (lua_State *L);
@@ -1641,7 +1624,7 @@ static int Cfunck (lua_State *L, int status, lua_KContext ctx);
 */
 static const char ops[] = "+-*%^/\\&|~<>_!";
 
-static int runC (lua_State *L, lua_State *L1, const char *pc) {
+static int runC (lua_State *L, const char *pc) {
   char buff[300];
   int status = 0;
   if (pc == NULL) return luaL_error(L, "attempt to runC null script");
@@ -1649,40 +1632,40 @@ static int runC (lua_State *L, lua_State *L1, const char *pc) {
     const char *inst = getstring;
     if EQ("") return 0;
     else if EQ("absindex") {
-      lua_pushinteger(L1, getindex);
+      lua_pushinteger(L, getindex);
     }
     else if EQ("append") {
       int t = getindex;
-      int i = cast_int(lua_rawlen(L1, t));
-      lua_rawseti(L1, t, i + 1);
+      int i = cast_int(lua_rawlen(L, t));
+      lua_rawseti(L, t, i + 1);
     }
     else if EQ("arith") {
       int op;
       skip(&pc);
       op = cast_int(strchr(ops, *pc++) - ops);
-      lua_arith(L1, op);
+      lua_arith(L, op);
     }
     else if EQ("call") {
       int narg = getnum;
       int nres = getnum;
-      lua_call(L1, narg, nres);
+      lua_call(L, narg, nres);
     }
     else if EQ("callk") {
       int narg = getnum;
       int nres = getnum;
       int i = getindex;
-      lua_callk(L1, narg, nres, i, Cfunck);
+      lua_callk(L, narg, nres, i, Cfunck);
     }
     else if EQ("checkstack") {
       int sz = getnum;
       const char *msg = getstring;
       if (*msg == '\0')
         msg = NULL;  /* to test 'luaL_checkstack' with no message */
-      luaL_checkstack(L1, sz, msg);
+      luaL_checkstack(L, sz, msg);
     }
     else if EQ("rawcheckstack") {
       int sz = getnum;
-      lua_pushboolean(L1, lua_checkstack(L1, sz));
+      lua_pushboolean(L, lua_checkstack(L, sz));
     }
     else if EQ("compare") {
       const char *opt = getstring;  /* EQ, LT, or LE */
@@ -1690,124 +1673,118 @@ static int runC (lua_State *L, lua_State *L1, const char *pc) {
                                : (opt[1] == 'T') ? LUA_OPLT : LUA_OPLE;
       int a = getindex;
       int b = getindex;
-      lua_pushboolean(L1, lua_compare(L1, a, b, op));
+      lua_pushboolean(L, lua_compare(L, a, b, op));
     }
     else if EQ("concat") {
-      lua_concat(L1, getnum);
+      lua_concat(L, getnum);
     }
     else if EQ("copy") {
       int f = getindex;
-      lua_copy(L1, f, getindex);
+      lua_copy(L, f, getindex);
     }
     else if EQ("func2num") {
-      lua_CFunction func = lua_tocfunction(L1, getindex);
-      lua_pushinteger(L1, cast_st2S(cast_sizet(func)));
+      lua_CFunction func = lua_tocfunction(L, getindex);
+      lua_pushinteger(L, cast_st2S(cast_sizet(func)));
     }
     else if EQ("getfield") {
       int t = getindex;
-      int tp = lua_getfield(L1, t, getstring);
-      lua_assert(tp == lua_type(L1, -1));
+      int tp = lua_getfield(L, t, getstring);
+      lua_assert(tp == lua_type(L, -1));
     }
     else if EQ("getglobal") {
-      lua_getglobal(L1, getstring);
+      lua_getglobal(L, getstring);
     }
     else if EQ("getmetatable") {
-      if (lua_getmetatable(L1, getindex) == 0)
-        lua_pushnil(L1);
+      if (lua_getmetatable(L, getindex) == 0)
+        lua_pushnil(L);
     }
     else if EQ("gettable") {
-      int tp = lua_gettable(L1, getindex);
-      lua_assert(tp == lua_type(L1, -1));
+      int tp = lua_gettable(L, getindex);
+      lua_assert(tp == lua_type(L, -1));
     }
     else if EQ("gettop") {
-      lua_pushinteger(L1, lua_gettop(L1));
+      lua_pushinteger(L, lua_gettop(L));
     }
     else if EQ("gsub") {
       int a = getnum; int b = getnum; int c = getnum;
-      luaL_gsub(L1, lua_tostring(L1, a),
-                    lua_tostring(L1, b),
-                    lua_tostring(L1, c));
+      luaL_gsub(L, lua_tostring(L, a),
+                    lua_tostring(L, b),
+                    lua_tostring(L, c));
     }
     else if EQ("insert") {
-      lua_insert(L1, getnum);
+      lua_insert(L, getnum);
     }
     else if EQ("iscfunction") {
-      lua_pushboolean(L1, lua_iscfunction(L1, getindex));
+      lua_pushboolean(L, lua_iscfunction(L, getindex));
     }
     else if EQ("isfunction") {
-      lua_pushboolean(L1, lua_isfunction(L1, getindex));
+      lua_pushboolean(L, lua_isfunction(L, getindex));
     }
     else if EQ("isnil") {
-      lua_pushboolean(L1, lua_isnil(L1, getindex));
+      lua_pushboolean(L, lua_isnil(L, getindex));
     }
     else if EQ("isnull") {
-      lua_pushboolean(L1, lua_isnone(L1, getindex));
+      lua_pushboolean(L, lua_isnone(L, getindex));
     }
     else if EQ("isnumber") {
-      lua_pushboolean(L1, lua_isnumber(L1, getindex));
+      lua_pushboolean(L, lua_isnumber(L, getindex));
     }
     else if EQ("isstring") {
-      lua_pushboolean(L1, lua_isstring(L1, getindex));
+      lua_pushboolean(L, lua_isstring(L, getindex));
     }
     else if EQ("istable") {
-      lua_pushboolean(L1, lua_istable(L1, getindex));
+      lua_pushboolean(L, lua_istable(L, getindex));
     }
     else if EQ("isudataval") {
-      lua_pushboolean(L1, lua_islightuserdata(L1, getindex));
+      lua_pushboolean(L, lua_islightuserdata(L, getindex));
     }
     else if EQ("isuserdata") {
-      lua_pushboolean(L1, lua_isuserdata(L1, getindex));
+      lua_pushboolean(L, lua_isuserdata(L, getindex));
     }
     else if EQ("len") {
-      lua_len(L1, getindex);
+      lua_len(L, getindex);
     }
     else if EQ("Llen") {
-      lua_pushinteger(L1, luaL_len(L1, getindex));
+      lua_pushinteger(L, luaL_len(L, getindex));
     }
     else if EQ("loadfile") {
-      luaL_loadfilex(L1, luaL_checkstring(L1, getnum), "t");
+      luaL_loadfilex(L, luaL_checkstring(L, getnum), "t");
     }
     else if EQ("loadstring") {
       size_t slen;
-      const char *s = luaL_checklstring(L1, getnum, &slen);
+      const char *s = luaL_checklstring(L, getnum, &slen);
       const char *name = getstring;
       const char *mode = getstring;
-      luaL_loadbufferx(L1, s, slen, name, mode);
+      luaL_loadbufferx(L, s, slen, name, mode);
     }
     else if EQ("newmetatable") {
-      lua_pushboolean(L1, luaL_newmetatable(L1, getstring));
+      lua_pushboolean(L, luaL_newmetatable(L, getstring));
     }
     else if EQ("newtable") {
-      lua_newtable(L1);
-    }
-    else if EQ("newthread") {
-      lua_newthread(L1);
-    }
-    else if EQ("resetthread") {
-      lua_pushinteger(L1, lua_resetthread(L1));  /* deprecated */
+      lua_newtable(L);
     }
     else if EQ("newuserdata") {
-      lua_newuserdata(L1, cast_sizet(getnum));
+      lua_newuserdata(L, cast_sizet(getnum));
     }
     else if EQ("next") {
-      lua_next(L1, -2);
+      lua_next(L, -2);
     }
     else if EQ("objsize") {
-      lua_pushinteger(L1, l_castU2S(lua_rawlen(L1, getindex)));
+      lua_pushinteger(L, l_castU2S(lua_rawlen(L, getindex)));
     }
     else if EQ("pcall") {
       int narg = getnum;
       int nres = getnum;
-      status = lua_pcall(L1, narg, nres, getnum);
+      status = lua_pcall(L, narg, nres, getnum);
     }
     else if EQ("pcallk") {
       int narg = getnum;
       int nres = getnum;
       int i = getindex;
-      status = lua_pcallk(L1, narg, nres, 0, i, Cfunck);
+      status = lua_pcallk(L, narg, nres, 0, i, Cfunck);
     }
     else if EQ("pop") {
-      lua_pop(L1, getnum);
+      lua_pop(L, getnum);
     }
     else if EQ("printstack") {
       int n = getnum;
@@ -1815,7 +1792,7 @@ static int runC (lua_State *L, lua_State *L1, const char *pc) {
         lua_printvalue(s2v(L->ci->func.p + n));
         printf("\n");
       }
-      else lua_printstack(L1);
+      else lua_printstack(L);
     }
     else if EQ("print") {
       const char *msg = getstring;
@@ -1823,151 +1800,131 @@ static int runC (lua_State *L, lua_State *L1, const char *pc) {
     }
     else if EQ("warningC") {
       const char *msg = getstring;
-      lua_warning(L1, msg, 1);
+      lua_warning(L, msg, 1);
     }
     else if EQ("warning") {
       const char *msg = getstring;
-      lua_warning(L1, msg, 0);
+      lua_warning(L, msg, 0);
     }
     else if EQ("pushbool") {
-      lua_pushboolean(L1, getnum);
+      lua_pushboolean(L, getnum);
     }
     else if EQ("pushcclosure") {
-      lua_pushcclosure(L1, testC, getnum);
+      lua_pushcclosure(L, testC, getnum);
     }
     else if EQ("pushint") {
-      lua_pushinteger(L1, getnum);
+      lua_pushinteger(L, getnum);
     }
     else if EQ("pushnil") {
-      lua_pushnil(L1);
+      lua_pushnil(L);
     }
     else if EQ("pushnum") {
-      lua_pushnumber(L1, (lua_Number)getnum);
+      lua_pushnumber(L, (lua_Number)getnum);
     }
     else if EQ("pushstatus") {
-      lua_pushstring(L1, statcodes[status]);
+      lua_pushstring(L, statcodes[status]);
     }
     else if EQ("pushstring") {
-      lua_pushstring(L1, getstring);
+      lua_pushstring(L, getstring);
     }
     else if EQ("pushupvalueindex") {
-      lua_pushinteger(L1, lua_upvalueindex(getnum));
+      lua_pushinteger(L, lua_upvalueindex(getnum));
     }
     else if EQ("pushvalue") {
-      lua_pushvalue(L1, getindex);
+      lua_pushvalue(L, getindex);
     }
     else if EQ("pushfstringI") {
-      lua_pushfstring(L1, lua_tostring(L, -2), (int)lua_tointeger(L, -1));
+      lua_pushfstring(L, lua_tostring(L, -2), (int)lua_tointeger(L, -1));
     }
     else if EQ("pushfstringS") {
-      lua_pushfstring(L1, lua_tostring(L, -2), lua_tostring(L, -1));
+      lua_pushfstring(L, lua_tostring(L, -2), lua_tostring(L, -1));
     }
     else if EQ("pushfstringP") {
-      lua_pushfstring(L1, lua_tostring(L, -2), lua_topointer(L, -1));
+      lua_pushfstring(L, lua_tostring(L, -2), lua_topointer(L, -1));
     }
     else if EQ("rawget") {
       int t = getindex;
-      lua_rawget(L1, t);
+      lua_rawget(L, t);
     }
     else if EQ("rawgeti") {
       int t = getindex;
-      lua_rawgeti(L1, t, getnum);
+      lua_rawgeti(L, t, getnum);
     }
     else if EQ("rawgetp") {
       int t = getindex;
-      lua_rawgetp(L1, t, cast_voidp(cast_sizet(getnum)));
+      lua_rawgetp(L, t, cast_voidp(cast_sizet(getnum)));
     }
     else if EQ("rawset") {
       int t = getindex;
-      lua_rawset(L1, t);
+      lua_rawset(L, t);
     }
     else if EQ("rawseti") {
       int t = getindex;
-      lua_rawseti(L1, t, getnum);
+      lua_rawseti(L, t, getnum);
     }
     else if EQ("rawsetp") {
       int t = getindex;
-      lua_rawsetp(L1, t, cast_voidp(cast_sizet(getnum)));
+      lua_rawsetp(L, t, cast_voidp(cast_sizet(getnum)));
     }
     else if EQ("remove") {
-      lua_remove(L1, getnum);
+      lua_remove(L, getnum);
     }
     else if EQ("replace") {
-      lua_replace(L1, getindex);
-    }
-    else if EQ("resume") {
-      int i = getindex;
-      int nres;
-      status = lua_resume(lua_tothread(L1, i), L, getnum, &nres);
+      lua_replace(L, getindex);
     }
     else if EQ("traceback") {
       const char *msg = getstring;
       int level = getnum;
-      luaL_traceback(L1, L1, msg, level);
+      luaL_traceback(L, msg, level);
     }
-    else if EQ("threadstatus") {
-      lua_pushstring(L1, statcodes[lua_status(L1)]);
+    else if EQ("status") {
+      lua_pushstring(L, statcodes[lua_status(L)]);
     }
     else if EQ("alloccount") {
       l_memcontrol.countlimit = cast_uint(getnum);
     }
     else if EQ("return") {
-      int n = getnum;
-      if (L1 != L) {
-        int i;
-        for (i = 0; i < n; i++) {
-          int idx = -(n - i);
-          switch (lua_type(L1, idx)) {
-            case LUA_TBOOLEAN:
-              lua_pushboolean(L, lua_toboolean(L1, idx));
-              break;
-            default:
-              lua_pushstring(L, lua_tostring(L1, idx));
-              break;
-          }
-        }
-      }
-      return n;
+      return getnum;
     }
     else if EQ("rotate") {
       int i = getindex;
-      lua_rotate(L1, i, getnum);
+      lua_rotate(L, i, getnum);
     }
     else if EQ("setfield") {
       int t = getindex;
       const char *s = getstring;
-      lua_setfield(L1, t, s);
+      lua_setfield(L, t, s);
     }
     else if EQ("seti") {
       int t = getindex;
-      lua_seti(L1, t, getnum);
+      lua_seti(L, t, getnum);
     }
     else if EQ("setglobal") {
       const char *s = getstring;
-      lua_setglobal(L1, s);
+      lua_setglobal(L, s);
     }
     else if EQ("sethook") {
       int mask = getnum;
       int count = getnum;
       const char *s = getstring;
-      sethookaux(L1, mask, count, s);
+      sethookaux(L, mask, count, s);
     }
     else if EQ("setmetatable") {
       int idx = getindex;
-      lua_setmetatable(L1, idx);
+      lua_setmetatable(L, idx);
     }
     else if EQ("settable") {
-      lua_settable(L1, getindex);
+      lua_settable(L, getindex);
     }
     else if EQ("settop") {
-      lua_settop(L1, getnum);
+      lua_settop(L, getnum);
     }
     else if EQ("testudata") {
       int i = getindex;
-      lua_pushboolean(L1, luaL_testudata(L1, i, getstring) != NULL);
+      lua_pushboolean(L, luaL_testudata(L, i, getstring) != NULL);
     }
     else if EQ("error") {
-      lua_error(L1);
+      lua_error(L);
     }
     else if EQ("abort") {
       abort();
@@ -1977,69 +1934,60 @@ static int runC (lua_State *L, lua_State *L1, const char *pc) {
 static struct X { int x; } x;
       throw x;
 #else
-      luaL_error(L1, "C++");
+      luaL_error(L, "C++");
 #endif
       break;
     }
     else if EQ("tobool") {
-      lua_pushboolean(L1, lua_toboolean(L1, getindex));
+      lua_pushboolean(L, lua_toboolean(L, getindex));
     }
     else if EQ("tocfunction") {
-      lua_pushcfunction(L1, lua_tocfunction(L1, getindex));
+      lua_pushcfunction(L, lua_tocfunction(L, getindex));
     }
     else if EQ("tointeger") {
-      lua_pushinteger(L1, lua_tointeger(L1, getindex));
+      lua_pushinteger(L, lua_tointeger(L, getindex));
     }
     else if EQ("tonumber") {
-      lua_pushnumber(L1, lua_tonumber(L1, getindex));
+      lua_pushnumber(L, lua_tonumber(L, getindex));
     }
     else if EQ("topointer") {
-      lua_pushlightuserdata(L1, cast_voidp(lua_topointer(L1, getindex)));
+      lua_pushlightuserdata(L, cast_voidp(lua_topointer(L, getindex)));
     }
     else if EQ("touserdata") {
-      lua_pushlightuserdata(L1, lua_touserdata(L1, getindex));
+      lua_pushlightuserdata(L, lua_touserdata(L, getindex));
     }
     else if EQ("tostring") {
-      const char *s = lua_tostring(L1, getindex);
-      const char *s1 = lua_pushstring(L1, s);
+      const char *s = lua_tostring(L, getindex);
+      const char *s1 = lua_pushstring(L, s);
       cast_void(s1);  /* to avoid warnings */
       lua_longassert((s == NULL && s1 == NULL) || strcmp(s, s1) == 0);
     }
     else if EQ("Ltolstring") {
-      luaL_tolstring(L1, getindex, NULL);
+      luaL_tolstring(L, getindex, NULL);
     }
     else if EQ("type") {
-      lua_pushstring(L1, luaL_typename(L1, getnum));
-    }
-    else if EQ("xmove") {
-      int f = getindex;
-      int t = getindex;
-      lua_State *fs = (f == 0) ? L1 : lua_tothread(L1, f);
-      lua_State *ts = (t == 0) ? L1 : lua_tothread(L1, t);
-      int n = getnum;
-      if (n == 0) n = lua_gettop(fs);
-      lua_xmove(fs, ts, n);
+      lua_pushstring(L, luaL_typename(L, getnum));
     }
     else if EQ("isyieldable") {
-      lua_pushboolean(L1, lua_isyieldable(lua_tothread(L1, getindex)));
+      lua_pushboolean(L, lua_isyieldable(L));
     }
     else if EQ("yield") {
-      return lua_yield(L1, getnum);
+      return lua_yield(L, getnum);
     }
     else if EQ("yieldk") {
       int nres = getnum;
       int i = getindex;
-      return lua_yieldk(L1, nres, i, Cfunck);
+      return lua_yieldk(L, nres, i, Cfunck);
     }
     else if EQ("toclose") {
-      lua_toclose(L1, getnum);
+      lua_toclose(L, getnum);
     }
     else if EQ("closeslot") {
-      lua_closeslot(L1, getnum);
+      lua_closeslot(L, getnum);
     }
     else if EQ("argerror") {
       int arg = getnum;
-      luaL_argerror(L1, arg, getstring);
+      luaL_argerror(L, arg, getstring);
     }
     else luaL_error(L, "unknown instruction %s", buff);
   }
@@ -2048,26 +1996,25 @@ static struct X { int x; } x;
 
 
 static int testC (lua_State *L) {
-  lua_State *L1;
-  const char *pc;
-  if (lua_isuserdata(L, 1)) {
-    L1 = getstate(L);
-    pc = luaL_checkstring(L, 2);
+  if (lua_islightuserdata(L, 1)) {  /* test an independent VM */
+    lua_State *target = getstate(L);
+    int n = runC(target, luaL_checkstring(L, 2));
+    int i;
+    luaL_checkstack(L, n, NULL);
+    for (i = -n; i < 0; i++) {
+      if (lua_isboolean(target, i))
+        lua_pushboolean(L, lua_toboolean(target, i));
+      else
+        lua_pushstring(L, lua_tostring(target, i));
+    }
+    return n;
   }
-  else if (lua_isthread(L, 1)) {
-    L1 = lua_tothread(L, 1);
-    pc = luaL_checkstring(L, 2);
-  }
-  else {
-    L1 = L;
-    pc = luaL_checkstring(L, 1);
-  }
-  return runC(L, L1, pc);
+  return runC(L, luaL_checkstring(L, 1));
 }
 
 
 static int Cfunc (lua_State *L) {
-  return runC(L, L, lua_tostring(L, lua_upvalueindex(1)));
+  return runC(L, lua_tostring(L, lua_upvalueindex(1)));
 }
 
 
@@ -2076,7 +2023,7 @@ static int Cfunck (lua_State *L, int status, lua_KContext ctx) {
   lua_setglobal(L, "status");
   lua_pushinteger(L, cast_Integer(ctx));
   lua_setglobal(L, "ctx");
-  return runC(L, L, lua_tostring(L, cast_int(ctx)));
+  return runC(L, lua_tostring(L, cast_int(ctx)));
 }
 
 
@@ -2097,47 +2044,39 @@ static int makeCfunc (lua_State *L) {
 */
 
 /*
-** C hook that runs the C script stored in registry.C_HOOK[L]
+** C hook that runs the C script stored in registry.C_HOOK
 */
 static void Chook (lua_State *L, lua_Debug *ar) {
   const char *scpt;
   const char *const events [] = {"call", "ret", "line", "count", "tailcall"};
   lua_getfield(L, LUA_REGISTRYINDEX, "C_HOOK");
-  lua_pushlightuserdata(L, L);
-  lua_gettable(L, -2);  /* get C_HOOK[L] (script saved by sethookaux) */
-  scpt = lua_tostring(L, -1);  /* not very religious (string will be popped) */
-  lua_pop(L, 2);  /* remove C_HOOK and script */
+  scpt = lua_tostring(L, -1);
+  lua_pop(L, 1);  /* script is anchored in the registry */
   lua_pushstring(L, events[ar->event]);  /* may be used by script */
   lua_pushinteger(L, ar->currentline);  /* may be used by script */
-  runC(L, L, scpt);  /* run script from C_HOOK[L] */
+  runC(L, scpt);
 }
 
 
 /*
-** sets 'registry.C_HOOK[L] = scpt' and sets 'Chook' as a hook
+** Store the script for 'Chook' and install the hook.
 */
 static void sethookaux (lua_State *L, int mask, int count, const char *scpt) {
   if (*scpt == '\0') {  /* no script? */
     lua_sethook(L, NULL, 0, 0);  /* turn off hooks */
+    lua_pushnil(L);
+    lua_setfield(L, LUA_REGISTRYINDEX, "C_HOOK");
     return;
   }
-  lua_getfield(L, LUA_REGISTRYINDEX, "C_HOOK");  /* get C_HOOK table */
-  if (!lua_istable(L, -1)) {  /* no hook table? */
-    lua_pop(L, 1);  /* remove previous value */
-    lua_newtable(L);  /* create new C_HOOK table */
-    lua_pushvalue(L, -1);
-    lua_setfield(L, LUA_REGISTRYINDEX, "C_HOOK");  /* register it */
-  }
-  lua_pushlightuserdata(L, L);
   lua_pushstring(L, scpt);
-  lua_settable(L, -3);  /* C_HOOK[L] = script */
+  lua_setfield(L, LUA_REGISTRYINDEX, "C_HOOK");
   lua_sethook(L, Chook, mask, count);
 }
 
 
 static int sethook (lua_State *L) {
   if (lua_isnoneornil(L, 1))
-    lua_sethook(L, NULL, 0, 0);  /* turn off hooks */
+    sethookaux(L, 0, 0, "");
   else {
     const char *scpt = luaL_checkstring(L, 1);
     const char *smask = luaL_checkstring(L, 2);
@@ -2152,22 +2091,6 @@ static int sethook (lua_State *L) {
   return 0;
 }
 
-
-static int coresume (lua_State *L) {
-  int status, nres;
-  lua_State *co = lua_tothread(L, 1);
-  luaL_argcheck(L, co, 1, "coroutine expected");
-  status = lua_resume(co, L, 0, &nres);
-  if (status != LUA_OK && status != LUA_YIELD) {
-    lua_pushboolean(L, 0);
-    lua_insert(L, -2);
-    return 2;  /* return false + error message */
-  }
-  else {
-    lua_pushboolean(L, 1);
-    return 1;
-  }
-}
 
 #if !defined(LUA_USE_POSIX)
 
@@ -2218,7 +2141,6 @@ static const struct luaL_Reg tests_funcs[] = {
   {"checkmemory", lua_checkmemory},
   {"closestate", closestate},
   {"d2s", d2s},
-  {"doonnewstack", doonnewstack},
   {"doremote", doremote},
   {"gccolor", gc_color},
   {"gcage", gc_age},
@@ -2248,11 +2170,10 @@ static const struct luaL_Reg tests_funcs[] = {
   {"codeparam", test_codeparam},
   {"applyparam", test_applyparam},
   {"ref", tref},
-  {"resume", coresume},
   {"s2d", s2d},
   {"sethook", sethook},
   {"stacklevel", stacklevel},
-  {"resetCI", resetCI},
+  {"resetCI", test_resetCI},
   {"reallocstack", reallocstack},
   {"sizes", get_sizes},
   {"testC", testC},
@@ -2295,4 +2216,3 @@ int lua_tests_opentests (lua_State *L) {
 }
 
 #endif
-

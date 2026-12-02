@@ -173,7 +173,6 @@ do  -- tests for '%p' format
   assert(string.format("%p", nil) == null)
   assert(string.format("%p", {}) ~= null)
   assert(string.format("%p", print) ~= null)
-  assert(string.format("%p", coroutine.running()) ~= null)
   assert(string.format("%p", io.stdin) ~= null)
   assert(string.format("%p", io.stdin) == string.format("%p", io.stdin))
   assert(string.format("%p", print) == string.format("%p", print))
@@ -453,16 +452,6 @@ if not _port then
   assert(os.setlocale() == 'C')
   assert(os.setlocale(nil, "numeric") == 'C')
 
-end
-
-
--- bug in Lua 5.3.2
--- 'gmatch' iterator does not work across coroutines
-do
-  local f = string.gmatch("1 2 3 4 5", "%d+")
-  assert(f() == "1")
-  local co = coroutine.wrap(f)
-  assert(co() == "2")
 end
 
 

@@ -124,9 +124,9 @@ else
       "\n    ---- total memory: %s (%.0fK), max use: %s,  blocks: %d\n",
       F(total), count, F(maxmem), numblocks))
     print(format("\t(strings:  %d, tables: %d, functions: %d, "..
-                 "\n\tudata: %d, threads: %d)",
+                 "\n\tudata: %d)",
                  T.totalmem"string", T.totalmem"table", T.totalmem"function",
-                 T.totalmem"userdata", T.totalmem"thread"))
+                 T.totalmem"userdata"))
   end
 
   Cstacklevel = function ()
@@ -177,9 +177,7 @@ dofile('constructs.lua')
 dofile('code.lua', true)
 if not _G._soft then
   report('big.lua')
-  local f = coroutine.wrap(assert(loadfile('big.lua')))
-  assert(f() == 'b')
-  assert(f() == 'a')
+  assert(assert(loadfile('big.lua'))() == 'a')
 end
 dofile('cstack.lua')
 dofile('nextvar.lua')
@@ -190,7 +188,6 @@ dofile('memerr.lua')
 assert(dofile('events.lua') == 12)
 dofile('vararg.lua')
 dofile('closure.lua')
-dofile('coroutine.lua')
 dofile('goto.lua', true)
 dofile('errors.lua')
 dofile('math.lua')
