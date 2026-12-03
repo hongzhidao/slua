@@ -43,7 +43,7 @@ footer = "\n\n</body></html>\n\n"
 
 local seefmt = '(see %s)'
 
-if arg[1] == 'port' then
+if ... == 'port' then
   seefmt = '(ver %s)'
   header = string.gsub(header, "by (.-)\n",
   "%1\n<p>Tradu&ccedil;&atilde;o: S&eacute;rgio Queiroz de Medeiros", 1)

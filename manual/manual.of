@@ -22,9 +22,7 @@ and rapid prototyping.
 Lua is implemented as a library, written in @emphx{clean C},
 the common subset of @N{standard C} and C++.
 The Lua distribution includes a host program called @id{lua},
-which uses the Lua library to offer a complete,
-standalone Lua interpreter,
-for interactive or batch use.
+which uses the Lua library to execute script files @see{lua-sa}.
 Lua is intended to be used both as a powerful, lightweight,
 embeddable scripting language for any program that needs one,
 and as a powerful but lightweight and efficient stand-alone language.
@@ -9445,125 +9443,17 @@ The @x{standalone interpreter} includes
 all standard libraries.
 Its usage is:
 @verbatim{
-lua [options] [script [args]]
+lua script
 }
-The options are:
-@description{
-@item{@T{-e @rep{stat}}| execute string @rep{stat};}
-@item{@T{-i}| enter interactive mode after running @rep{script};}
-@item{@T{-l @rep{mod}}| @Q{require} @rep{mod} and assign the
-  result to global @rep{mod};}
-@item{@T{-l @rep{g=mod}}| @Q{require} @rep{mod} and assign the
-  result to global @rep{g};}
-@item{@T{-v}| print version information;}
-@item{@T{-E}| ignore environment variables;}
-@item{@T{-W}| turn warnings on;}
-@item{@T{--}| stop handling options;}
-@item{@T{-}| execute @id{stdin} as a file and stop handling options.}
-}
+The interpreter requires exactly one file path and treats it literally,
+even when the name starts with @T{-}.
+If no path is given or there are additional arguments,
+the interpreter prints its usage and exits with a nonzero status.
+It does not read a script from standard input or run startup code
+from the environment.
+The script can still read data from standard input.
 
-After handling its options, @id{lua} runs the given @emph{script}.
-When called without arguments,
-@id{lua} behaves as @T{lua -v -i}
-when the standard input (@id{stdin}) is a terminal,
-and as @T{lua -} otherwise.
-
-When called without the option @T{-E},
-the interpreter checks for an environment variable @defid{LUA_INIT_5_5}
-(or @defid{LUA_INIT} if the versioned name is not defined)
-before running any argument.
-If the variable content has the format @T{@At@rep{filename}},
-then @id{lua} executes the file.
-Otherwise, @id{lua} executes the string itself.
-
-When called with the option @T{-E},
-Lua does not consult any environment variables.
-In particular,
-the values of @Lid{package.path} and @Lid{package.cpath}
-are set with the default paths defined in @id{luaconf.h}.
-To signal to the libraries that this option is on,
-the stand-alone interpreter sets the field
-@idx{"LUA_NOENV"} in the registry to a true value.
-Other libraries may consult this field for the same purpose.
-
-The options @T{-e}, @T{-l}, and @T{-W} are handled in
-the order they appear.
-For instance, an invocation like
-@verbatim{
-$ lua -e 'a=1' -llib1 script.lua
-}
-will first set @id{a} to 1, then require the library @id{lib1},
-and finally run the file @id{script.lua} with no arguments.
-(Here @T{$} is the shell prompt. Your prompt may be different.)
-
-Before running any code,
-@id{lua} collects all command-line arguments
-in a global table called @id{arg}.
-The script name goes to index 0,
-the first argument after the script name goes to index 1,
-and so on.
-Any arguments before the script name
-(that is, the interpreter name plus its options)
-go to negative indices.
-For instance, in the call
-@verbatim{
-$ lua -la b.lua t1 t2
-}
-the table is like this:
-@verbatim{
-arg = { [-2] = "lua", [-1] = "-la",
-        [0] = "b.lua",
-        [1] = "t1", [2] = "t2" }
-}
-If there is no script in the call,
-the interpreter name goes to index 0,
-followed by the other arguments.
-For instance, the call
-@verbatim{
-$ lua -e "print(arg[1])"
-}
-will print @St{-e}.
-If there is a script,
-the script is called with arguments
-@T{arg[1]}, @Cdots, @T{arg[#arg]}.
-Like all chunks in Lua,
-the script is compiled as a variadic function.
-
-In interactive mode,
-Lua repeatedly prompts and waits for a line.
-After reading a line,
-Lua first tries to interpret the line as an expression.
-If it succeeds, it prints its value.
-Otherwise, it interprets the line as a chunk.
-If you write an incomplete chunk,
-the interpreter waits for its completion
-by issuing a different prompt.
-
-Note that, as each complete line is read as a new chunk,
-local variables do not outlive lines.
-To steer clear of confusion,
-the interpreter gives a warning if a line starts with the
-reserved word @Rw{local}:
-@verbatim{
-> x = 20      -- global 'x'
-> local x = 10; print(x)
-    --> warning: locals do not survive across lines in interactive mode
-    --> 10
-> print(x)     -- back to global 'x'
-    --> 20
-> do       -- incomplete chunk
->> local x = 10; print(x)    -- '>>' prompts for line completion
->> print(x)
->> end     -- chunk completed
-   --> 10
-   --> 10
-}
-
-If the global variable @defid{_PROMPT} contains a string,
-then its value is used as the prompt.
-Similarly, if the global variable @defid{_PROMPT2} contains a string,
-its value is used as the secondary prompt
-(issued during incomplete statements).
+The script is called with no arguments.
 
 In case of unprotected errors in the script,
 the interpreter reports the error to the standard error stream.

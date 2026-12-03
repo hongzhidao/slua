@@ -12,8 +12,9 @@ local function f (a, ...t)
   return x.n
 end
 
+local arg = "outer"
 local function c12 (...)
-  assert(arg == _G.arg)    -- no local 'arg'
+  assert(arg == "outer")   -- no implicit local 'arg'
   local x = {...}; x.n = #x
   local res = (x.n==2 and x[1] == 1 and x[2] == 2)
   if res then res = 55 end
@@ -83,7 +84,7 @@ local function oneless (a, ...) return ... end
 
 function f (n, a, ...)
   local b
-  assert(arg == _G.arg)   -- no local 'arg'
+  assert(arg == "outer")   -- no implicit local 'arg'
   if n == 0 then
     local b, c, d = ...
     return a, b, c, d, oneless(oneless(oneless(...)))

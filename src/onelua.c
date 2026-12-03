@@ -28,7 +28,7 @@
 /*
 ** Choose suitable platform-specific features. Default is no
 ** platform-specific features. Some of these options may need extra
-** libraries such as -ldl -lreadline -lncurses
+** libraries such as -ldl for loading C modules.
 */
 #if 0
 #define LUA_USE_LINUX

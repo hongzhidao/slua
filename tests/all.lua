@@ -15,7 +15,7 @@ if _VERSION ~= version then
 end
 
 
-_G.ARG = arg   -- save arg for other tests
+warn("@on")
 
 
 -- next variables control the execution of some tests
@@ -286,4 +286,3 @@ if not usertests then
 end
 
 print("final OK !!!")
-

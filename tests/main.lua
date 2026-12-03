@@ -13,25 +13,16 @@ print ("testing stand-alone interpreter")
 
 assert(os.execute())   -- machine has a system command
 
-local arg = arg or ARG
-
 local prog = os.tmpname()
-local otherprog = os.tmpname()
 local out = os.tmpname()
 
-local progname
-do
-  local i = 0
-  while arg[i] do i=i-1 end
-  progname = arg[i+1]
-end
+local progname = os.getenv("LUA_TEST_INTERPRETER") or "../lua"
 print("progname: "..progname)
 
 
-local prepfile = function (s, mod, p)
+local prepfile = function (s, mod)
   mod = mod and "wb" or "w"    -- mod true means binary files
-  p = p or prog                -- file to write the program
-  local f = io.open(p, mod)
+  local f = assert(io.open(prog, mod))
   f:write(s)
   assert(f:close())
 end
@@ -76,28 +67,15 @@ local function NoRun (msg, p, ...)
   assert(string.find(getoutput(), msg, 1, true))  -- check error message
 end
 
-RUN('lua -v')
-
-RUN('lua -v > %s', out)
-local release = string.match(getoutput(), "Lua (%d+%.%d+%.%d+)")
-
 print(string.format("(temporary program file used in these tests: %s)", prog))
 
--- running stdin as a file
-prepfile""
-RUN('lua - < %s > %s', prog, out)
-checkout("")
-
-prepfile[[
-  print(
-1, a
-)
-]]
-RUN('lua - -- < %s > %s', prog, out)
-checkout("1\tnil\n")
-
-RUN('echo "print(10)\nprint(2)\n" | lua > %s', out)
-checkout("10\n2\n")
+-- The script has no global argument table and can read data from stdin.
+prepfile([[
+  assert(arg == nil)
+  print(io.read("l"))
+]])
+RUN('echo input | lua %s > %s', prog, out)
+checkout("input\n")
 
 
 -- testing BOM
@@ -127,106 +105,25 @@ prepfile("\xEF\xBBprint(3)", true)
 NoRun("unexpected symbol", 'lua %s', prog)
 
 
--- test option '-'
-RUN('echo "print(arg[1])" | lua - -h > %s', out)
-checkout("-h\n")
-
--- test environment variables used by Lua
-
+-- Module search paths and their version-specific overrides.
 prepfile("print(package.path)")
-
--- test LUA_PATH
-RUN('env LUA_INIT= LUA_PATH=x lua -- %s > %s', prog, out)
+RUN('env LUA_PATH=x lua %s > %s', prog, out)
 checkout("x\n")
-
--- test LUA_PATH_version
-RUN('env LUA_INIT= LUA_PATH_5_5=y LUA_PATH=x lua %s > %s', prog, out)
+RUN('env LUA_PATH_5_5=y LUA_PATH=x lua %s > %s', prog, out)
 checkout("y\n")
 
--- test LUA_CPATH
-prepfile("print(package.cpath)")
-RUN('env LUA_INIT= LUA_CPATH=xuxu lua %s > %s', prog, out)
-checkout("xuxu\n")
-
--- test LUA_CPATH_version
-RUN('env LUA_INIT= LUA_CPATH_5_5=yacc LUA_CPATH=x lua %s > %s', prog, out)
-checkout("yacc\n")
-
--- test LUA_INIT (and its access to 'arg' table)
-prepfile("print(X)")
-RUN('env LUA_INIT="X=tonumber(arg[1])" lua %s 3.2 > %s', prog, out)
-checkout("3.2\n")
-
--- test LUA_INIT_version
-prepfile("print(X)")
-RUN('env LUA_INIT_5_5="X=10" LUA_INIT="X=3" lua %s > %s', prog, out)
-checkout("10\n")
-
--- test LUA_INIT for files
-prepfile("x = x or 10; print(x); x = x + 1")
-RUN('env LUA_INIT="@%s" lua %s > %s', prog, prog, out)
-checkout("10\n11\n")
-
--- test errors in LUA_INIT
-NoRun('LUA_INIT:1: msg', 'env LUA_INIT="error(\'msg\')" lua')
-
-
-print("testing option '-E'")
-
-local defaultpath, defaultCpath
-
-do
-  prepfile("print(package.path, package.cpath)")
-  RUN('env LUA_INIT="error(10)" LUA_PATH=xxx LUA_CPATH=xxx lua -E %s > %s',
-       prog, out)
-  local output = getoutput()
-  defaultpath = string.match(output, "^(.-)\t")
-  defaultCpath = string.match(output, "\t(.-)$")
-
-  -- running with an empty environment
-  RUN('env -i lua %s > %s', prog, out)
-  local out = getoutput()
-  assert(defaultpath == string.match(output, "^(.-)\t"))
-  assert(defaultCpath == string.match(output, "\t(.-)$"))
-end
-
--- paths did not change
-assert(not string.find(defaultpath, "xxx") and
-       string.find(defaultpath, "lua") and
-       not string.find(defaultCpath, "xxx") and
-       string.find(defaultCpath, "lua"))
-
-
--- (LUA_READLINELIB was introduced in 5.5.1)
-if release >= "5.5.1" then
-  -- OBS: this test is not valid when Lua is compiled with LUA_USE_READLINE
-  print"testing readline library name"
-  -- should generate a warning when trying to load inexistent library "xuxu"
-  local env = [[LUA_READLINELIB=xuxu LUA_INIT="warn('@allow')"]]
-  local code = 'echo " " | env %s lua %s -W -i >%s 2>&1'
-  RUN(code, env, "", out)   -- run code with no extra options
-  if(not string.find(getoutput(),
-            "warning: unable to load readline library 'xuxu'")) then
-    error("Is Lua compiled with option LUA_USE_READLINE?")
-  end
-  RUN(code, env, "-E", out)   -- run again with option -E
-  -- no warning when LUA_READLINELIB is to be ignored
-  assert(not string.find(getoutput(), "warning"))
-end
-
+RUN('env -i lua %s > %s', prog, out)
+local defaultpath = getoutput():match("^(.-)\n$")
 
 -- test replacement of ';;' to default path
 local function convert (p)
-  prepfile("print(package.path)")
   RUN('env LUA_PATH="%s" lua %s > %s', p, prog, out)
-  local expected = getoutput()
-  expected = string.sub(expected, 1, -2)   -- cut final end of line
-  if string.find(p, ";;") then
+  if string.find(p, ";;", 1, true) then
     p = string.gsub(p, ";;", ";"..defaultpath..";")
-    p = string.gsub(p, "^;", "")   -- remove ';' at the beginning
-    p = string.gsub(p, ";$", "")   -- remove ';' at the end
+    p = string.gsub(p, "^;", "")
+    p = string.gsub(p, ";$", "")
   end
-  assert(p == expected)
+  checkout(p .. "\n")
 end
 
 convert(";")
@@ -236,73 +133,31 @@ convert(";;b")
 convert("a;;")
 convert("a;b;;c")
 
+prepfile("print(package.cpath)")
+RUN('env LUA_CPATH=xuxu lua %s > %s', prog, out)
+checkout("xuxu\n")
+RUN('env LUA_CPATH_5_5=yacc LUA_CPATH=x lua %s > %s', prog, out)
+checkout("yacc\n")
 
--- test -l over multiple libraries
-prepfile("print(1); a=2; return {x=15}")
-prepfile(("print(a); print(_G['%s'].x)"):format(prog), false, otherprog)
-RUN('env LUA_PATH="?;;" lua -l %s -l%s -lstring -l io %s > %s', prog, otherprog, otherprog, out)
-checkout("1\n2\n15\n2\n15\n")
-
--- test explicit global names in -l
-prepfile("print(str.upper'alo alo', m.max(10, 20))")
-RUN("lua -l 'str=string' '-lm=math' -e 'print(m.sin(0))' %s > %s", prog, out)
-checkout("0.0\nALO ALO\t20\n")
-
-
--- test module names with version suffix ("libs/lib2-v2")
-RUN("env LUA_CPATH='./libs/?.so' lua -l lib2-v2 -e 'print(lib2.id())' > %s",
-    out)
+prepfile([[print(require("lib2-v2").id())]])
+RUN("env LUA_CPATH='./libs/?.so' lua %s > %s", prog, out)
 checkout("true\n")
 
-
--- test 'arg' table
-local a = [[
-  assert(#arg == 3 and arg[1] == 'a' and
-         arg[2] == 'b' and arg[3] == 'c')
-  assert(arg[-1] == '--' and arg[-2] == "-e " and arg[-3] == '%s')
-  assert(arg[4] == undef and arg[-4] == undef)
-  local a, b, c = ...
-  assert(... == 'a' and a == 'a' and b == 'b' and c == 'c')
-]]
-a = string.format(a, progname)
-prepfile(a)
-RUN('lua "-e " -- %s a b c', prog)   -- "-e " runs an empty command
-
--- test 'arg' availability in libraries
-prepfile"assert(arg)"
-prepfile("assert(arg)", false, otherprog)
-RUN('env LUA_PATH="?;;" lua -l%s - < %s', prog, otherprog)
-
--- test messing up the 'arg' table
-RUN('echo "print(...)" | lua -e "arg[1] = 100" - > %s', out)
-checkout("100\n")
-NoRun("'arg' is not a table", 'echo "" | lua -e "arg = 1" -')
-
--- test error in 'print'
-RUN('echo 10 | lua -e "print=nil" -i > /dev/null 2> %s', out)
-assert(string.find(getoutput(), "error calling 'print'"))
-
 -- test 'debug.debug'
-RUN('echo "io.stderr:write(1000)\ncont" | lua -e "require\'debug\'.debug()" 2> %s', out)
+prepfile([[require("debug").debug()]])
+RUN('echo "io.stderr:write(1000)\ncont" | lua %s 2> %s', prog, out)
 checkout("lua_debug> 1000lua_debug> ")
 
-do  -- test warning for locals
-  RUN('echo "  		local x" | lua -i > %s 2>&1', out)
-  assert(string.find(getoutput(), "warning: "))
-
-  RUN('echo "local1 = 10\nlocal1 + 3" | lua -i > %s 2>&1', out)
-  local t = getoutput()
-  assert(not string.find(t, "warning"))
-  assert(string.find(t, "13"))
-end
 
 print("testing warnings")
 
 -- no warnings by default
-RUN('echo "io.stderr:write(1); warn[[XXX]]" | lua 2> %s', out)
+prepfile("io.stderr:write(1); warn[[XXX]]")
+RUN('lua %s 2> %s', prog, out)
 checkout("1")
 
 prepfile[[
+warn("@on")
 warn("@allow")               -- unknown control, ignored
 warn("@off", "XXX", "@off")  -- these are not control messages
 warn("@off")                 -- this one is
@@ -313,7 +168,7 @@ warn("", "@on")              -- again, no control, real warning
 warn("@on")                  -- keep it "started"
 warn("Z", "Z", "Z")          -- common warning
 ]]
-RUN('lua -W %s 2> %s', prog, out)
+RUN('lua %s 2> %s', prog, out)
 checkout[[
 Lua warning: @offXXX@off
 Lua warning: @on
@@ -321,13 +176,14 @@ Lua warning: ZZZ
 ]]
 
 prepfile[[
+warn("@on")
 warn("@allow")
 -- create two objects to be finalized when closing state
 -- the errors in the finalizers must generate warnings
 u1 = setmetatable({}, {__gc = function () error("XYZ") end})
 u2 = setmetatable({}, {__gc = function () error("ZYX") end})
 ]]
-RUN('lua -W %s 2> %s', prog, out)
+RUN('lua %s 2> %s', prog, out)
 checkprogout("ZYX)\nXYZ)\n")
 
 -- bug since 5.2: finalizer called when closing a state could
@@ -351,7 +207,7 @@ setmetatable({}, {__gc = function ()
   os.exit(0, true)
 end})
 ]]
-RUN('lua -W %s > %s', prog, out)
+RUN('lua %s > %s', prog, out)
 checkout[[
 creating 1
 creating 2
@@ -360,66 +216,6 @@ creating 3
 false
 1
 ]]
-
-
--- test many arguments
-prepfile[[print(({...})[30])]]
-RUN('lua %s %s > %s', prog, string.rep(" a", 30), out)
-checkout("a\n")
-
-RUN([[lua "-eprint(1)" -ea=3 -e "print(a)" > %s]], out)
-checkout("1\n3\n")
-
--- test interactive mode
-prepfile[[
-(6*2-6) -- ===
-a =
-10
-print(a)
-a]]
-RUN([[lua -e"_PROMPT='' _PROMPT2=''" -i < %s > %s]], prog, out)
-checkprogout("6\n10\n10\n\n")
-
-prepfile("a = [[b\nc\nd\ne]]\na")
-RUN([[lua -e"_PROMPT='' _PROMPT2=''" -i -- < %s > %s]], prog, out)
-checkprogout("b\nc\nd\ne\n\n")
-
--- input interrupted in continuation line
-prepfile("a.\n")
-RUN([[lua -i < %s > /dev/null 2> %s]], prog, out)
-checkprogout("near <eof>\n")
-
-local prompt = "alo"
-prepfile[[ --
-a = 2
-]]
-RUN([[lua "-e_PROMPT='%s'" -i < %s > %s]], prompt, prog, out)
-local t = getoutput()
-assert(string.find(t, prompt .. ".*" .. prompt .. ".*" .. prompt))
-
--- using the prompt default
-prepfile[[ --
-a = 2
-]]
-RUN([[lua -i < %s > %s]], prog, out)
-local t = getoutput()
-prompt = "> "    -- the default
-assert(string.find(t, prompt .. ".*" .. prompt .. ".*" .. prompt))
-
-
--- non-string prompt
-prompt = [[
-  local C = 'X';
-   _PROMPT=setmetatable({},{__tostring = function ()
-     C = C .. 'X'; return C end})
-]]
-prepfile[[ --
-a = 2
-]]
-RUN([[lua -e "%s" -i < %s > %s]], prompt, prog, out)
-local t = getoutput()
--- skip version line and then check the presence of the three prompts
-assert(string.find(t, "^.-\nXX[^\nX]*\n?XXX[^\nX]*\n?XXXX\n?$"))
 
 
 -- test for error objects
@@ -437,26 +233,6 @@ prepfile("error{}")
 NoRun("error object is a table value", [[lua %s]], prog)
 
 
--- chunk broken in many lines
-local s = [=[ --
-function f ( x )
-  local a = [[
-xuxu
-]]
-  local b = "\
-xuxu\n"
-  if x == 11 then return 1 + 12 , 2 + 20 end  --[[ test multiple returns ]]
-  return x + 1
-  --\\
-end
-return( f( 100 ) )
-assert( a == b )
-do return f( 11 ) end  ]=]
-s = string.gsub(s, ' ', '\n\n')   -- change all spaces for newlines
-prepfile(s)
-RUN([[lua -e"_PROMPT='' _PROMPT2=''" -i < %s > %s]], prog, out)
-checkprogout("101\n13\t22\n\n")
-
 prepfile[[#comment in 1st line without \n at the end]]
 RUN('lua %s', prog)
 
@@ -469,12 +245,6 @@ checkout('3\n')
 prepfile(string.format([[io.output(%q); io.write('alo')]], out))
 RUN('lua %s', prog)
 checkout('alo')
-
--- bug in 5.2 beta (extra \0 after version line)
-RUN([[lua -v  -e"print'hello'" > %s]], out)
-t = getoutput()
-assert(string.find(t, "PUC%-Rio\nhello"))
-
 
 -- testing os.exit
 prepfile("os.exit(nil, true)")
@@ -503,26 +273,9 @@ RUN('lua %s > %s', prog, out)
 checkprogout("120\nOk\n")
 
 
--- remove temporary files
-assert(os.remove(prog))
-assert(os.remove(otherprog))
-assert(not os.remove(out))
-
--- invalid options
-NoRun("unrecognized option '-h'", "lua -h")
-NoRun("unrecognized option '---'", "lua ---")
-NoRun("unrecognized option '-Ex'", "lua -Ex --")
-NoRun("unrecognized option '-vv'", "lua -vv")
-NoRun("unrecognized option '-iv'", "lua -iv")
-NoRun("'-e' needs argument", "lua -e")
-NoRun("syntax error", "lua -e a")
-NoRun("'-l' needs argument", "lua -l")
-NoRun("-i", "lua -- -i")   -- handles -i as a script name
-
-
 if T then   -- test library?
   print("testing 'not enough memory' to create a state")
-  NoRun("not enough memory", "env MEMLIMIT=100 lua")
+  NoRun("not enough memory", "env MEMLIMIT=100 lua %s", prog)
 
   -- testing 'warn'
   warn("@store")
@@ -560,7 +313,8 @@ do
   -- descriptor and its pid
   local function runback (luaprg)
     -- shell script to run 'luaprg' in background and echo its pid
-    local shellprg = string.format('%s -e "%s" & echo $!', progname, luaprg)
+    prepfile(luaprg)
+    local shellprg = string.format('"%s" "%s" & echo $!', progname, prog)
     local f = io.popen(shellprg, "r")   -- run shell script
     local pid = f:read()   -- get pid for Lua script
     print("(if test fails now, it may leave a Lua script running in \z
@@ -598,5 +352,9 @@ do
   print(string.format("done (with %d kills)", n))
 
 end
+
+assert(os.remove(prog))
+NoRun("cannot open " .. prog, "lua %s", prog)
+assert(not os.remove(out))
 
 print("OK")

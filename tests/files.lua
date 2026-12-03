@@ -6,6 +6,7 @@ global <const> *
 local debug = require "debug"
 
 local maxint = math.maxinteger
+local progname = os.getenv("LUA_TEST_INTERPRETER") or "../lua"
 
 assert(type(os.getenv"PATH") == "string")
 
@@ -726,10 +727,10 @@ if T and T.nonblock and not _port then
   assert(f:close())
 
   -- receiver will read a "few" bytes (enough to empty a large buffer)
-  local receiver = [[
-    lua -e 'assert(io.stdin:setvbuf("no")); assert(#io.read(1e4) == 1e4)' ]]
-
-  local f = io.popen(receiver, "w")
+  assert(io.open(tempname, "w")):write([[
+    assert(io.stdin:setvbuf("no")); assert(#io.read(1e4) == 1e4)
+  ]]):close()
+  local f = io.popen(string.format('%q %q', progname, tempname), "w")
   assert(f:setvbuf("no"))
   T.nonblock(f)
 
@@ -743,6 +744,7 @@ if T and T.nonblock and not _port then
   assert(err > 0 and count >= 512 and count < 2^17)
 
   assert(f:close())
+  assert(os.remove(tempname))
 end
 
 
@@ -767,13 +769,6 @@ if not _soft then
 end
 
 if not _port then
-  local progname
-  do  -- get name of running executable
-    local arg = arg or ARG
-    local i = 0
-    while arg[i] do i = i - 1 end
-    progname = '"' .. arg[i + 1] .. '"'
-  end
   print("testing popen/pclose and execute")
   -- invalid mode for popen
   checkerr("invalid mode", io.popen, "cat", "")
@@ -790,6 +785,12 @@ if not _port then
     assert(os.remove(file))
   end
 
+  -- The script reads its exit status from stdin.
+  assert(io.open(tempname, "w")):write([[
+    local code = io.read("n")
+    if code then os.exit(code, true) end
+  ]]):close()
+  local runfile = string.format('%q %q', progname, tempname)
   local tests = {
     -- command,   what,  code
     {"ls > /dev/null", "ok"},
@@ -799,9 +800,9 @@ if not _port then
     {"kill -s HUP $$", "signal", 1},
     {"kill -s KILL $$", "signal", 9},
     {"sh -c 'kill -s HUP $$'", "exit"},
-    {progname .. ' -e " "', "ok"},
-    {progname .. ' -e "os.exit(0, true)"', "ok"},
-    {progname .. ' -e "os.exit(20, true)"', "exit", 20},
+    {runfile .. ' < /dev/null', "ok"},
+    {'echo 0 | ' .. runfile, "ok"},
+    {'echo 20 | ' .. runfile, "exit", 20},
   }
   print("\n(some error messages are expected now)")
   for _, v in ipairs(tests) do
@@ -816,6 +817,7 @@ if not _port then
       assert((v[3] == nil and z > 0) or v[3] == z)
     end
   end
+  assert(os.remove(tempname))
   print("(done)")
 end
 
@@ -1040,5 +1042,4 @@ s = tonumber(s)
 io.write(string.format('test done on %2.2d/%2.2d/%d', d, m, a))
 io.write(string.format(', at %2.2d:%2.2d:%2.2d\n', h, min, s))
 io.write(string.format('%s\n', _VERSION))
-
 
