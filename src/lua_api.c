@@ -108,7 +108,6 @@ static StkId index2stack (lua_State *L, int idx) {
 LUA_API int lua_checkstack (lua_State *L, int n) {
   int res;
   CallInfo *ci;
-  lua_lock(L);
   ci = L->ci;
   api_check(L, n >= 0, "negative 'n'");
   if (L->stack_last.p - L->top.p > n)  /* stack large enough? */
@@ -117,17 +116,14 @@ LUA_API int lua_checkstack (lua_State *L, int n) {
     res = lua_do_growstack(L, n, 0);
   if (res && ci->top.p < L->top.p + n)
     ci->top.p = L->top.p + n;  /* adjust frame top */
-  lua_unlock(L);
   return res;
 }
 
 
 LUA_API lua_CFunction lua_atpanic (lua_State *L, lua_CFunction panicf) {
   lua_CFunction old;
-  lua_lock(L);
   old = G(L)->panic;
   G(L)->panic = panicf;
-  lua_unlock(L);
   return old;
 }
 
@@ -163,7 +159,6 @@ LUA_API void lua_settop (lua_State *L, int idx) {
   CallInfo *ci;
   StkId func, newtop;
   ptrdiff_t diff;  /* difference for new top */
-  lua_lock(L);
   ci = L->ci;
   func = ci->func.p;
   if (idx >= 0) {
@@ -182,19 +177,16 @@ LUA_API void lua_settop (lua_State *L, int idx) {
     newtop = lua_func_close(L, newtop, CLOSEKTOP, 0);
   }
   L->top.p = newtop;  /* correct top only after closing any upvalue */
-  lua_unlock(L);
 }
 
 
 LUA_API void lua_closeslot (lua_State *L, int idx) {
   StkId level;
-  lua_lock(L);
   level = index2stack(L, idx);
   api_check(L, (L->ci->callstatus & CIST_TBC) && (L->tbclist.p == level),
      "no variable to close at given level");
   level = lua_func_close(L, level, CLOSEKTOP, 0);
   setnilvalue2s(level);
-  lua_unlock(L);
 }
 
 
@@ -220,7 +212,6 @@ static void reverse (lua_State *L, StkId from, StkId to) {
 */
 LUA_API void lua_rotate (lua_State *L, int idx, int n) {
   StkId p, t, m;
-  lua_lock(L);
   t = L->top.p - 1;  /* end of stack segment being rotated */
   p = index2stack(L, idx);  /* start of segment */
   api_check(L, L->tbclist.p < p, "moving a to-be-closed slot");
@@ -229,13 +220,11 @@ LUA_API void lua_rotate (lua_State *L, int idx, int n) {
   reverse(L, p, m);  /* reverse the prefix with length 'n' */
   reverse(L, m + 1, t);  /* reverse the suffix */
   reverse(L, p, t);  /* reverse the entire segment */
-  lua_unlock(L);
 }
 
 
 LUA_API void lua_copy (lua_State *L, int fromidx, int toidx) {
   TValue *fr, *to;
-  lua_lock(L);
   fr = index2value(L, fromidx);
   to = index2value(L, toidx);
   api_check(L, isvalid(L, to), "invalid index");
@@ -244,15 +233,12 @@ LUA_API void lua_copy (lua_State *L, int fromidx, int toidx) {
     lua_gc_barrier(L, clCvalue(s2v(L->ci->func.p)), fr);
   /* LUA_REGISTRYINDEX does not need gc barrier
      (collector revisits it before finishing collection) */
-  lua_unlock(L);
 }
 
 
 LUA_API void lua_pushvalue (lua_State *L, int idx) {
-  lua_lock(L);
   setobj2s(L, L->top.p, index2value(L, idx));
   api_incr_top(L);
-  lua_unlock(L);
 }
 
 
@@ -314,7 +300,6 @@ LUA_API int lua_rawequal (lua_State *L, int index1, int index2) {
 
 
 LUA_API void lua_arith (lua_State *L, int op) {
-  lua_lock(L);
   if (op != LUA_OPUNM && op != LUA_OPBNOT)
     api_checkpop(L, 2);  /* all other operations expect two operands */
   else {  /* for unary operations, add fake 2nd operand */
@@ -325,7 +310,6 @@ LUA_API void lua_arith (lua_State *L, int op) {
   /* first operand at top - 2, second at top - 1; result go to top - 2 */
   lua_value_arith(L, op, s2v(L->top.p - 2), s2v(L->top.p - 1), L->top.p - 2);
   L->top.p--;  /* pop second operand */
-  lua_unlock(L);
 }
 
 
@@ -333,7 +317,6 @@ LUA_API int lua_compare (lua_State *L, int index1, int index2, int op) {
   const TValue *o1;
   const TValue *o2;
   int i = 0;
-  lua_lock(L);  /* may call tag method */
   o1 = index2value(L, index1);
   o2 = index2value(L, index2);
   if (isvalid(L, o1) && isvalid(L, o2)) {
@@ -344,7 +327,6 @@ LUA_API int lua_compare (lua_State *L, int index1, int index2, int op) {
       default: api_check(L, 0, "invalid option");
     }
   }
-  lua_unlock(L);
   return i;
 }
 
@@ -363,10 +345,8 @@ LUA_API unsigned lua_numbertocstring (lua_State *L, int idx, char *buff) {
 
 LUA_API size_t lua_stringtonumber (lua_State *L, const char *s) {
   size_t sz = lua_value_str2num(s, s2v(L->top.p));
-  lua_lock(L);
   if (sz != 0)
     api_incr_top(L);
-  lua_unlock(L);
   return sz;
 }
 
@@ -399,19 +379,16 @@ LUA_API int lua_toboolean (lua_State *L, int idx) {
 
 LUA_API const char *lua_tolstring (lua_State *L, int idx, size_t *len) {
   TValue *o;
-  lua_lock(L);
   o = index2value(L, idx);
   if (!ttisstring(o)) {
     if (!cvt2str(o)) {  /* not convertible? */
       if (len != NULL) *len = 0;
-      lua_unlock(L);
       return NULL;
     }
     lua_value_tostring(L, o);
     lua_gc_checkGC(L);
     o = index2value(L, idx);  /* previous call may reallocate the stack */
   }
-  lua_unlock(L);
   if (len != NULL)
     return getlstr(tsvalue(o), *len);
   else
@@ -425,13 +402,7 @@ LUA_API lua_Unsigned lua_rawlen (lua_State *L, int idx) {
     case LUA_VSHRSTR: return cast(lua_Unsigned, tsvalue(o)->shrlen);
     case LUA_VLNGSTR: return cast(lua_Unsigned, tsvalue(o)->u.lnglen);
     case LUA_VUSERDATA: return cast(lua_Unsigned, uvalue(o)->len);
-    case LUA_VTABLE: {
-      lua_Unsigned res;
-      lua_lock(L);
-      res = lua_table_getn(L, hvalue(o));
-      lua_unlock(L);
-      return res;
-    }
+    case LUA_VTABLE: return lua_table_getn(L, hvalue(o));
     default: return 0;
   }
 }
@@ -491,26 +462,20 @@ LUA_API const void *lua_topointer (lua_State *L, int idx) {
 
 
 LUA_API void lua_pushnil (lua_State *L) {
-  lua_lock(L);
   setnilvalue2s(L->top.p);
   api_incr_top(L);
-  lua_unlock(L);
 }
 
 
 LUA_API void lua_pushnumber (lua_State *L, lua_Number n) {
-  lua_lock(L);
   setfltvalue(s2v(L->top.p), n);
   api_incr_top(L);
-  lua_unlock(L);
 }
 
 
 LUA_API void lua_pushinteger (lua_State *L, lua_Integer n) {
-  lua_lock(L);
   setivalue(s2v(L->top.p), n);
   api_incr_top(L);
-  lua_unlock(L);
 }
 
 
@@ -521,12 +486,10 @@ LUA_API void lua_pushinteger (lua_State *L, lua_Integer n) {
 */
 LUA_API const char *lua_pushlstring (lua_State *L, const char *s, size_t len) {
   TString *ts;
-  lua_lock(L);
   ts = (len == 0) ? lua_string_new(L, "") : lua_string_newlstr(L, s, len);
   setsvalue2s(L, L->top.p, ts);
   api_incr_top(L);
   lua_gc_checkGC(L);
-  lua_unlock(L);
   return getstr(ts);
 }
 
@@ -534,20 +497,17 @@ LUA_API const char *lua_pushlstring (lua_State *L, const char *s, size_t len) {
 LUA_API const char *lua_pushexternalstring (lua_State *L,
 	        const char *s, size_t len, lua_Alloc falloc, void *ud) {
   TString *ts;
-  lua_lock(L);
   api_check(L, len <= MAX_SIZE, "string too large");
   api_check(L, s[len] == '\0', "string not ending with zero");
   ts = lua_string_newextlstr (L, s, len, falloc, ud);
   setsvalue2s(L, L->top.p, ts);
   api_incr_top(L);
   lua_gc_checkGC(L);
-  lua_unlock(L);
   return getstr(ts);
 }
 
 
 LUA_API const char *lua_pushstring (lua_State *L, const char *s) {
-  lua_lock(L);
   if (s == NULL)
     setnilvalue2s(L->top.p);
   else {
@@ -558,7 +518,6 @@ LUA_API const char *lua_pushstring (lua_State *L, const char *s) {
   }
   api_incr_top(L);
   lua_gc_checkGC(L);
-  lua_unlock(L);
   return s;
 }
 
@@ -566,10 +525,8 @@ LUA_API const char *lua_pushstring (lua_State *L, const char *s) {
 LUA_API const char *lua_pushvfstring (lua_State *L, const char *fmt,
                                       va_list argp) {
   const char *ret;
-  lua_lock(L);
   ret = lua_value_pushvfstring(L, fmt, argp);
   lua_gc_checkGC(L);
-  lua_unlock(L);
   return ret;
 }
 
@@ -577,16 +534,13 @@ LUA_API const char *lua_pushvfstring (lua_State *L, const char *fmt,
 LUA_API const char *lua_pushfstring (lua_State *L, const char *fmt, ...) {
   const char *ret;
   va_list argp;
-  lua_lock(L);
   pushvfstring(L, argp, fmt, ret);
   lua_gc_checkGC(L);
-  lua_unlock(L);
   return ret;
 }
 
 
 LUA_API void lua_pushcclosure (lua_State *L, lua_CFunction fn, int n) {
-  lua_lock(L);
   if (n == 0) {
     setfvalue(s2v(L->top.p), fn);
     api_incr_top(L);
@@ -608,26 +562,21 @@ LUA_API void lua_pushcclosure (lua_State *L, lua_CFunction fn, int n) {
     api_incr_top(L);
     lua_gc_checkGC(L);
   }
-  lua_unlock(L);
 }
 
 
 LUA_API void lua_pushboolean (lua_State *L, int b) {
-  lua_lock(L);
   if (b)
     setbtvalue(s2v(L->top.p));
   else
     setbfvalue(s2v(L->top.p));
   api_incr_top(L);
-  lua_unlock(L);
 }
 
 
 LUA_API void lua_pushlightuserdata (lua_State *L, void *p) {
-  lua_lock(L);
   setpvalue(s2v(L->top.p), p);
   api_incr_top(L);
-  lua_unlock(L);
 }
 
 
@@ -648,7 +597,6 @@ static int auxgetstr (lua_State *L, const TValue *t, const char *k) {
     api_incr_top(L);
     tag = lua_vm_finishget(L, t, s2v(L->top.p - 1), L->top.p - 1, tag);
   }
-  lua_unlock(L);
   return novariant(tag);
 }
 
@@ -668,7 +616,6 @@ static void getGlobalTable (lua_State *L, TValue *gt) {
 
 LUA_API int lua_getglobal (lua_State *L, const char *name) {
   TValue gt;
-  lua_lock(L);
   getGlobalTable(L, &gt);
   return auxgetstr(L, &gt, name);
 }
@@ -677,19 +624,16 @@ LUA_API int lua_getglobal (lua_State *L, const char *name) {
 LUA_API int lua_gettable (lua_State *L, int idx) {
   lu_byte tag;
   TValue *t;
-  lua_lock(L);
   api_checkpop(L, 1);
   t = index2value(L, idx);
   lua_vm_fastget(t, s2v(L->top.p - 1), s2v(L->top.p - 1), lua_table_get, tag);
   if (tagisempty(tag))
     tag = lua_vm_finishget(L, t, s2v(L->top.p - 1), L->top.p - 1, tag);
-  lua_unlock(L);
   return novariant(tag);
 }
 
 
 LUA_API int lua_getfield (lua_State *L, int idx, const char *k) {
-  lua_lock(L);
   return auxgetstr(L, index2value(L, idx), k);
 }
 
@@ -697,7 +641,6 @@ LUA_API int lua_getfield (lua_State *L, int idx, const char *k) {
 LUA_API int lua_geti (lua_State *L, int idx, lua_Integer n) {
   TValue *t;
   lu_byte tag;
-  lua_lock(L);
   t = index2value(L, idx);
   lua_vm_fastgeti(t, n, s2v(L->top.p), tag);
   if (tagisempty(tag)) {
@@ -706,7 +649,6 @@ LUA_API int lua_geti (lua_State *L, int idx, lua_Integer n) {
     tag = lua_vm_finishget(L, t, &key, L->top.p, tag);
   }
   api_incr_top(L);
-  lua_unlock(L);
   return novariant(tag);
 }
 
@@ -715,7 +657,6 @@ static int finishrawget (lua_State *L, lu_byte tag) {
   if (tagisempty(tag))  /* avoid copying empty items to the stack */
     setnilvalue2s(L->top.p);
   api_incr_top(L);
-  lua_unlock(L);
   return novariant(tag);
 }
 
@@ -730,7 +671,6 @@ l_sinline Table *gettable (lua_State *L, int idx) {
 LUA_API int lua_rawget (lua_State *L, int idx) {
   Table *t;
   lu_byte tag;
-  lua_lock(L);
   api_checkpop(L, 1);
   t = gettable(L, idx);
   tag = lua_table_get(t, s2v(L->top.p - 1), s2v(L->top.p - 1));
@@ -742,7 +682,6 @@ LUA_API int lua_rawget (lua_State *L, int idx) {
 LUA_API int lua_rawgeti (lua_State *L, int idx, lua_Integer n) {
   Table *t;
   lu_byte tag;
-  lua_lock(L);
   t = gettable(L, idx);
   lua_table_fastgeti(t, n, s2v(L->top.p), tag);
   return finishrawget(L, tag);
@@ -752,7 +691,6 @@ LUA_API int lua_rawgeti (lua_State *L, int idx, lua_Integer n) {
 LUA_API int lua_rawgetp (lua_State *L, int idx, const void *p) {
   Table *t;
   TValue k;
-  lua_lock(L);
   t = gettable(L, idx);
   setpvalue(&k, cast_voidp(p));
   return finishrawget(L, lua_table_get(t, &k, s2v(L->top.p)));
@@ -761,14 +699,12 @@ LUA_API int lua_rawgetp (lua_State *L, int idx, const void *p) {
 
 LUA_API void lua_createtable (lua_State *L, int narray, int nrec) {
   Table *t;
-  lua_lock(L);
   t = lua_table_new(L);
   sethvalue2s(L, L->top.p, t);
   api_incr_top(L);
   if (narray > 0 || nrec > 0)
     lua_table_resize(L, t, cast_uint(narray), cast_uint(nrec));
   lua_gc_checkGC(L);
-  lua_unlock(L);
 }
 
 
@@ -776,7 +712,6 @@ LUA_API int lua_getmetatable (lua_State *L, int objindex) {
   const TValue *obj;
   Table *mt;
   int res = 0;
-  lua_lock(L);
   obj = index2value(L, objindex);
   switch (ttype(obj)) {
     case LUA_TTABLE:
@@ -794,7 +729,6 @@ LUA_API int lua_getmetatable (lua_State *L, int objindex) {
     api_incr_top(L);
     res = 1;
   }
-  lua_unlock(L);
   return res;
 }
 
@@ -802,7 +736,6 @@ LUA_API int lua_getmetatable (lua_State *L, int objindex) {
 LUA_API int lua_getiuservalue (lua_State *L, int idx, int n) {
   TValue *o;
   int t;
-  lua_lock(L);
   o = index2value(L, idx);
   api_check(L, ttisfulluserdata(o), "full userdata expected");
   if (n <= 0 || n > uvalue(o)->nuvalue) {
@@ -814,7 +747,6 @@ LUA_API int lua_getiuservalue (lua_State *L, int idx, int n) {
     t = ttype(s2v(L->top.p));
   }
   api_incr_top(L);
-  lua_unlock(L);
   return t;
 }
 
@@ -841,13 +773,11 @@ static void auxsetstr (lua_State *L, const TValue *t, const char *k) {
     lua_vm_finishset(L, t, s2v(L->top.p - 1), s2v(L->top.p - 2), hres);
     L->top.p -= 2;  /* pop value and key */
   }
-  lua_unlock(L);  /* lock done by caller */
 }
 
 
 LUA_API void lua_setglobal (lua_State *L, const char *name) {
   TValue gt;
-  lua_lock(L);  /* unlock done in 'auxsetstr' */
   getGlobalTable(L, &gt);
   auxsetstr(L, &gt, name);
 }
@@ -856,7 +786,6 @@ LUA_API void lua_setglobal (lua_State *L, const char *name) {
 LUA_API void lua_settable (lua_State *L, int idx) {
   TValue *t;
   int hres;
-  lua_lock(L);
   api_checkpop(L, 2);
   t = index2value(L, idx);
   lua_vm_fastset(t, s2v(L->top.p - 2), s2v(L->top.p - 1), hres, lua_table_pset);
@@ -865,12 +794,10 @@ LUA_API void lua_settable (lua_State *L, int idx) {
   else
     lua_vm_finishset(L, t, s2v(L->top.p - 2), s2v(L->top.p - 1), hres);
   L->top.p -= 2;  /* pop index and value */
-  lua_unlock(L);
 }
 
 
 LUA_API void lua_setfield (lua_State *L, int idx, const char *k) {
-  lua_lock(L);  /* unlock done in 'auxsetstr' */
   auxsetstr(L, index2value(L, idx), k);
 }
 
@@ -878,7 +805,6 @@ LUA_API void lua_setfield (lua_State *L, int idx, const char *k) {
 LUA_API void lua_seti (lua_State *L, int idx, lua_Integer n) {
   TValue *t;
   int hres;
-  lua_lock(L);
   api_checkpop(L, 1);
   t = index2value(L, idx);
   lua_vm_fastseti(t, n, s2v(L->top.p - 1), hres);
@@ -890,20 +816,17 @@ LUA_API void lua_seti (lua_State *L, int idx, lua_Integer n) {
     lua_vm_finishset(L, t, &temp, s2v(L->top.p - 1), hres);
   }
   L->top.p--;  /* pop value */
-  lua_unlock(L);
 }
 
 
 static void aux_rawset (lua_State *L, int idx, TValue *key, int n) {
   Table *t;
-  lua_lock(L);
   api_checkpop(L, n);
   t = gettable(L, idx);
   lua_table_set(L, t, key, s2v(L->top.p - 1));
   invalidateTMcache(t);
   lua_gc_barrierback(L, obj2gco(t), s2v(L->top.p - 1));
   L->top.p -= n;
-  lua_unlock(L);
 }
 
 
@@ -921,20 +844,17 @@ LUA_API void lua_rawsetp (lua_State *L, int idx, const void *p) {
 
 LUA_API void lua_rawseti (lua_State *L, int idx, lua_Integer n) {
   Table *t;
-  lua_lock(L);
   api_checkpop(L, 1);
   t = gettable(L, idx);
   lua_table_setint(L, t, n, s2v(L->top.p - 1));
   lua_gc_barrierback(L, obj2gco(t), s2v(L->top.p - 1));
   L->top.p--;
-  lua_unlock(L);
 }
 
 
 LUA_API int lua_setmetatable (lua_State *L, int objindex) {
   TValue *obj;
   Table *mt;
-  lua_lock(L);
   api_checkpop(L, 1);
   obj = index2value(L, objindex);
   if (ttisnil(s2v(L->top.p - 1)))
@@ -966,7 +886,6 @@ LUA_API int lua_setmetatable (lua_State *L, int objindex) {
     }
   }
   L->top.p--;
-  lua_unlock(L);
   return 1;
 }
 
@@ -974,7 +893,6 @@ LUA_API int lua_setmetatable (lua_State *L, int objindex) {
 LUA_API int lua_setiuservalue (lua_State *L, int idx, int n) {
   TValue *o;
   int res;
-  lua_lock(L);
   api_checkpop(L, 1);
   o = index2value(L, idx);
   api_check(L, ttisfulluserdata(o), "full userdata expected");
@@ -986,7 +904,6 @@ LUA_API int lua_setiuservalue (lua_State *L, int idx, int n) {
     res = 1;
   }
   L->top.p--;
-  lua_unlock(L);
   return res;
 }
 
@@ -1007,7 +924,6 @@ LUA_API int lua_setiuservalue (lua_State *L, int idx, int n) {
 LUA_API void lua_callk (lua_State *L, int nargs, int nresults,
                         lua_KContext ctx, lua_KFunction k) {
   StkId func;
-  lua_lock(L);
   api_check(L, k == NULL || !isLua(L->ci),
     "cannot use continuations inside hooks");
   api_checkpop(L, nargs + 1);
@@ -1022,7 +938,6 @@ LUA_API void lua_callk (lua_State *L, int nargs, int nresults,
   else  /* no continuation or no yieldable */
     lua_do_callnoyield(L, func, nresults);  /* just do the call */
   adjustresults(L, nresults);
-  lua_unlock(L);
 }
 
 
@@ -1048,7 +963,6 @@ LUA_API int lua_pcallk (lua_State *L, int nargs, int nresults, int errfunc,
   struct CallS c;
   TStatus status;
   ptrdiff_t func;
-  lua_lock(L);
   api_check(L, k == NULL || !isLua(L->ci),
     "cannot use continuations inside hooks");
   api_checkpop(L, nargs + 1);
@@ -1082,7 +996,6 @@ LUA_API int lua_pcallk (lua_State *L, int nargs, int nresults, int errfunc,
     status = LUA_OK;  /* if it is here, there were no errors */
   }
   adjustresults(L, nresults);
-  lua_unlock(L);
   return APIstatus(status);
 }
 
@@ -1091,7 +1004,6 @@ LUA_API int lua_load (lua_State *L, lua_Reader reader, void *data,
                       const char *chunkname, const char *mode) {
   ZIO z;
   TStatus status;
-  lua_lock(L);
   lua_gc_checkGC(L);
   if (!chunkname) chunkname = "?";
   lua_zio_init(L, &z, reader, data);
@@ -1107,7 +1019,6 @@ LUA_API int lua_load (lua_State *L, lua_Reader reader, void *data,
       lua_gc_barrier(L, f->upvals[0], &gt);
     }
   }
-  lua_unlock(L);
   return APIstatus(status);
 }
 
@@ -1120,12 +1031,10 @@ LUA_API int lua_dump (lua_State *L, lua_Writer writer, void *data, int strip) {
   int status;
   ptrdiff_t otop = savestack(L, L->top.p);  /* original top */
   TValue *f = s2v(L->top.p - 1);  /* function to be dumped */
-  lua_lock(L);
   api_checkpop(L, 1);
   api_check(L, isLfunction(f), "Lua function expected");
   status = lua_dump_chunk(L, clLvalue(f)->p, writer, data, strip);
   L->top.p = restorestack(L, otop);  /* restore top */
-  lua_unlock(L);
   return status;
 }
 
@@ -1144,7 +1053,6 @@ LUA_API int lua_gc (lua_State *L, int what, ...) {
   global_State *g = G(L);
   if (g->gcstp & (GCSTPGC | GCSTPCLS))  /* internal stop? */
     return -1;  /* all options are invalid when stopped */
-  lua_lock(L);
   va_start(argp, what);
   switch (what) {
     case LUA_GCSTOP: {
@@ -1214,7 +1122,6 @@ LUA_API int lua_gc (lua_State *L, int what, ...) {
     default: res = -1;  /* invalid option */
   }
   va_end(argp);
-  lua_unlock(L);
   return res;
 }
 
@@ -1227,7 +1134,6 @@ LUA_API int lua_gc (lua_State *L, int what, ...) {
 
 LUA_API int lua_error (lua_State *L) {
   TValue *errobj;
-  lua_lock(L);
   errobj = s2v(L->top.p - 1);
   api_checkpop(L, 1);
   /* error object is the memory error message? */
@@ -1235,7 +1141,6 @@ LUA_API int lua_error (lua_State *L) {
     lua_mem_error(L);  /* raise a memory error */
   else
     lua_debug_errormsg(L);  /* raise a regular error */
-  /* code unreachable; will unlock when control actually leaves the kernel */
   return 0;  /* to avoid warnings */
 }
 
@@ -1243,7 +1148,6 @@ LUA_API int lua_error (lua_State *L) {
 LUA_API int lua_next (lua_State *L, int idx) {
   Table *t;
   int more;
-  lua_lock(L);
   api_checkpop(L, 1);
   t = gettable(L, idx);
   more = lua_table_next(L, t, L->top.p - 1);
@@ -1251,24 +1155,20 @@ LUA_API int lua_next (lua_State *L, int idx) {
     api_incr_top(L);
   else  /* no more elements */
     L->top.p--;  /* pop key */
-  lua_unlock(L);
   return more;
 }
 
 
 LUA_API void lua_toclose (lua_State *L, int idx) {
   StkId o;
-  lua_lock(L);
   o = index2stack(L, idx);
   api_check(L, L->tbclist.p < o, "given index below or equal a marked one");
   lua_func_newtbcupval(L, o);  /* create new to-be-closed upvalue */
   L->ci->callstatus |= CIST_TBC;  /* mark that function has TBC slots */
-  lua_unlock(L);
 }
 
 
 LUA_API void lua_concat (lua_State *L, int n) {
-  lua_lock(L);
   if (n > 0) {
     api_checkpop(L, n);
     lua_vm_concat(L, n);
@@ -1278,17 +1178,14 @@ LUA_API void lua_concat (lua_State *L, int n) {
     setsvalue2s(L, L->top.p, lua_string_newlstr(L, "", 0));  /* push empty string */
     api_incr_top(L);
   }
-  lua_unlock(L);
 }
 
 
 LUA_API void lua_len (lua_State *L, int idx) {
   TValue *t;
-  lua_lock(L);
   t = index2value(L, idx);
   lua_vm_objlen(L, L->top.p, t);
   api_incr_top(L);
-  lua_unlock(L);
 }
 
 
@@ -1301,38 +1198,30 @@ LUA_API lua_Alloc lua_getallocf (lua_State *L, void **ud) {
 
 
 LUA_API void lua_setallocf (lua_State *L, lua_Alloc f, void *ud) {
-  lua_lock(L);
   G(L)->ud = ud;
   G(L)->frealloc = f;
-  lua_unlock(L);
 }
 
 
 void lua_setwarnf (lua_State *L, lua_WarnFunction f, void *ud) {
-  lua_lock(L);
   G(L)->ud_warn = ud;
   G(L)->warnf = f;
-  lua_unlock(L);
 }
 
 
 void lua_warning (lua_State *L, const char *msg, int tocont) {
-  lua_lock(L);
   lua_state_warning(L, msg, tocont);
-  lua_unlock(L);
 }
 
 
 
 LUA_API void *lua_newuserdatauv (lua_State *L, size_t size, int nuvalue) {
   Udata *u;
-  lua_lock(L);
   api_check(L, 0 <= nuvalue && nuvalue < SHRT_MAX, "invalid value");
   u = lua_string_newudata(L, size, cast(unsigned short, nuvalue));
   setuvalue(L, s2v(L->top.p), u);
   api_incr_top(L);
   lua_gc_checkGC(L);
-  lua_unlock(L);
   return getudatamem(u);
 }
 
@@ -1368,13 +1257,11 @@ static const char *aux_upvalue (TValue *fi, int n, TValue **val,
 LUA_API const char *lua_getupvalue (lua_State *L, int funcindex, int n) {
   const char *name;
   TValue *val = NULL;  /* to avoid warnings */
-  lua_lock(L);
   name = aux_upvalue(index2value(L, funcindex), n, &val, NULL);
   if (name) {
     setobj2s(L, L->top.p, val);
     api_incr_top(L);
   }
-  lua_unlock(L);
   return name;
 }
 
@@ -1384,7 +1271,6 @@ LUA_API const char *lua_setupvalue (lua_State *L, int funcindex, int n) {
   TValue *val = NULL;  /* to avoid warnings */
   GCObject *owner = NULL;  /* to avoid warnings */
   TValue *fi;
-  lua_lock(L);
   fi = index2value(L, funcindex);
   api_checkpop(L, 1);
   name = aux_upvalue(fi, n, &val, &owner);
@@ -1393,7 +1279,6 @@ LUA_API const char *lua_setupvalue (lua_State *L, int funcindex, int n) {
     setobj(L, val, s2v(L->top.p));
     lua_gc_barrier(L, owner, val);
   }
-  lua_unlock(L);
   return name;
 }
 

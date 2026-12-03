@@ -163,7 +163,6 @@ LUA_API int lua_getstack (lua_State *L, int level, lua_Debug *ar) {
   int status;
   CallInfo *ci;
   if (level < 0) return 0;  /* invalid (negative) level */
-  lua_lock(L);
   for (ci = L->ci; level > 0 && ci != &L->base_ci; ci = ci->previous)
     level--;
   if (level == 0 && ci != &L->base_ci) {  /* level found? */
@@ -171,7 +170,6 @@ LUA_API int lua_getstack (lua_State *L, int level, lua_Debug *ar) {
     ar->i_ci = ci;
   }
   else status = 0;  /* no such level */
-  lua_unlock(L);
   return status;
 }
 
@@ -221,7 +219,6 @@ const char *lua_debug_findlocal (lua_State *L, CallInfo *ci, int n, StkId *pos) 
 
 LUA_API const char *lua_getlocal (lua_State *L, const lua_Debug *ar, int n) {
   const char *name;
-  lua_lock(L);
   if (ar == NULL) {  /* information about non-active function? */
     if (!isLfunction(s2v(L->top.p - 1)))  /* not a Lua function? */
       name = NULL;
@@ -236,7 +233,6 @@ LUA_API const char *lua_getlocal (lua_State *L, const lua_Debug *ar, int n) {
       api_incr_top(L);
     }
   }
-  lua_unlock(L);
   return name;
 }
 
@@ -244,14 +240,12 @@ LUA_API const char *lua_getlocal (lua_State *L, const lua_Debug *ar, int n) {
 LUA_API const char *lua_setlocal (lua_State *L, const lua_Debug *ar, int n) {
   StkId pos = NULL;  /* to avoid warnings */
   const char *name;
-  lua_lock(L);
   name = lua_debug_findlocal(L, ar->i_ci, n, &pos);
   if (name) {
     api_checkpop(L, 1);
     setobjs2s(L, pos, L->top.p - 1);
     L->top.p--;  /* pop value */
   }
-  lua_unlock(L);
   return name;
 }
 
@@ -397,7 +391,6 @@ LUA_API int lua_getinfo (lua_State *L, const char *what, lua_Debug *ar) {
   Closure *cl;
   CallInfo *ci;
   TValue *func;
-  lua_lock(L);
   if (*what == '>') {
     ci = NULL;
     func = s2v(L->top.p - 1);
@@ -418,7 +411,6 @@ LUA_API int lua_getinfo (lua_State *L, const char *what, lua_Debug *ar) {
   }
   if (strchr(what, 'L'))
     collectvalidlines(L, cl);
-  lua_unlock(L);
   return status;
 }
 

@@ -2444,6 +2444,8 @@ called the @def{Lua state}.
 Each Lua state has one execution stack. Most API functions take a pointer
 to the state as their first argument. @Lid{lua_newstate} creates an
 independent state and returns this pointer to the host.
+If multiple OS threads use the same state,
+the host must serialize their access to it.
 
 }
 

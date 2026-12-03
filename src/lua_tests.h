@@ -100,16 +100,6 @@ extern void lua_printstack (lua_State *L);
 extern int lua_printallstack (lua_State *L);
 
 
-/* test for lock/unlock */
-
-#define getlock(l)	(*(int *)lua_getextraspace(l))
-#define luai_userstateopen(l)	(getlock(l) = 0)
-#define luai_userstateclose(l)	lua_assert(getlock(l) == 1)
-#define lua_lock(l)	lua_assert(getlock(l)++ == 0)
-#define lua_unlock(l)	lua_assert(--getlock(l) == 0)
-
-
-
 LUA_API int lua_tests_opentests (lua_State *L);
 
 LUA_API void *debug_realloc (void *ud, void *block,

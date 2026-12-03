@@ -14,7 +14,6 @@
 
 #include "lua.h"
 
-#include "lua_api.h"
 #include "lua_limits.h"
 #include "lua_mem.h"
 #include "lua_state.h"
@@ -23,11 +22,7 @@
 
 int lua_zio_fill (ZIO *z) {
   size_t size;
-  lua_State *L = z->L;
-  const char *buff;
-  lua_unlock(L);
-  buff = z->reader(L, z->data, &size);
-  lua_lock(L);
+  const char *buff = z->reader(z->L, z->data, &size);
   if (buff == NULL || size == 0)
     return EOZ;
   z->n = size - 1;  /* discount char being returned */

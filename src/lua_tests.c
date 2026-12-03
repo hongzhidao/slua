@@ -58,10 +58,8 @@ static void setnameval (lua_State *L, const char *name, int val) {
 
 
 static void pushobject (lua_State *L, const TValue *o) {
-  lua_lock(L);
   setobj2s(L, L->top.p, o);
   api_incr_top(L);
-  lua_unlock(L);
 }
 
 
@@ -124,7 +122,6 @@ static void warnf (void *ud, const char *msg, int tocont) {
     badexit("warnf-buffer overflow (%s)\n", msg, buff);
   strcat(buff, msg);  /* add new message to current warning */
   if (!tocont) {  /* message finished? */
-    lua_unlock(L);
     luaL_checkstack(L, 1, "warn stack space");
     lua_getglobal(L, "_WARN");
     if (!lua_toboolean(L, -1))
@@ -133,7 +130,6 @@ static void warnf (void *ud, const char *msg, int tocont) {
       badexit("Unhandled warning in store mode: %s\naborting...\n",
               lua_tostring(L, -1), buff);
     }
-    lua_lock(L);
     switch (mode) {
       case 0: {  /* normal */
         if (buff[0] != '#' && onoff)  /* unexpected warning? */
@@ -146,11 +142,9 @@ static void warnf (void *ud, const char *msg, int tocont) {
         break;
       }
       case 2: {  /* store */
-        lua_unlock(L);
         luaL_checkstack(L, 1, "warn stack space");
         lua_pushstring(L, buff);
         lua_setglobal(L, "_WARN");  /* assign message to global '_WARN' */
-        lua_lock(L);
         break;
       }
     }
@@ -1060,13 +1054,11 @@ static int gc_state (lua_State *L) {
   else {
     if (g->gckind != KGC_INC)
       luaL_error(L, "cannot change states in generational mode");
-    lua_lock(L);
     if (option < g->gcstate) {  /* must cross 'pause'? */
       lua_gc_runtilstate(L, GCSpause, 1);  /* run until pause */
     }
     lua_gc_runtilstate(L, option, 0);  /* do not skip propagation state */
     lua_assert(g->gcstate == option);
-    lua_unlock(L);
     return 0;
   }
 }
@@ -1077,14 +1069,12 @@ void luai_tracegctest (lua_State *L, int first) {
   if (!tracinggc || lua_status(L) != LUA_OK) return;
   else {
     global_State *g = G(L);
-    lua_unlock(L);
     g->gcstp = GCSTPGC;
     lua_checkstack(L, 10);
     lua_getfield(L, LUA_REGISTRYINDEX, "tracegc");
     lua_pushboolean(L, first);
     lua_call(L, 1, 0);
     g->gcstp = 0;
-    lua_lock(L);
   }
 }
 
@@ -1145,9 +1135,7 @@ static int test_resetCI (lua_State *L) {
 
 static int reallocstack (lua_State *L) {
   int n = cast_int(luaL_checkinteger(L, 1));
-  lua_lock(L);
   lua_do_reallocstack(L, cast_int(L->top.p - L->stack.p) + n, 1);
-  lua_unlock(L);
   return 0;
 }
 

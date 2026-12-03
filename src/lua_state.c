@@ -11,7 +11,6 @@
 
 #include "lua.h"
 
-#include "lua_api.h"
 #include "lua_debug.h"
 #include "lua_do.h"
 #include "lua_func.h"
@@ -272,13 +271,9 @@ TStatus lua_state_resetstate (lua_State *L, TStatus status) {
 
 LUA_API int lua_resetstate (lua_State *L) {
   TStatus status;
-  lua_lock(L);
-  if (isrunning(L)) {
-    lua_unlock(L);
+  if (isrunning(L))
     return LUA_ERRRUN;  /* only the host may discard the call stack */
-  }
   status = lua_state_resetstate(L, L->status);
-  lua_unlock(L);
   return APIstatus(status);
 }
 
@@ -338,7 +333,6 @@ LUA_API lua_State *lua_newstate (lua_Alloc f, void *ud, unsigned seed) {
 
 
 LUA_API void lua_close (lua_State *L) {
-  lua_lock(L);
   close_state(L);
 }
 

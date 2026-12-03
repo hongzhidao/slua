@@ -18,7 +18,6 @@
 
 #include "lua.h"
 
-#include "lua_api.h"
 #include "lua_debug.h"
 #include "lua_do.h"
 #include "lua_func.h"
@@ -1173,19 +1172,9 @@ void lua_vm_finishOp (lua_State *L) {
 */
 #define halfProtect(exp)  (savestate(L,ci), (exp))
 
-/*
-** macro executed during Lua functions at points where the
-** function can yield.
-*/
-#if !defined(luai_threadyield)
-#define luai_threadyield(L)	{lua_unlock(L); lua_lock(L);}
-#endif
-
-/* 'c' is the limit of live values in the stack */
+/* 'c' is the limit of live values in the stack. */
 #define checkGC(L,c)  \
-	{ lua_gc_condGC(L, (savepc(ci), L->top.p = (c)), \
-                         updatetrap(ci)); \
-           luai_threadyield(L); }
+  lua_gc_condGC(L, (savepc(ci), L->top.p = (c)), updatetrap(ci))
 
 
 /* fetch an instruction and prepare its execution */

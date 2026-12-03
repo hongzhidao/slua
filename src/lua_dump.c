@@ -15,7 +15,6 @@
 
 #include "lua.h"
 
-#include "lua_api.h"
 #include "lua_gc.h"
 #include "lua_value.h"
 #include "lua_state.h"
@@ -51,9 +50,7 @@ typedef struct {
 */
 static void dumpBlock (DumpState *D, const void *b, size_t size) {
   if (D->status == 0) {  /* do not write anything after an error */
-    lua_unlock(D->L);
     D->status = (*D->writer)(D->L, b, size, D->data);
-    lua_lock(D->L);
     D->offset += size;
   }
 }

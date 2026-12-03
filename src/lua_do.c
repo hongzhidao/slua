@@ -121,7 +121,6 @@ l_noret lua_do_throw (lua_State *L, TStatus errcode) {
     errcode = lua_state_resetstate(L, errcode);  /* close all upvalues */
     L->status = errcode;
     if (g->panic) {  /* panic function? */
-      lua_unlock(L);
       g->panic(L);  /* call panic function (last chance to jump out) */
     }
     abort();
@@ -427,9 +426,7 @@ void lua_do_hook (lua_State *L, int event, int line,
       ci->top.p = L->top.p + LUA_MINSTACK;
     L->allowhook = 0;  /* cannot call hooks inside a hook */
     ci->callstatus |= CIST_HOOKED;
-    lua_unlock(L);
     (*hook)(L, &ar);
-    lua_lock(L);
     lua_assert(!L->allowhook);
     L->allowhook = 1;
     ci->top.p = restorestack(L, ci_top);
@@ -622,9 +619,7 @@ l_sinline int precallC (lua_State *L, StkId func, unsigned status,
     int narg = cast_int(L->top.p - func) - 1;
     lua_do_hook(L, LUA_HOOKCALL, -1, 1, narg);
   }
-  lua_unlock(L);
   n = (*f)(L);  /* do the actual call */
-  lua_lock(L);
   api_checknelems(L, n);
   lua_do_poscall(L, ci, n);
   return n;
@@ -822,9 +817,7 @@ static void finishCcall (lua_State *L, CallInfo *ci) {
     if (ci->callstatus & CIST_YPCALL)   /* was inside a 'lua_pcallk'? */
       status = finishpcallk(L, ci);  /* finish it */
     adjustresults(L, LUA_MULTRET);  /* finish 'lua_callk' */
-    lua_unlock(L);
     n = (*kf)(L, APIstatus(status), ci->u.c.ctx);  /* call continuation */
-    lua_lock(L);
     api_checknelems(L, n);
   }
   lua_do_poscall(L, ci, n);  /* finish 'lua_do_call' */
@@ -878,7 +871,6 @@ static int resume_error (lua_State *L, const char *msg, int narg) {
   L->top.p -= narg;
   status = lua_do_pcall(L, pushresumeerror, &msg, savestack(L, L->top.p), 0);
   adjustresults(L, LUA_MULTRET);
-  lua_unlock(L);
   return (status == LUA_OK) ? LUA_ERRRUN : APIstatus(status);
 }
 
@@ -909,9 +901,7 @@ static void resume (lua_State *L, void *ud) {
     }
     else {  /* 'common' yield */
       if (ci->u.c.k != NULL) {  /* does it have a continuation function? */
-        lua_unlock(L);
         n = (*ci->u.c.k)(L, LUA_YIELD, ci->u.c.ctx); /* call continuation */
-        lua_lock(L);
         api_checknelems(L, n);
       }
       lua_do_poscall(L, ci, n);  /* finish 'lua_do_call' */
@@ -942,7 +932,6 @@ static TStatus precover (lua_State *L, TStatus status) {
 
 LUA_API int lua_resume (lua_State *L, int nargs, int *nresults) {
   TStatus status;
-  lua_lock(L);
   api_check(L, nargs >= 0, "negative argument count");
   api_checkpop(L, nargs);
   *nresults = 1;  /* all errors return one diagnostic */
@@ -978,7 +967,6 @@ LUA_API int lua_resume (lua_State *L, int nargs, int *nresults) {
     lua_do_seterrorobj(L, status, L->top.p);  /* push error message */
     L->ci->top.p = L->top.p;
   }
-  lua_unlock(L);
   return APIstatus(status);
 }
 
@@ -992,7 +980,6 @@ LUA_API int lua_yieldk (lua_State *L, int nresults, lua_KContext ctx,
                         lua_KFunction k) {
   CallInfo *ci;
   luai_userstateyield(L, nresults);
-  lua_lock(L);
   ci = L->ci;
   api_checkpop(L, nresults);
   if (l_unlikely(!yieldable(L)))
@@ -1010,7 +997,6 @@ LUA_API int lua_yieldk (lua_State *L, int nresults, lua_KContext ctx,
     lua_do_throw(L, LUA_YIELD);
   }
   lua_assert(ci->callstatus & CIST_HOOKED);  /* must be inside a hook */
-  lua_unlock(L);
   return 0;  /* return to 'lua_do_hook' */
 }
 
