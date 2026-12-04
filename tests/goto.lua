@@ -305,7 +305,7 @@ do
 
   -- globals must be declared, after a global declaration
   checkerr("global none; X = 1", "variable 'X'")
-  checkerr("global none; function XX() end", "variable 'XX'")
+  assert(assert(load("global none; function XX() return 42 end; return XX()"))() == 42)
   -- Peeking past a comment in a constructor must not move the error off 'X'.
   checkerr("global none\nreturn {X\n-- comment\n}", ":2: variable 'X' not declared$")
 
@@ -348,17 +348,17 @@ do
 
   do
     global foo;
-    function foo (x) return end   -- Ok after declaration
+    foo = function (x) return end   -- Ok after declaration
   end
 
   checkerr([[
     global<const> foo;
-    function foo (x) return end   -- ERROR: foo is read-only
+    foo = function (x) return end   -- ERROR: foo is read-only
   ]], "assign to const variable 'foo'")
 
   checkerr([[
     global foo <const>;
-    function foo (x)    -- ERROR: foo is read-only
+    foo = function (x)    -- ERROR: foo is read-only
       return
     end
   ]], "%:2%:")   -- correct line in error message

@@ -146,7 +146,7 @@ do
 
   function a:test ()
     for i = 1, limit do
-      load(string.format("function temp(a) return 'a%d' end", i), "")()
+      load(string.format("temp = function(a) return 'a%d' end", i), "")()
       assert(temp() == string.format('a%d', i))
     end
   end

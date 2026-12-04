@@ -238,6 +238,8 @@ The scope of a variable declaration begins at the first statement after
 the declaration and lasts until the last non-void statement
 of the innermost block that includes the declaration.
 (@emph{Void statements} are labels and empty statements.)
+The local name declared by a function definition is also visible
+inside its own body @see{func-def}.
 
 A declaration shadows any declaration for the same name that
 is in context at the point of the declaration. Inside this
@@ -2128,15 +2130,21 @@ The following syntactic sugar simplifies function definitions:
 @producname{stat}@producbody{@Rw{global} @Rw{function} @bnfNter{Name} funcbody}
 @producname{funcname}@producbody{@bnfNter{Name} @bnfrep{@bnfter{.} @bnfNter{Name}} @bnfopt{@bnfter{:} @bnfNter{Name}}}
 }
-The statement
+The declarations
 @verbatim{
 function f () @rep{body} end
+local function f () @rep{body} end
 }
-translates to
+both introduce a new local variable in the current block,
+even if a variable named @id{f} is already in scope.
+Each is equivalent to
 @verbatim{
-f = function () @rep{body} end
+local f; f = function () @rep{body} end
 }
-The statement
+The function can therefore refer to itself recursively.
+To update an existing binding instead, write @T{f = function () @rep{body} end}.
+
+A definition with a dotted name assigns to a table field. The statement
 @verbatim{
 function t.a.b.c.f () @rep{body} end
 }
@@ -2145,21 +2153,7 @@ translates to
 t.a.b.c.f = function () @rep{body} end
 }
 
-The statement
-@verbatim{
-local function f () @rep{body} end
-}
-translates to
-@verbatim{
-local f; f = function () @rep{body} end
-}
-not to
-@verbatim{
-local f = function () @rep{body} end
-}
-(This only makes a difference when the body of the function
-contains recursive references to @id{f}.)
-Similarly, the statement
+The explicit global declaration
 @verbatim{
 global function f () @rep{body} end
 }

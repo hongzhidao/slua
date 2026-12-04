@@ -418,8 +418,8 @@ x
 ]], 6, "arithmetic")
 
 local p = [[
-  function g() f() end
-  function f(x) error('a', XX) end
+  g = function() f() end
+  f = function(x) error('a', XX) end
 g()
 ]]
 XX=3;lineerror((p), 3, "a")
@@ -498,7 +498,7 @@ if not _soft then
   -- get line where stack overflow will happen
   local l = tonumber(string.match(debug.traceback(), ':(%d+):')) + 1
   local function auxy () C=C+1; auxy() end     -- produce a stack overflow
-  function YY ()
+  YY = function ()
     collectgarbage("stop")   -- avoid running finalizers without stack space
     auxy()
     collectgarbage("restart")

@@ -444,7 +444,7 @@ do
   -- stack error
   if not _soft then
     local msg = T.checkpanic[[
-      pushstring "function f() f() end"
+      pushstring "f = function() f() end"
       loadstring -1 name t; call 0 0
       getglobal f; call 0 0
     ]]
@@ -1045,7 +1045,7 @@ assert(L1)
 assert(T.doremote(L1, "X='a'; return 'a'") == 'a')
 
 
-assert(#pack(T.doremote(L1, "function f () return 'alo', 3 end; f()")) == 0)
+assert(#pack(T.doremote(L1, "f = function () return 'alo', 3 end; f()")) == 0)
 
 a, b = T.doremote(L1, "return f()")
 assert(a == 'alo' and b == '3')

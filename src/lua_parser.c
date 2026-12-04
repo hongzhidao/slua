@@ -2366,13 +2366,13 @@ static void ifstat (ParseState *ps, int line) {
 }
 
 
-static void localfunc (ParseState *ps) {
+static void localfunc (ParseState *ps, TString *name, int line) {
   expdesc b;
   FuncState *fs = ps->fs;
   int fvar = fs->nactvar;  /* function's variable index */
-  new_localvar(ps, str_checkname(ps));  /* new local variable */
+  new_localvar(ps, name);
   adjustlocalvars(ps, 1);  /* enter its scope */
-  body(ps, &b, 0, ps->linenumber);  /* function created in next register */
+  body(ps, &b, 0, line);  /* function created in next register */
   /* debug information will only see the variable after this point! */
   localdebuginfo(fs, fvar)->startpc = fs->pc;
 }
@@ -2557,26 +2557,24 @@ static void globalstatfunc (ParseState *ps, int line) {
 }
 
 
-static int funcname (ParseState *ps, expdesc *v) {
-  /* funcname -> NAME {fieldsel} [':' NAME] */
+static void funcstat (ParseState *ps, int line) {
+  /* funcstat -> FUNCTION NAME {'.' NAME} [':' NAME] body */
+  expdesc v, b;
+  TString *name;
   int ismethod = 0;
-  singlevar(ps, v);
+  nexttoken(ps);  /* skip FUNCTION */
+  name = str_checkname(ps);
+  if (ps->t.token != '.' && ps->t.token != ':') {
+    localfunc(ps, name, line);
+    return;
+  }
+  buildvar(ps, name, &v);  /* base of a field or method definition */
   while (ps->t.token == '.')
-    fieldsel(ps, v);
+    fieldsel(ps, &v);
   if (ps->t.token == ':') {
     ismethod = 1;
-    fieldsel(ps, v);
+    fieldsel(ps, &v);
   }
-  return ismethod;
-}
-
-
-static void funcstat (ParseState *ps, int line) {
-  /* funcstat -> FUNCTION funcname body */
-  int ismethod;
-  expdesc v, b;
-  nexttoken(ps);  /* skip FUNCTION */
-  ismethod = funcname(ps, &v);
   check_readonly(ps, &v);
   body(ps, &b, ismethod, line);
   lua_code_storevar(ps->fs, &v, &b);
@@ -2670,8 +2668,10 @@ static void statement (ParseState *ps) {
     }
     case TK_LOCAL: {  /* stat -> localstat */
       nexttoken(ps);  /* skip LOCAL */
-      if (testnext(ps, TK_FUNCTION))  /* local function? */
-        localfunc(ps);
+      if (testnext(ps, TK_FUNCTION)) {  /* local function? */
+        TString *name = str_checkname(ps);
+        localfunc(ps, name, ps->linenumber);
+      }
       else
         localstat(ps);
       break;

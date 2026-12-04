@@ -227,7 +227,7 @@ end)
 local a = 1
 local close = nil
 testamem("closure creation", function ()
-  function close (b)
+  close = function (b)
    return function (x) return b + x end
   end
   return (close(2)(4) == 6)

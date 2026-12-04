@@ -75,6 +75,18 @@ assert(x == 1)
 f(2)
 assert(type(f) == 'function')
 
+-- A bare declaration binds a new local before compiling its body.
+do
+  local original = print
+  do
+    function print (n)
+      if n == 0 then return 1 end
+      return n * print(n - 1)
+    end
+    assert(print(4) == 24)
+  end
+  assert(print == original)
+end
 
 local c = {}; local f = load("a = 3", nil, nil, c)
 assert(c.a == nil)
@@ -153,7 +165,7 @@ local mt = {_G = _G}
 local foo,x
 global A; A = false    -- "declare" A
 do local _ENV = mt
-  function foo (x)
+  foo = function (x)
     A = x
     do local _ENV =  _G; A = 1000 end
     return function (x) return A .. x end
@@ -189,9 +201,10 @@ do   print("testing local constants")
   checkro("y", "local x, y <const>, z = 10, 20, 30; x = 11; y = 12")
   checkro("x", "local x <const>, y, z <const> = 10, 20, 30; x = 11")
   checkro("z", "local x <const>, y, z <const> = 10, 20, 30; y = 10; z = 11")
-  checkro("foo", "local<const> foo = 10; function foo() end")
-  checkro("foo", "local<const> foo <const> = {}; function foo() end")
-  checkro("foo", "global<const> foo <const>; function foo() end")
+  assert(assert(load("local foo <const> = 10; function foo() return 11 end; return foo()"))() == 11)
+  checkro("foo", "local<const> foo = 10; foo = function() end")
+  checkro("foo", "local<const> foo <const> = {}; foo = function() end")
+  checkro("foo", "global<const> foo <const>; foo = function() end")
   checkro("XX", "global XX <const>; XX = 10")
   checkro("XX", "local _ENV; global XX <const>; XX = 10")
 
