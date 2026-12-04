@@ -313,10 +313,34 @@ typedef struct GC {
 } GC;
 
 
+/* One word of the math library's xoshiro256** state. LUA_RAND32 forces
+** the two-word implementation even when a native 64-bit type exists. */
+#if !defined(LUA_RAND32) && !defined(Rand64)
+#if ((ULONG_MAX >> 31) >> 31) >= 3
+#define Rand64		unsigned long
+#define SRand64		long
+#elif !defined(LUA_USE_C89) && defined(LLONG_MAX)
+#define Rand64		unsigned long long
+#define SRand64		long long
+#elif ((LUA_MAXUNSIGNED >> 31) >> 31) >= 3
+#define Rand64		lua_Unsigned
+#define SRand64		lua_Integer
+#endif
+#endif
+
+#if !defined(Rand64)
+typedef struct Rand64 {
+  l_uint32 h;  /* higher half */
+  l_uint32 l;  /* lower half */
+} Rand64;
+#endif
+
+
 struct lua_State {
   CommonHeader;
   lu_byte allowhook;
   TStatus status;
+  lu_byte randseeded;  /* whether randstate has been initialized */
   StkIdRel top;  /* first free slot in the stack */
   CallInfo *ci;  /* call info for current function */
   StkIdRel stack_last;  /* end of stack (last element + 1) */
@@ -345,6 +369,7 @@ struct lua_State {
   TValue l_registry;
   TValue nilvalue;  /* a nil value */
   unsigned int seed;  /* randomized seed for hashes */
+  Rand64 randstate[4];  /* math.random stream for this VM */
   lua_CFunction panic;  /* to be called in unprotected errors */
   TString *memerrmsg;  /* message for memory-allocation errors */
   TString *tmname[TM_N];  /* array with tag-method names */

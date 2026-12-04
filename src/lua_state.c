@@ -217,6 +217,7 @@ static void preinit_state (lua_State *L) {
   L->openupval = NULL;
   L->status = LUA_OK;
   L->errfunc = 0;
+  L->randseeded = 0;
   L->oldpc = 0;
   L->base_ci.previous = L->base_ci.next = NULL;
   L->warnf = NULL;

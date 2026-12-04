@@ -180,6 +180,39 @@ static void independent (lua_State *L) {
   checkresume(L, 0, LUA_OK, 0);
 }
 
+static lua_Integer drawrandom (lua_State *L, int lib) {
+  lua_Integer result;
+  lua_getfield(L, lib, "random");
+  lua_pushinteger(L, 0);
+  lua_call(L, 1, 1);
+  assert(lua_isinteger(L, -1));
+  result = lua_tointeger(L, -1);
+  lua_pop(L, 1);
+  return result;
+}
+
+static void checkrandomstate (void) {
+  lua_State *states[2];
+  int i;
+  for (i = 0; i < 2; i++) {
+    lua_State *L = states[i] = luaL_newstate();
+    assert(L != NULL);
+    lua_pushcfunction(L, luaopen_math);
+    lua_call(L, 0, 1);
+    lua_getfield(L, 1, "randomseed");
+    lua_pushinteger(L, 1007);
+    lua_call(L, 1, 0);
+  }
+  assert(drawrandom(states[0], 1) == drawrandom(states[1], 1));
+  /* A fresh math table in the first VM continues that VM's stream. */
+  lua_pushcfunction(states[0], luaopen_math);
+  lua_call(states[0], 0, 1);
+  assert(drawrandom(states[0], 2) == drawrandom(states[1], 1));
+  assert(drawrandom(states[0], 1) == drawrandom(states[1], 1));
+  lua_close(states[0]);
+  lua_close(states[1]);
+}
+
 static void yieldhook (lua_State *L, lua_Debug *ar) {
   assert(ar->event == LUA_HOOKLINE);
   lua_sethook(L, NULL, 0, 0);
@@ -201,6 +234,7 @@ int main (void) {
   checkreset(L, 1);
   checkclosing(L);
   independent(L);
+  checkrandomstate();
   lua_sethook(L, yieldhook, LUA_MASKLINE, 0);
   assert(luaL_loadstring(L, "return 123") == LUA_OK);
   checkresume(L, 0, LUA_YIELD, 0);

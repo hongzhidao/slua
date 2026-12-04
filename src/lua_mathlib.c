@@ -11,7 +11,6 @@
 
 
 #include <float.h>
-#include <limits.h>
 #include <math.h>
 #include <stdlib.h>
 #include <time.h>
@@ -20,7 +19,7 @@
 
 #include "lauxlib.h"
 #include "lualib.h"
-#include "lua_limits.h"
+#include "lua_state.h"
 
 
 #undef PI
@@ -296,37 +295,6 @@ static int math_type (lua_State *L) {
 #endif
 
 
-/*
-** LUA_RAND32 forces the use of 32-bit integers in the implementation
-** of the PRN generator (mainly for testing).
-*/
-#if !defined(LUA_RAND32) && !defined(Rand64)
-
-/* try to find an integer type with at least 64 bits */
-
-#if ((ULONG_MAX >> 31) >> 31) >= 3
-
-/* 'long' has at least 64 bits */
-#define Rand64		unsigned long
-#define SRand64		long
-
-#elif !defined(LUA_USE_C89) && defined(LLONG_MAX)
-
-/* there is a 'long long' type (which must have at least 64 bits) */
-#define Rand64		unsigned long long
-#define SRand64		long long
-
-#elif ((LUA_MAXUNSIGNED >> 31) >> 31) >= 3
-
-/* 'lua_Unsigned' has at least 64 bits */
-#define Rand64		lua_Unsigned
-#define SRand64		lua_Integer
-
-#endif
-
-#endif
-
-
 #if defined(Rand64)  /* { */
 
 /*
@@ -393,15 +361,6 @@ static lua_Number I2d (Rand64 x) {
 
 
 #else	/* no 'Rand64'   }{ */
-
-/*
-** Use two 32-bit integers to represent a 64-bit quantity.
-*/
-typedef struct Rand64 {
-  l_uint32 h;  /* higher half */
-  l_uint32 l;  /* lower half */
-} Rand64;
-
 
 /*
 ** If 'l_uint32' has more than 32 bits, the extra bits do not interfere
@@ -548,12 +507,24 @@ static Rand64 Int2I (lua_Unsigned n) {
 #endif  /* } */
 
 
-/*
-** A state uses four 'Rand64' values.
-*/
-typedef struct {
-  Rand64 s[4];
-} RanState;
+static void setseed (lua_State *L, lua_Unsigned n1, lua_Unsigned n2) {
+  Rand64 *state = L->randstate;
+  int i;
+  state[0] = Int2I(n1);
+  state[1] = Int2I(0xff);  /* avoid a zero state */
+  state[2] = Int2I(n2);
+  state[3] = Int2I(0);
+  for (i = 0; i < 16; i++)
+    nextrand(state);  /* discard initial values to "spread" seed */
+  L->randseeded = 1;
+}
+
+
+static Rand64 *getrandstate (lua_State *L) {
+  if (l_unlikely(!L->randseeded))
+    setseed(L, luaL_makeseed(L), 0);
+  return L->randstate;
+}
 
 
 /*
@@ -567,14 +538,14 @@ typedef struct {
 ** until we have a result inside the interval.
 */
 static lua_Unsigned project (lua_Unsigned ran, lua_Unsigned n,
-                             RanState *state) {
+                             Rand64 *state) {
   lua_Unsigned lim = n;  /* to compute the Mersenne number */
   int sh;  /* how much to spread bits to the right in 'lim' */
   /* spread '1' bits in 'lim' until it becomes a Mersenne number */
   for (sh = 1; (lim & (lim + 1)) != 0; sh *= 2)
     lim |= (lim >> sh);  /* spread '1's to the right */
   while ((ran &= lim) > n)  /* project 'ran' into [0..lim] and test */
-    ran = I2UInt(nextrand(state->s));  /* not inside [0..n]? try again */
+    ran = I2UInt(nextrand(state));  /* not inside [0..n]? try again */
   return ran;
 }
 
@@ -582,8 +553,8 @@ static lua_Unsigned project (lua_Unsigned ran, lua_Unsigned n,
 static int math_random (lua_State *L) {
   lua_Integer low, up;
   lua_Unsigned p;
-  RanState *state = (RanState *)lua_touserdata(L, lua_upvalueindex(1));
-  Rand64 rv = nextrand(state->s);  /* next pseudo-random value */
+  Rand64 *state = getrandstate(L);
+  Rand64 rv = nextrand(state);  /* next pseudo-random value */
   switch (lua_gettop(L)) {  /* check number of arguments */
     case 0: {  /* no arguments */
       lua_pushnumber(L, I2d(rv));  /* float between 0 and 1 */
@@ -614,51 +585,20 @@ static int math_random (lua_State *L) {
 }
 
 
-static void setseed (lua_State *L, Rand64 *state,
-                     lua_Unsigned n1, lua_Unsigned n2) {
-  int i;
-  state[0] = Int2I(n1);
-  state[1] = Int2I(0xff);  /* avoid a zero state */
-  state[2] = Int2I(n2);
-  state[3] = Int2I(0);
-  for (i = 0; i < 16; i++)
-    nextrand(state);  /* discard initial values to "spread" seed */
-  lua_pushinteger(L, l_castU2S(n1));
-  lua_pushinteger(L, l_castU2S(n2));
-}
-
-
 static int math_randomseed (lua_State *L) {
-  RanState *state = (RanState *)lua_touserdata(L, lua_upvalueindex(1));
   lua_Unsigned n1, n2;
   if (lua_isnone(L, 1)) {
     n1 = luaL_makeseed(L);  /* "random" seed */
-    n2 = I2UInt(nextrand(state->s));  /* in case seed is not that random... */
+    n2 = I2UInt(nextrand(getrandstate(L)));  /* mix in the current stream */
   }
   else {
     n1 = l_castS2U(luaL_checkinteger(L, 1));
     n2 = l_castS2U(luaL_optinteger(L, 2, 0));
   }
-  setseed(L, state->s, n1, n2);
+  setseed(L, n1, n2);
+  lua_pushinteger(L, l_castU2S(n1));
+  lua_pushinteger(L, l_castU2S(n2));
   return 2;  /* return seeds */
-}
-
-
-static const luaL_Reg randfuncs[] = {
-  {"random", math_random},
-  {"randomseed", math_randomseed},
-  {NULL, NULL}
-};
-
-
-/*
-** Register the random functions and initialize their state.
-*/
-static void setrandfunc (lua_State *L) {
-  RanState *state = (RanState *)lua_newuserdatauv(L, sizeof(RanState), 0);
-  setseed(L, state->s, luaL_makeseed(L), 0);  /* initialize with random seed */
-  lua_pop(L, 2);  /* remove pushed seeds */
-  luaL_setfuncs(L, randfuncs, 1);
 }
 
 /* }================================================================== */
@@ -723,6 +663,8 @@ static const luaL_Reg mathlib[] = {
   {"min", math_min},
   {"modf", math_modf},
   {"rad", math_rad},
+  {"random", math_random},
+  {"randomseed", math_randomseed},
   {"sin", math_sin},
   {"sqrt", math_sqrt},
   {"tan", math_tan},
@@ -736,8 +678,6 @@ static const luaL_Reg mathlib[] = {
   {"log10", math_log10},
 #endif
   /* placeholders */
-  {"random", NULL},
-  {"randomseed", NULL},
   {"pi", NULL},
   {"huge", NULL},
   {"maxinteger", NULL},
@@ -759,7 +699,5 @@ LUAMOD_API int luaopen_math (lua_State *L) {
   lua_setfield(L, -2, "maxinteger");
   lua_pushinteger(L, LUA_MININTEGER);
   lua_setfield(L, -2, "mininteger");
-  setrandfunc(L);
   return 1;
 }
-

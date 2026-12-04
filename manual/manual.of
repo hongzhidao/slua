@@ -8175,10 +8175,10 @@ which are the results of calls with @N{argument 0}.
 Other results (ranges and floats)
 are unbiased extracted from these integers.
 
-Lua initializes its pseudo-random generator with the equivalent of
-a call to @Lid{math.randomseed} with no arguments,
-so that @id{math.random} should generate
-different sequences of results each time the program runs.
+Each Lua state has its own pseudo-random generator.
+Opening the math library again does not reset its sequence.
+If no seed has been set with @Lid{math.randomseed},
+Lua generates a seed with weak randomness on first use.
 
 }
 
