@@ -119,6 +119,7 @@ test: $(LUA_T)
 	$(MAKE) -C tests/libs
 	ulimit -S -s $(TEST_STACK_KB) && cd tests && true | LUA_TEST_INTERPRETER="../$(LUA_T)" "../$(LUA_T)" all.lua
 
+
 o:	$(ALL_O)
 
 a:	$(ALL_A)
