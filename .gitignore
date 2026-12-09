@@ -3,13 +3,14 @@
 *.so
 *.o
 *.a
+/obj/
 
 manual/manual.html
 
-testes/time.txt
-testes/time-debug.txt
+tests/time.txt
+tests/time-debug.txt
 
-testes/libs/all
+tests/libs/all
 
 temp
 lua
