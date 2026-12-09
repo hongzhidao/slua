@@ -66,7 +66,7 @@ CWARNS= $(CWARNSCPP) $(CWARNSC) $(CWARNGCC)
 # Test mode: Add test library, turn on asserts, redefine several
 # constants ("to give some bugs a chance"), track memory use, and add
 # debug information.
-# TESTS= -DLUA_USER_H='"ltests.h"' -Og -g
+# TESTS= -DLUA_USER_H='"lua_tests.h"' -Og -g
 
 LOCAL = $(TESTS) $(CWARNS)
 
@@ -95,12 +95,13 @@ RM= rm -f
 LIBS = -lm
 
 CORE_T=	liblua.a
-CORE_O=	obj/lapi.o obj/lcode.o obj/lctype.o obj/ldebug.o obj/ldo.o obj/ldump.o \
-	obj/lfunc.o obj/lgc.o obj/llex.o obj/lmem.o obj/lobject.o obj/lopcodes.o \
-	obj/lparser.o obj/lstate.o obj/lstring.o obj/ltable.o obj/ltm.o obj/lundump.o obj/lvm.o obj/lzio.o obj/ltests.o
-AUX_O=	obj/lauxlib.o
-LIB_O=	obj/lbaselib.o obj/ldblib.o obj/liolib.o obj/lmathlib.o obj/loslib.o obj/ltablib.o \
-	obj/lstrlib.o obj/lutf8lib.o obj/lcorolib.o obj/loadlib.o obj/linit.o
+CORE_O=	obj/lua_api.o obj/lua_code.o obj/lua_ctype.o obj/lua_debug.o \
+	obj/lua_do.o obj/lua_dump.o obj/lua_func.o obj/lua_gc.o obj/lua_lex.o obj/lua_mem.o obj/lua_value.o \
+	obj/lua_opcodes.o obj/lua_parser.o obj/lua_state.o obj/lua_string.o \
+	obj/lua_table.o obj/lua_tm.o obj/lua_undump.o obj/lua_vm.o obj/lua_zio.o obj/lua_tests.o
+AUX_O=	obj/lua_auxlib.o
+LIB_O=	obj/lua_baselib.o obj/lua_dblib.o obj/lua_iolib.o obj/lua_mathlib.o obj/lua_oslib.o \
+	obj/lua_tablib.o obj/lua_strlib.o obj/lua_utf8lib.o obj/lua_corolib.o obj/lua_loadlib.o obj/lua_init.o
 
 LUA_T=	lua
 LUA_O=	obj/lua.o

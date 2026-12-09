@@ -6,7 +6,7 @@
 
 #define lua_c
 
-#include "lprefix.h"
+#include "lua_prefix.h"
 
 
 #include <stdio.h>
@@ -19,7 +19,7 @@
 
 #include "lauxlib.h"
 #include "lualib.h"
-#include "llimits.h"
+#include "lua_limits.h"
 
 
 #if !defined(LUA_PROGNAME)

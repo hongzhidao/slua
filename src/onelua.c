@@ -48,7 +48,7 @@
 
 /* no need to change anything below this line ----------------------------- */
 
-#include "lprefix.h"
+#include "lua_prefix.h"
 
 #include <assert.h>
 #include <ctype.h>
@@ -81,48 +81,48 @@
 #define LUAI_DDEF	static
 
 /* core -- used by all */
-#include "lzio.c"
-#include "lctype.c"
-#include "lopcodes.c"
-#include "lmem.c"
-#include "lundump.c"
-#include "ldump.c"
-#include "lstate.c"
-#include "lgc.c"
-#include "llex.c"
-#include "lcode.c"
-#include "lparser.c"
-#include "ldebug.c"
-#include "lfunc.c"
-#include "lobject.c"
-#include "ltm.c"
-#include "lstring.c"
-#include "ltable.c"
-#include "ldo.c"
-#include "lvm.c"
-#include "lapi.c"
+#include "lua_zio.c"
+#include "lua_ctype.c"
+#include "lua_opcodes.c"
+#include "lua_mem.c"
+#include "lua_undump.c"
+#include "lua_dump.c"
+#include "lua_state.c"
+#include "lua_gc.c"
+#include "lua_lex.c"
+#include "lua_code.c"
+#include "lua_parser.c"
+#include "lua_debug.c"
+#include "lua_func.c"
+#include "lua_value.c"
+#include "lua_tm.c"
+#include "lua_string.c"
+#include "lua_table.c"
+#include "lua_do.c"
+#include "lua_vm.c"
+#include "lua_api.c"
 
 /* auxiliary library -- used by all */
-#include "lauxlib.c"
+#include "lua_auxlib.c"
 
 /* standard library  -- not used by luac */
 #ifndef MAKE_LUAC
-#include "lbaselib.c"
-#include "lcorolib.c"
-#include "ldblib.c"
-#include "liolib.c"
-#include "lmathlib.c"
-#include "loadlib.c"
-#include "loslib.c"
-#include "lstrlib.c"
-#include "ltablib.c"
-#include "lutf8lib.c"
-#include "linit.c"
+#include "lua_baselib.c"
+#include "lua_corolib.c"
+#include "lua_dblib.c"
+#include "lua_iolib.c"
+#include "lua_mathlib.c"
+#include "lua_loadlib.c"
+#include "lua_oslib.c"
+#include "lua_strlib.c"
+#include "lua_tablib.c"
+#include "lua_utf8lib.c"
+#include "lua_init.c"
 #endif
 
 /* test library -- used only for internal development */
 #if defined(LUA_DEBUG)
-#include "ltests.c"
+#include "lua_tests.c"
 #endif
 
 /* lua */

@@ -45,8 +45,8 @@ $NAME/libs/lib11.c  \
 $NAME/libs/lib2.c \
 $NAME/libs/lib21.c  \
 $NAME/libs/lib22.c  \
-$NAME/ltests/ltests.h \
-$NAME/ltests/ltests.c
+$NAME/ltests/lua_tests.h \
+$NAME/ltests/lua_tests.c
 
 \rm -I $NAME
 \rm -I ltests
