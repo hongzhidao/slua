@@ -21,7 +21,7 @@
 #include "lua_zio.h"
 
 
-int luaZ_fill (ZIO *z) {
+int lua_zio_fill (ZIO *z) {
   size_t size;
   lua_State *L = z->L;
   const char *buff;
@@ -36,7 +36,7 @@ int luaZ_fill (ZIO *z) {
 }
 
 
-void luaZ_init (lua_State *L, ZIO *z, lua_Reader reader, void *data) {
+void lua_zio_init (lua_State *L, ZIO *z, lua_Reader reader, void *data) {
   z->L = L;
   z->reader = reader;
   z->data = data;
@@ -49,10 +49,10 @@ void luaZ_init (lua_State *L, ZIO *z, lua_Reader reader, void *data) {
 
 static int checkbuffer (ZIO *z) {
   if (z->n == 0) {  /* no bytes in buffer? */
-    if (luaZ_fill(z) == EOZ)  /* try to read more */
+    if (lua_zio_fill(z) == EOZ)  /* try to read more */
       return 0;  /* no more input */
     else {
-      z->n++;  /* luaZ_fill consumed first byte; put it back */
+      z->n++;  /* lua_zio_fill consumed first byte; put it back */
       z->p--;
     }
   }
@@ -60,7 +60,7 @@ static int checkbuffer (ZIO *z) {
 }
 
 
-size_t luaZ_read (ZIO *z, void *b, size_t n) {
+size_t lua_zio_read (ZIO *z, void *b, size_t n) {
   while (n) {
     size_t m;
     if (!checkbuffer(z))
@@ -76,7 +76,7 @@ size_t luaZ_read (ZIO *z, void *b, size_t n) {
 }
 
 
-const void *luaZ_getaddr (ZIO* z, size_t n) {
+const void *lua_zio_getaddr (ZIO* z, size_t n) {
   const void *res;
   if (!checkbuffer(z))
     return NULL;  /* no more input */

@@ -147,7 +147,7 @@ static void dumpString (DumpState *D, TString *ts) {
   }
   else {
     TValue idx;
-    int tag = luaH_getstr(D->h, ts, &idx);
+    int tag = lua_table_getstr(D->h, ts, &idx);
     if (!tagisempty(tag)) {  /* string already saved? */
       dumpVarint(D, 0);  /* reuse a saved string */
       dumpVarint(D, l_castS2U(ivalue(&idx)));  /* index of saved string */
@@ -161,7 +161,7 @@ static void dumpString (DumpState *D, TString *ts) {
       D->nstr++;  /* one more saved string */
       setsvalue(D->L, &key, ts);  /* the string is the key */
       setivalue(&value, l_castU2S(D->nstr));  /* its index is the value */
-      luaH_set(D->L, D->h, &key, &value);  /* h[ts] = nstr */
+      lua_table_set(D->L, D->h, &key, &value);  /* h[ts] = nstr */
       /* integer value does not need barrier */
     }
   }
@@ -285,10 +285,10 @@ static void dumpHeader (DumpState *D) {
 /*
 ** dump Lua function as precompiled chunk
 */
-int luaU_dump (lua_State *L, const Proto *f, lua_Writer w, void *data,
+int lua_dump_chunk (lua_State *L, const Proto *f, lua_Writer w, void *data,
                int strip) {
   DumpState D;
-  D.h = luaH_new(L);  /* aux. table to keep strings already dumped */
+  D.h = lua_table_new(L);  /* aux. table to keep strings already dumped */
   sethvalue2s(L, L->top.p, D.h);  /* anchor it */
   L->top.p++;
   D.L = L;

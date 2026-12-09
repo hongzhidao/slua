@@ -241,7 +241,7 @@ void *debug_realloc (void *ud, void *b, size_t oldsize, size_t size) {
     switch (c) {
       case 'f': return NULL;  /* fake a single memory allocation error */
       case 'g':  /* force a GC step in the next check */
-        luaE_setdebt(mc->g, -10);
+        lua_state_setdebt(mc->g, -10);
         break;
       case '\0':  /* end of history? */
         mc->failhist = NULL;
@@ -345,7 +345,7 @@ void lua_printvalue (TValue *v) {
   switch (ttypetag(v)) {
     case LUA_VNUMINT: case LUA_VNUMFLT: {
       char buff[LUA_N2SBUFFSZ];
-      unsigned len = luaO_tostringbuff(v, buff);
+      unsigned len = lua_value_tostringbuff(v, buff);
       buff[len] = '\0';
       printf("%s", buff);
       break;
@@ -739,7 +739,7 @@ static char *buildop (Proto *p, int pc, char *buff) {
   Instruction i = p->code[pc];
   OpCode o = GET_OPCODE(i);
   const char *name = opnames[o];
-  int line = luaG_getfuncline(p, pc);
+  int line = lua_debug_getfuncline(p, pc);
   int lineinfo = (p->lineinfo != NULL) ? p->lineinfo[pc] : 0;
   if (lineinfo == ABSLINEINFO)
     buff += sprintf(buff, "(__");
@@ -775,7 +775,7 @@ static char *buildop (Proto *p, int pc, char *buff) {
 
 
 #if 0
-void luaI_printcode (Proto *pt, int size) {
+void lua_tests_printcode (Proto *pt, int size) {
   int pc;
   for (pc=0; pc<size; pc++) {
     char buff[100];
@@ -785,7 +785,7 @@ void luaI_printcode (Proto *pt, int size) {
 }
 
 
-void luaI_printinst (Proto *pt, int pc) {
+void lua_tests_printinst (Proto *pt, int pc) {
   char buff[100];
   printf("%s\n", buildop(pt, pc, buff));
 }
@@ -868,7 +868,7 @@ static int listlocals (lua_State *L) {
   luaL_argcheck(L, lua_isfunction(L, 1) && !lua_iscfunction(L, 1),
                  1, "Lua function expected");
   p = getproto(obj_at(L, 1));
-  while ((name = luaF_getlocalname(p, cast_uint(++i), pc)) != NULL)
+  while ((name = lua_func_getlocalname(p, cast_uint(++i), pc)) != NULL)
     lua_pushstring(L, name);
   return i-1;
 }
@@ -980,7 +980,7 @@ static int alloc_failnext (lua_State *L) {
 static int alloc_failhist (lua_State *L) {
   const char *hist = luaL_checkstring(L, 1);
   if (*hist == 'g') {
-    luaE_setdebt(G(L), -10);  /* force a GC cycle on next check */
+    lua_state_setdebt(G(L), -10);  /* force a GC cycle on next check */
     hist++;
   }
   l_memcontrol.g = G(L);
@@ -1064,9 +1064,9 @@ static int gc_state (lua_State *L) {
       luaL_error(L, "cannot change states in generational mode");
     lua_lock(L);
     if (option < g->gcstate) {  /* must cross 'pause'? */
-      luaC_runtilstate(L, GCSpause, 1);  /* run until pause */
+      lua_gc_runtilstate(L, GCSpause, 1);  /* run until pause */
     }
-    luaC_runtilstate(L, option, 0);  /* do not skip propagation state */
+    lua_gc_runtilstate(L, option, 0);  /* do not skip propagation state */
     lua_assert(g->gcstate == option);
     lua_unlock(L);
     return 0;
@@ -1108,7 +1108,7 @@ static int hash_query (lua_State *L) {
     luaL_argcheck(L, lua_type(L, 1) == LUA_TSTRING, 1, "string expected");
     ts = tsvalue(obj_at(L, 1));
     if (ts->tt == LUA_VLNGSTR)
-      luaS_hashlongstr(ts);  /* make sure long string has a hash */
+      lua_string_hashlongstr(ts);  /* make sure long string has a hash */
     lua_pushinteger(L, cast_int(ts->hash));
   }
   else {
@@ -1116,7 +1116,7 @@ static int hash_query (lua_State *L) {
     Table *t;
     luaL_checktype(L, 2, LUA_TTABLE);
     t = hvalue(obj_at(L, 2));
-    lua_pushinteger(L, cast_Integer(luaH_mainposition(t, o) - t->node));
+    lua_pushinteger(L, cast_Integer(lua_table_mainposition(t, o) - t->node));
   }
   return 1;
 }
@@ -1138,7 +1138,7 @@ static int resetCI (lua_State *L) {
   while (ci->next != NULL) {
     CallInfo *tofree = ci->next;
     ci->next = ci->next->next;
-    luaM_free(L, tofree);
+    lua_mem_free(L, tofree);
     L->nci--;
   }
   return 0;
@@ -1148,7 +1148,7 @@ static int resetCI (lua_State *L) {
 static int reallocstack (lua_State *L) {
   int n = cast_int(luaL_checkinteger(L, 1));
   lua_lock(L);
-  luaD_reallocstack(L, cast_int(L->top.p - L->stack.p) + n, 1);
+  lua_do_reallocstack(L, cast_int(L->top.p - L->stack.p) + n, 1);
   lua_unlock(L);
   return 0;
 }
@@ -1212,7 +1212,7 @@ static int gc_query (lua_State *L) {
 
 static int test_codeparam (lua_State *L) {
   lua_Integer p = luaL_checkinteger(L, 1);
-  lua_pushinteger(L, luaO_codeparam(cast_uint(p)));
+  lua_pushinteger(L, lua_value_codeparam(cast_uint(p)));
   return 1;
 }
 
@@ -1220,7 +1220,7 @@ static int test_codeparam (lua_State *L) {
 static int test_applyparam (lua_State *L) {
   lua_Integer p = luaL_checkinteger(L, 1);
   lua_Integer x = luaL_checkinteger(L, 2);
-  lua_pushinteger(L, cast_Integer(luaO_applyparam(cast_byte(p), x)));
+  lua_pushinteger(L, cast_Integer(lua_value_applyparam(cast_byte(p), x)));
   return 1;
 }
 
@@ -1388,7 +1388,7 @@ static int loadlib (lua_State *L) {
   int load = cast_int(luaL_checkinteger(L, 2));
   int preload = cast_int(luaL_checkinteger(L, 3));
   luaL_openselectedlibs(L1, load, preload);
-  luaL_requiref(L1, "T", luaB_opentests, 0);
+  luaL_requiref(L1, "T", lua_tests_opentests, 0);
   lua_assert(lua_type(L1, -1) == LUA_TTABLE);
   /* 'requiref' should not reload module already loaded... */
   luaL_requiref(L1, "T", NULL, 1);  /* seg. fault if it reloads */
@@ -1430,7 +1430,7 @@ static int doremote (lua_State *L) {
 
 static int log2_aux (lua_State *L) {
   unsigned int x = (unsigned int)luaL_checkinteger(L, 1);
-  lua_pushinteger(L, luaO_ceillog2(x));
+  lua_pushinteger(L, lua_value_ceillog2(x));
   return 1;
 }
 
@@ -2279,7 +2279,7 @@ static void checkfinalmem (void) {
 }
 
 
-int luaB_opentests (lua_State *L) {
+int lua_tests_opentests (lua_State *L) {
   void *ud;
   lua_Alloc f = lua_getallocf(L, &ud);
   lua_atpanic(L, &tpanic);

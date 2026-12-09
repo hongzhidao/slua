@@ -830,35 +830,35 @@ typedef struct Table {
 #define sizenode(t)	cast_uint(twoto((t)->lsizenode))
 
 
-/* size of buffer for 'luaO_utf8esc' function */
+/* size of buffer for 'lua_value_utf8esc' function */
 #define UTF8BUFFSZ	8
 
 
-/* macro to call 'luaO_pushvfstring' correctly */
+/* macro to call 'lua_value_pushvfstring' correctly */
 #define pushvfstring(L, argp, fmt, msg)	\
   { va_start(argp, fmt); \
-  msg = luaO_pushvfstring(L, fmt, argp); \
+  msg = lua_value_pushvfstring(L, fmt, argp); \
   va_end(argp); \
-  if (msg == NULL) luaD_throw(L, LUA_ERRMEM);  /* only after 'va_end' */ }
+  if (msg == NULL) lua_do_throw(L, LUA_ERRMEM);  /* only after 'va_end' */ }
 
 
-LUAI_FUNC int luaO_utf8esc (char *buff, l_uint32 x);
-LUAI_FUNC lu_byte luaO_ceillog2 (unsigned int x);
-LUAI_FUNC lu_byte luaO_codeparam (unsigned int p);
-LUAI_FUNC l_mem luaO_applyparam (lu_byte p, l_mem x);
+LUAI_FUNC int lua_value_utf8esc (char *buff, l_uint32 x);
+LUAI_FUNC lu_byte lua_value_ceillog2 (unsigned int x);
+LUAI_FUNC lu_byte lua_value_codeparam (unsigned int p);
+LUAI_FUNC l_mem lua_value_applyparam (lu_byte p, l_mem x);
 
-LUAI_FUNC int luaO_rawarith (lua_State *L, int op, const TValue *p1,
+LUAI_FUNC int lua_value_rawarith (lua_State *L, int op, const TValue *p1,
                              const TValue *p2, TValue *res);
-LUAI_FUNC void luaO_arith (lua_State *L, int op, const TValue *p1,
+LUAI_FUNC void lua_value_arith (lua_State *L, int op, const TValue *p1,
                            const TValue *p2, StkId res);
-LUAI_FUNC size_t luaO_str2num (const char *s, TValue *o);
-LUAI_FUNC unsigned luaO_tostringbuff (const TValue *obj, char *buff);
-LUAI_FUNC lu_byte luaO_hexavalue (int c);
-LUAI_FUNC void luaO_tostring (lua_State *L, TValue *obj);
-LUAI_FUNC const char *luaO_pushvfstring (lua_State *L, const char *fmt,
+LUAI_FUNC size_t lua_value_str2num (const char *s, TValue *o);
+LUAI_FUNC unsigned lua_value_tostringbuff (const TValue *obj, char *buff);
+LUAI_FUNC lu_byte lua_value_hexavalue (int c);
+LUAI_FUNC void lua_value_tostring (lua_State *L, TValue *obj);
+LUAI_FUNC const char *lua_value_pushvfstring (lua_State *L, const char *fmt,
                                                        va_list argp);
-LUAI_FUNC const char *luaO_pushfstring (lua_State *L, const char *fmt, ...);
-LUAI_FUNC void luaO_chunkid (char *out, const char *source, size_t srclen);
+LUAI_FUNC const char *lua_value_pushfstring (lua_State *L, const char *fmt, ...);
+LUAI_FUNC void lua_value_chunkid (char *out, const char *source, size_t srclen);
 
 
 #endif

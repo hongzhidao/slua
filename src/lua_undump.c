@@ -43,8 +43,8 @@ typedef struct {
 
 
 static l_noret error (LoadState *S, const char *why) {
-  luaO_pushfstring(S->L, "%s: bad binary format (%s)", S->name, why);
-  luaD_throw(S->L, LUA_ERRSYNTAX);
+  lua_value_pushfstring(S->L, "%s: bad binary format (%s)", S->name, why);
+  lua_do_throw(S->L, LUA_ERRSYNTAX);
 }
 
 
@@ -55,7 +55,7 @@ static l_noret error (LoadState *S, const char *why) {
 #define loadVector(S,b,n)	loadBlock(S,b,cast_sizet(n)*sizeof((b)[0]))
 
 static void loadBlock (LoadState *S, void *b, size_t size) {
-  if (luaZ_read(S->Z, b, size) != 0)
+  if (lua_zio_read(S->Z, b, size) != 0)
     error(S, "truncated chunk");
   S->offset += size;
 }
@@ -74,7 +74,7 @@ static void loadAlign (LoadState *S, unsigned align) {
 #define getaddr(S,n,t)	cast(t *, getaddr_(S,cast_sizet(n) * sizeof(t)))
 
 static const void *getaddr_ (LoadState *S, size_t size) {
-  const void *block = luaZ_getaddr(S->Z, size);
+  const void *block = lua_zio_getaddr(S->Z, size);
   S->offset += size;
   if (block == NULL)
     error(S, "truncated fixed buffer");
@@ -137,7 +137,7 @@ static lua_Integer loadInteger (LoadState *S) {
 ** either the string length + 1 or zero for a previously saved string.
 ** The assignment to the slot and the barrier must be performed before
 ** any possible GC activity, to anchor the string. (Both 'loadVector'
-** and 'luaH_setint' can call the GC.)
+** and 'lua_table_setint' can call the GC.)
 */
 static void loadString (LoadState *S, Proto *p, TString **sl) {
   lua_State *L = S->L;
@@ -151,33 +151,33 @@ static void loadString (LoadState *S, Proto *p, TString **sl) {
       lua_assert(*sl == NULL);  /* must be prefilled */
       return;
     }
-    if (novariant(luaH_getint(S->h, l_castU2S(idx), &stv)) != LUA_TSTRING)
+    if (novariant(lua_table_getint(S->h, l_castU2S(idx), &stv)) != LUA_TSTRING)
       error(S, "invalid string index");
     *sl = ts = tsvalue(&stv);  /* get its value */
-    luaC_objbarrier(L, p, ts);
+    lua_gc_objbarrier(L, p, ts);
     return;  /* do not save it again */
   }
   else if (--size <= LUAI_MAXSHORTLEN) {  /* short string? */
     char buff[LUAI_MAXSHORTLEN + 1];  /* extra space for '\0' */
     loadVector(S, buff, size + 1);  /* load string into buffer */
-    *sl = ts = luaS_newlstr(L, buff, size);  /* create string */
-    luaC_objbarrier(L, p, ts);
+    *sl = ts = lua_string_newlstr(L, buff, size);  /* create string */
+    lua_gc_objbarrier(L, p, ts);
   }
   else if (S->fixed) {  /* for a fixed buffer, use a fixed string */
     const char *s = getaddr(S, size + 1, char);  /* get content address */
-    *sl = ts = luaS_newextlstr(L, s, size, NULL, NULL);
-    luaC_objbarrier(L, p, ts);
+    *sl = ts = lua_string_newextlstr(L, s, size, NULL, NULL);
+    lua_gc_objbarrier(L, p, ts);
   }
   else {  /* create internal copy */
-    *sl = ts = luaS_createlngstrobj(L, size);  /* create string */
-    luaC_objbarrier(L, p, ts);
+    *sl = ts = lua_string_createlngstrobj(L, size);  /* create string */
+    lua_gc_objbarrier(L, p, ts);
     loadVector(S, getlngstr(ts), size + 1);  /* load directly in final place */
   }
   /* add string to list of saved strings */
   S->nstr++;
   setsvalue(L, &sv, ts);
-  luaH_setint(L, S->h, l_castU2S(S->nstr), &sv);
-  luaC_objbarrierback(L, obj2gco(S->h), ts);
+  lua_table_setint(L, S->h, l_castU2S(S->nstr), &sv);
+  lua_gc_objbarrierback(L, obj2gco(S->h), ts);
 }
 
 
@@ -189,7 +189,7 @@ static void loadCode (LoadState *S, Proto *f) {
     f->sizecode = n;
   }
   else {
-    f->code = luaM_newvectorchecked(S->L, n, Instruction);
+    f->code = lua_mem_newvectorchecked(S->L, n, Instruction);
     f->sizecode = n;
     loadVector(S, f->code, n);
   }
@@ -202,7 +202,7 @@ static void loadFunction(LoadState *S, Proto *f);
 static void loadConstants (LoadState *S, Proto *f) {
   int i;
   int n = loadInt(S);
-  f->k = luaM_newvectorchecked(S->L, n, TValue);
+  f->k = lua_mem_newvectorchecked(S->L, n, TValue);
   f->sizek = n;
   for (i = 0; i < n; i++)
     setnilvalue(&f->k[i]);
@@ -244,13 +244,13 @@ static void loadConstants (LoadState *S, Proto *f) {
 static void loadProtos (LoadState *S, Proto *f) {
   int i;
   int n = loadInt(S);
-  f->p = luaM_newvectorchecked(S->L, n, Proto *);
+  f->p = lua_mem_newvectorchecked(S->L, n, Proto *);
   f->sizep = n;
   for (i = 0; i < n; i++)
     f->p[i] = NULL;
   for (i = 0; i < n; i++) {
-    f->p[i] = luaF_newproto(S->L);
-    luaC_objbarrier(S->L, f, f->p[i]);
+    f->p[i] = lua_func_newproto(S->L);
+    lua_gc_objbarrier(S->L, f, f->p[i]);
     loadFunction(S, f->p[i]);
   }
 }
@@ -265,7 +265,7 @@ static void loadProtos (LoadState *S, Proto *f) {
 static void loadUpvalues (LoadState *S, Proto *f) {
   int i;
   int n = loadInt(S);
-  f->upvalues = luaM_newvectorchecked(S->L, n, Upvaldesc);
+  f->upvalues = lua_mem_newvectorchecked(S->L, n, Upvaldesc);
   f->sizeupvalues = n;
   for (i = 0; i < n; i++)  /* make array valid for GC */
     f->upvalues[i].name = NULL;
@@ -285,7 +285,7 @@ static void loadDebug (LoadState *S, Proto *f) {
     f->sizelineinfo = n;
   }
   else {
-    f->lineinfo = luaM_newvectorchecked(S->L, n, ls_byte);
+    f->lineinfo = lua_mem_newvectorchecked(S->L, n, ls_byte);
     f->sizelineinfo = n;
     loadVector(S, f->lineinfo, n);
   }
@@ -297,13 +297,13 @@ static void loadDebug (LoadState *S, Proto *f) {
       f->sizeabslineinfo = n;
     }
     else {
-      f->abslineinfo = luaM_newvectorchecked(S->L, n, AbsLineInfo);
+      f->abslineinfo = lua_mem_newvectorchecked(S->L, n, AbsLineInfo);
       f->sizeabslineinfo = n;
       loadVector(S, f->abslineinfo, n);
     }
   }
   n = loadInt(S);
-  f->locvars = luaM_newvectorchecked(S->L, n, LocVar);
+  f->locvars = lua_mem_newvectorchecked(S->L, n, LocVar);
   f->sizelocvars = n;
   for (i = 0; i < n; i++)
     f->locvars[i].varname = NULL;
@@ -348,7 +348,7 @@ static void checkliteral (LoadState *S, const char *s, const char *msg) {
 
 
 static l_noret numerror (LoadState *S, const char *what, const char *tname) {
-  const char *msg = luaO_pushfstring(S->L, "%s %s mismatch", tname, what);
+  const char *msg = lua_value_pushfstring(S->L, "%s %s mismatch", tname, what);
   error(S, msg);
 }
 
@@ -389,7 +389,7 @@ static void checkHeader (LoadState *S) {
 /*
 ** Load precompiled chunk.
 */
-LClosure *luaU_undump (lua_State *L, ZIO *Z, Table *anchor, const char *name,
+LClosure *lua_undump_chunk (lua_State *L, ZIO *Z, Table *anchor, const char *name,
                        int fixed) {
   LoadState S;
   LClosure *cl;
@@ -405,10 +405,10 @@ LClosure *luaU_undump (lua_State *L, ZIO *Z, Table *anchor, const char *name,
   checkHeader(&S);
   S.h = anchor;
   S.nstr = 0;
-  cl = luaF_newLclosure(L, loadByte(&S));
-  luaD_anchorobj(L, anchor, obj2gco(cl));
-  cl->p = luaF_newproto(L);
-  luaC_objbarrier(L, cl, cl->p);
+  cl = lua_func_newLclosure(L, loadByte(&S));
+  lua_do_anchorobj(L, anchor, obj2gco(cl));
+  cl->p = lua_func_newproto(L);
+  lua_gc_objbarrier(L, cl, cl->p);
   loadFunction(&S, cl->p);
   if (cl->nupvalues != cl->p->sizeupvalues)
     error(&S, "corrupted chunk");

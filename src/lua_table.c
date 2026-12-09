@@ -96,7 +96,7 @@ typedef union {
 ** between 2^MAXHBITS and the maximum size such that, measured in bytes,
 ** it fits in a 'size_t'.
 */
-#define MAXHSIZE	luaM_limitN(1 << MAXHBITS, Node)
+#define MAXHSIZE	lua_mem_limitN(1 << MAXHBITS, Node)
 
 
 /*
@@ -201,7 +201,7 @@ static Node *mainpositionTV (const Table *t, const TValue *key) {
     }
     case LUA_VLNGSTR: {
       TString *ts = tsvalue(key);
-      return hashpow2(t, luaS_hashlongstr(ts));
+      return hashpow2(t, lua_string_hashlongstr(ts));
     }
     case LUA_VFALSE:
       return hashboolean(t, 0);
@@ -253,7 +253,7 @@ static int equalkey (const TValue *k1, const Node *n2, int deadok) {
   if (rawtt(k1) != keytt(n2)) {  /* not the same variants? */
     if (keyisshrstr(n2) && ttislngstring(k1)) {
       /* an external string can be equal to a short-string key */
-      return luaS_eqstr(tsvalue(k1), keystrval(n2));
+      return lua_string_eqstr(tsvalue(k1), keystrval(n2));
     }
     else if (deadok && keyisdead(n2) && iscollectable(k1)) {
       /* a collectable value can be equal to a dead key */
@@ -275,7 +275,7 @@ static int equalkey (const TValue *k1, const Node *n2, int deadok) {
       case LUA_VLCF:
         return fvalue(k1) == fvalueraw(keyval(n2));
       case ctb(LUA_VLNGSTR):
-        return luaS_eqstr(tsvalue(k1), keystrval(n2));
+        return lua_string_eqstr(tsvalue(k1), keystrval(n2));
       default:
         return gcvalue(k1) == gcvalueraw(keyval(n2));
     }
@@ -350,7 +350,7 @@ static unsigned findindex (lua_State *L, Table *t, TValue *key,
   else {
     const TValue *n = getgeneric(t, key, 1);
     if (l_unlikely(isabstkey(n)))
-      luaG_runerror(L, "invalid key to 'next'");  /* key not found */
+      lua_debug_runerror(L, "invalid key to 'next'");  /* key not found */
     i = cast_uint(nodefromval(n) - gnode(t, 0));  /* key index in hash table */
     /* hash elements are numbered after array ones */
     return (i + 1) + asize;
@@ -358,7 +358,7 @@ static unsigned findindex (lua_State *L, Table *t, TValue *key,
 }
 
 
-int luaH_next (lua_State *L, Table *t, StkId key) {
+int lua_table_next (lua_State *L, Table *t, StkId key) {
   unsigned int asize = t->asize;
   unsigned int i = findindex(L, t, s2v(key), asize);  /* find original key */
   for (; i < asize; i++) {  /* try first array part */
@@ -394,7 +394,7 @@ static void freehash (lua_State *L, Table *t) {
   if (!isdummy(t)) {
     /* get pointer to the beginning of Node array */
     char *arr = cast_charp(t->node) - extraLastfree(t);
-    luaM_freearray(L, arr, sizehash(t));
+    lua_mem_freearray(L, arr, sizehash(t));
   }
 }
 
@@ -470,7 +470,7 @@ static unsigned computesizes (Counters *ct) {
 static void countint (lua_Integer key, Counters *ct) {
   unsigned int k = arrayindex(key);
   if (k != 0) {  /* is 'key' an array index? */
-    ct->nums[luaO_ceillog2(k)]++;  /* count as such */
+    ct->nums[lua_value_ceillog2(k)]++;  /* count as such */
     ct->na++;
   }
 }
@@ -552,19 +552,19 @@ static size_t concretesize (unsigned int size) {
 /*
 ** Allocate a new array part with the given size, or reuse the
 ** original array if the size fits. Raises an error if there is
-** a memory allocation error. ('luaM_newblock' does that.)
+** a memory allocation error. ('lua_mem_newblock' does that.)
 */
 static Value *allocarray (lua_State *L , Table *t, unsigned newasize) {
   if (t->asize == newasize)  /* not changing size? */
     return t->array - t->asize;  /* keep original array */
   else
-    return cast(Value *, luaM_newblock(L, concretesize(newasize)));
+    return cast(Value *, lua_mem_newblock(L, concretesize(newasize)));
 }
 
 
 static void freearray (lua_State *L , Table *t) {
   if (t->array != NULL)
-    luaM_freemem(L, t->array - t->asize, concretesize(t->asize));
+    lua_mem_freemem(L, t->array - t->asize, concretesize(t->asize));
 }
 
 
@@ -613,14 +613,14 @@ static void inithashempty (Table *t, unsigned size) {
 static int allochash (lua_State *L, Table *t, int lsize) {
   unsigned size = twoto(lsize);  /* number of entries in the new array */
   if (lsize < LIMFORLAST) {  /* no 'lastfree' field? */
-    Node *newhash = luaM_reallocvector(L, NULL, 0, size, Node);
+    Node *newhash = lua_mem_reallocvector(L, NULL, 0, size, Node);
     if (newhash == NULL)
       return 0;  /* allocation error */
     t->node = newhash;
   }
   else {  /* must add space for lastfree and initialize it */
     size_t bsize = size * sizeof(Node) + sizeof(Limbox);
-    char *newhash = luaM_reallocvector(L, NULL, 0, bsize, char);
+    char *newhash = lua_mem_reallocvector(L, NULL, 0, bsize, char);
     if (newhash == NULL)
       return 0;  /* allocation error */
     t->node = cast(Node *, newhash + sizeof(Limbox));
@@ -700,13 +700,13 @@ static void clearNewSlice (Table *t, unsigned oldasize, unsigned newasize) {
 ** Note that if the new size for the array part ('newasize') is equal to
 ** the old size, this function will do nothing with that part.
 */
-void luaH_resize (lua_State *L, Table *t, unsigned newasize,
+void lua_table_resize (lua_State *L, Table *t, unsigned newasize,
                                           unsigned nhsize) {
   Value *otherarray;
   Table origt;  /* to keep some of the original table's parts */
-  int lhsize = (nhsize == 0) ? 0 : luaO_ceillog2(nhsize);
+  int lhsize = (nhsize == 0) ? 0 : lua_value_ceillog2(nhsize);
   if (newasize > MAXASIZE || lhsize > MAXHBITS || (1u << lhsize) > MAXHSIZE)
-    luaG_runerror(L, "table overflow");
+    lua_debug_runerror(L, "table overflow");
   origt.flags = t->flags; origt.lsizenode = t->lsizenode;
   origt.asize = t->asize; origt.array = t->array; origt.node = t->node;
   otherarray = allocarray(L, t, newasize);  /* doesn't return if error */
@@ -714,8 +714,8 @@ void luaH_resize (lua_State *L, Table *t, unsigned newasize,
     setdummynode(t);
   else if (!allochash(L, t, lhsize)) {  /* hash allocation failed? */
     if (newasize != t->asize)  /* created a new array? */
-      luaM_freemem(L, otherarray, concretesize(newasize));  /* free it */
-    luaM_error(L);  /* raise memory error */
+      lua_mem_freemem(L, otherarray, concretesize(newasize));  /* free it */
+    lua_mem_error(L);  /* raise memory error */
   }
   /* both new parts allocated; no errors after this point */
   if (newasize != t->asize) {  /* not reusing original array? */
@@ -738,9 +738,9 @@ void luaH_resize (lua_State *L, Table *t, unsigned newasize,
 }
 
 
-void luaH_resizearray (lua_State *L, Table *t, unsigned int nasize) {
+void lua_table_resizearray (lua_State *L, Table *t, unsigned int nasize) {
   unsigned nsize = allocsizenode(t);
-  luaH_resize(L, t, nasize, nsize);
+  lua_table_resize(L, t, nasize, nsize);
 }
 
 
@@ -778,7 +778,7 @@ static void rehash (lua_State *L, Table *t, const TValue *ek) {
     nsize += nsize >> 2;
   }
   /* resize the table to new computed sizes */
-  luaH_resize(L, t, asize, nsize);
+  lua_table_resize(L, t, asize, nsize);
 }
 
 /*
@@ -786,8 +786,8 @@ static void rehash (lua_State *L, Table *t, const TValue *ek) {
 */
 
 
-Table *luaH_new (lua_State *L) {
-  GCObject *o = luaC_newobj(L, LUA_VTABLE, sizeof(Table));
+Table *lua_table_new (lua_State *L) {
+  GCObject *o = lua_gc_newobj(L, LUA_VTABLE, sizeof(Table));
   Table *t = gco2t(o);
   t->metatable = NULL;
   t->flags = maskflags;  /* table has no metamethod fields */
@@ -798,7 +798,7 @@ Table *luaH_new (lua_State *L) {
 }
 
 
-lu_mem luaH_size (Table *t) {
+lu_mem lua_table_size (Table *t) {
   lu_mem sz = cast(lu_mem, sizeof(Table)) + concretesize(t->asize);
   if (!isdummy(t))
     sz += sizehash(t);
@@ -809,10 +809,10 @@ lu_mem luaH_size (Table *t) {
 /*
 ** Frees a table.
 */
-void luaH_free (lua_State *L, Table *t) {
+void lua_table_free (lua_State *L, Table *t) {
   freehash(L, t);
   freearray(L, t);
-  luaM_free(L, t);
+  lua_mem_free(L, t);
 }
 
 
@@ -901,7 +901,7 @@ static void newcheckedkey (Table *t, const TValue *key, TValue *value) {
 }
 
 
-static void luaH_newkey (lua_State *L, Table *t, const TValue *key,
+static void lua_table_newkey (lua_State *L, Table *t, const TValue *key,
                                                  TValue *value) {
   if (!ttisnil(value)) {  /* do not insert nil values */
     int done = insertkey(t, key, value);
@@ -909,7 +909,7 @@ static void luaH_newkey (lua_State *L, Table *t, const TValue *key,
       rehash(L, t, key);  /* grow table */
       newcheckedkey(t, key, value);  /* insert key in grown table */
     }
-    luaC_barrierback(L, obj2gco(t), key);
+    lua_gc_barrierback(L, obj2gco(t), key);
     /* for debugging only: any new key may force an emergency collection */
     condchangemem(L, (void)0, (void)0, 1);
   }
@@ -946,7 +946,7 @@ static lu_byte finishnodeget (const TValue *val, TValue *res) {
 }
 
 
-lu_byte luaH_getint (Table *t, lua_Integer key, TValue *res) {
+lu_byte lua_table_getint (Table *t, lua_Integer key, TValue *res) {
   unsigned k = ikeyinarray(t, key);
   if (k > 0) {
     lu_byte tag = *getArrTag(t, k - 1);
@@ -962,7 +962,7 @@ lu_byte luaH_getint (Table *t, lua_Integer key, TValue *res) {
 /*
 ** search function for short strings
 */
-const TValue *luaH_Hgetshortstr (Table *t, TString *key) {
+const TValue *lua_table_Hgetshortstr (Table *t, TString *key) {
   Node *n = hashstr(t, key);
   lua_assert(strisshr(key));
   for (;;) {  /* check whether 'key' is somewhere in the chain */
@@ -978,8 +978,8 @@ const TValue *luaH_Hgetshortstr (Table *t, TString *key) {
 }
 
 
-lu_byte luaH_getshortstr (Table *t, TString *key, TValue *res) {
-  return finishnodeget(luaH_Hgetshortstr(t, key), res);
+lu_byte lua_table_getshortstr (Table *t, TString *key, TValue *res) {
+  return finishnodeget(lua_table_Hgetshortstr(t, key), res);
 }
 
 
@@ -993,13 +993,13 @@ static const TValue *Hgetlongstr (Table *t, TString *key) {
 
 static const TValue *Hgetstr (Table *t, TString *key) {
   if (strisshr(key))
-    return luaH_Hgetshortstr(t, key);
+    return lua_table_Hgetshortstr(t, key);
   else
     return Hgetlongstr(t, key);
 }
 
 
-lu_byte luaH_getstr (Table *t, TString *key, TValue *res) {
+lu_byte lua_table_getstr (Table *t, TString *key, TValue *res) {
   return finishnodeget(Hgetstr(t, key), res);
 }
 
@@ -1007,21 +1007,21 @@ lu_byte luaH_getstr (Table *t, TString *key, TValue *res) {
 /*
 ** main search function
 */
-lu_byte luaH_get (Table *t, const TValue *key, TValue *res) {
+lu_byte lua_table_get (Table *t, const TValue *key, TValue *res) {
   const TValue *slot;
   switch (ttypetag(key)) {
     case LUA_VSHRSTR:
-      slot = luaH_Hgetshortstr(t, tsvalue(key));
+      slot = lua_table_Hgetshortstr(t, tsvalue(key));
       break;
     case LUA_VNUMINT:
-      return luaH_getint(t, ivalue(key), res);
+      return lua_table_getint(t, ivalue(key), res);
     case LUA_VNIL:
       slot = &absentkey;
       break;
     case LUA_VNUMFLT: {
       lua_Integer k;
-      if (luaV_flttointeger(fltvalue(key), &k, F2Ieq)) /* integral index? */
-        return luaH_getint(t, k, res);  /* use specialized version */
+      if (lua_vm_flttointeger(fltvalue(key), &k, F2Ieq)) /* integral index? */
+        return lua_table_getint(t, k, res);  /* use specialized version */
       /* else... */
     }  /* FALLTHROUGH */
     default:
@@ -1034,7 +1034,7 @@ lu_byte luaH_get (Table *t, const TValue *key, TValue *res) {
 
 /*
 ** When a 'pset' cannot be completed, this function returns an encoding
-** of its result, to be used by 'luaH_finishset'.
+** of its result, to be used by 'lua_table_finishset'.
 */
 static int retpsetcode (Table *t, const TValue *slot) {
   if (isabstkey(slot))
@@ -1064,7 +1064,7 @@ static int rawfinishnodeset (const TValue *slot, TValue *val) {
 }
 
 
-int luaH_psetint (Table *t, lua_Integer key, TValue *val) {
+int lua_table_psetint (Table *t, lua_Integer key, TValue *val) {
   lua_assert(!ikeyinarray(t, key));
   return finishnodeset(t, getintfromhash(t, key), val);
 }
@@ -1072,21 +1072,21 @@ int luaH_psetint (Table *t, lua_Integer key, TValue *val) {
 
 static int psetint (Table *t, lua_Integer key, TValue *val) {
   int hres;
-  luaH_fastseti(t, key, val, hres);
+  lua_table_fastseti(t, key, val, hres);
   return hres;
 }
 
 
 /*
 ** This function could be just this:
-**    return finishnodeset(t, luaH_Hgetshortstr(t, key), val);
+**    return finishnodeset(t, lua_table_Hgetshortstr(t, key), val);
 ** However, it optimizes the common case created by constructors (e.g.,
 ** {x=1, y=2}), which creates a key in a table that has no metatable,
 ** it is not old/black, and it already has space for the key.
 */
 
-int luaH_psetshortstr (Table *t, TString *key, TValue *val) {
-  const TValue *slot = luaH_Hgetshortstr(t, key);
+int lua_table_psetshortstr (Table *t, TString *key, TValue *val) {
+  const TValue *slot = lua_table_Hgetshortstr(t, key);
   if (!ttisnil(slot)) {  /* key already has a value? (all too common) */
     setobj(((lua_State*)NULL), cast(TValue*, slot), val);  /* update it */
     return HOK;  /* done */
@@ -1111,22 +1111,22 @@ int luaH_psetshortstr (Table *t, TString *key, TValue *val) {
 }
 
 
-int luaH_psetstr (Table *t, TString *key, TValue *val) {
+int lua_table_psetstr (Table *t, TString *key, TValue *val) {
   if (strisshr(key))
-    return luaH_psetshortstr(t, key, val);
+    return lua_table_psetshortstr(t, key, val);
   else
     return finishnodeset(t, Hgetlongstr(t, key), val);
 }
 
 
-int luaH_pset (Table *t, const TValue *key, TValue *val) {
+int lua_table_pset (Table *t, const TValue *key, TValue *val) {
   switch (ttypetag(key)) {
-    case LUA_VSHRSTR: return luaH_psetshortstr(t, tsvalue(key), val);
+    case LUA_VSHRSTR: return lua_table_psetshortstr(t, tsvalue(key), val);
     case LUA_VNUMINT: return psetint(t, ivalue(key), val);
     case LUA_VNIL: return HNOTFOUND;
     case LUA_VNUMFLT: {
       lua_Integer k;
-      if (luaV_flttointeger(fltvalue(key), &k, F2Ieq)) /* integral index? */
+      if (lua_vm_flttointeger(fltvalue(key), &k, F2Ieq)) /* integral index? */
         return psetint(t, k, val);  /* use specialized version */
       /* else... */
     }  /* FALLTHROUGH */
@@ -1141,33 +1141,33 @@ int luaH_pset (Table *t, const TValue *key, TValue *val) {
 ** Beware: when using this function the caller probably need to check a
 ** GC barrier and invalidate the TM cache.
 */
-void luaH_finishset (lua_State *L, Table *t, const TValue *key,
+void lua_table_finishset (lua_State *L, Table *t, const TValue *key,
                                     TValue *value, int hres) {
   lua_assert(hres != HOK);
   if (hres == HNOTFOUND) {
     TValue aux;
     const TValue *actk = key;  /* actual key to insert */
     if (l_unlikely(ttisnil(key)))
-      luaG_runerror(L, "table index is nil");
+      lua_debug_runerror(L, "table index is nil");
     else if (ttisfloat(key)) {
       lua_Number f = fltvalue(key);
       lua_Integer k;
-      if (luaV_flttointeger(f, &k, F2Ieq)) {  /* is key equal to an integer? */
+      if (lua_vm_flttointeger(f, &k, F2Ieq)) {  /* is key equal to an integer? */
         setivalue(&aux, k);
         actk = &aux;  /* use the integer as the key */
       }
       else if (l_unlikely(luai_numisnan(f)))
-        luaG_runerror(L, "table index is NaN");
+        lua_debug_runerror(L, "table index is NaN");
     }
     else if (isextstr(key)) {  /* external string? */
       /* If string is short, must internalize it to be used as table key */
-      TString *ts = luaS_normstr(L, tsvalue(key));
+      TString *ts = lua_string_normstr(L, tsvalue(key));
       setsvalue2s(L, L->top.p++, ts);  /* anchor 'ts' (EXTRA_STACK) */
-      luaH_newkey(L, t, s2v(L->top.p - 1), value);
+      lua_table_newkey(L, t, s2v(L->top.p - 1), value);
       L->top.p--;
       return;
     }
-    luaH_newkey(L, t, actk, value);
+    lua_table_newkey(L, t, actk, value);
   }
   else if (hres > 0) {  /* regular Node? */
     setobj2t(L, gval(gnode(t, hres - HFIRSTNODE)), value);
@@ -1183,10 +1183,10 @@ void luaH_finishset (lua_State *L, Table *t, const TValue *key,
 ** beware: when using this function you probably need to check a GC
 ** barrier and invalidate the TM cache.
 */
-void luaH_set (lua_State *L, Table *t, const TValue *key, TValue *value) {
-  int hres = luaH_pset(t, key, value);
+void lua_table_set (lua_State *L, Table *t, const TValue *key, TValue *value) {
+  int hres = lua_table_pset(t, key, value);
   if (hres != HOK)
-    luaH_finishset(L, t, key, value, hres);
+    lua_table_finishset(L, t, key, value, hres);
 }
 
 
@@ -1194,7 +1194,7 @@ void luaH_set (lua_State *L, Table *t, const TValue *key, TValue *value) {
 ** Ditto for a GC barrier. (No need to invalidate the TM cache, as
 ** integers cannot be keys to metamethods.)
 */
-void luaH_setint (lua_State *L, Table *t, lua_Integer key, TValue *value) {
+void lua_table_setint (lua_State *L, Table *t, lua_Integer key, TValue *value) {
   unsigned ik = ikeyinarray(t, key);
   if (ik > 0)
     obj2arr(t, ik - 1, value);
@@ -1203,7 +1203,7 @@ void luaH_setint (lua_State *L, Table *t, lua_Integer key, TValue *value) {
     if (!ok) {
       TValue k;
       setivalue(&k, key);
-      luaH_newkey(L, t, &k, value);
+      lua_table_newkey(L, t, &k, value);
     }
   }
 }
@@ -1230,7 +1230,7 @@ void luaH_setint (lua_State *L, Table *t, lua_Integer key, TValue *value) {
 static lua_Unsigned hash_search (lua_State *L, Table *t, unsigned asize) {
   lua_Unsigned i = asize + 1;  /* caller ensures t[i] is present */
   unsigned rnd = G(L)->seed;
-  int n = (asize > 0) ? luaO_ceillog2(asize) : 0;  /* width of 'asize' */
+  int n = (asize > 0) ? lua_value_ceillog2(asize) : 0;  /* width of 'asize' */
   unsigned mask = (1u << n) - 1;  /* 11...111 with the width of 'asize' */
   unsigned incr = (rnd & mask) + 1;  /* first increment (at least 1) */
   lua_Unsigned j = (incr <= l_castS2U(LUA_MAXINTEGER) - i) ? i + incr : i + 1;
@@ -1289,7 +1289,7 @@ static lua_Unsigned newhint (Table *t, unsigned hint) {
 ** If there is no array part, or its last element is non empty, the
 ** border may be in the hash part.
 */
-lua_Unsigned luaH_getn (lua_State *L, Table *t) {
+lua_Unsigned lua_table_getn (lua_State *L, Table *t) {
   unsigned asize = t->asize;
   if (asize > 0) {  /* is there an array part? */
     const unsigned maxvicinity = 4;
@@ -1339,7 +1339,7 @@ lua_Unsigned luaH_getn (lua_State *L, Table *t) {
 
 /* export this function for the test library */
 
-Node *luaH_mainposition (const Table *t, const TValue *key) {
+Node *lua_table_mainposition (const Table *t, const TValue *key) {
   return mainpositionTV(t, key);
 }
 

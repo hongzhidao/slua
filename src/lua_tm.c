@@ -27,7 +27,7 @@
 
 static const char udatatypename[] = "userdata";
 
-LUAI_DDEF const char *const luaT_typenames_[LUA_TOTALTYPES] = {
+LUAI_DDEF const char *const lua_tm_typenames_[LUA_TOTALTYPES] = {
   "no value",
   "nil", "boolean", udatatypename, "number",
   "string", "table", "function", udatatypename, "thread",
@@ -35,8 +35,8 @@ LUAI_DDEF const char *const luaT_typenames_[LUA_TOTALTYPES] = {
 };
 
 
-void luaT_init (lua_State *L) {
-  static const char *const luaT_eventname[] = {  /* ORDER TM */
+void lua_tm_init (lua_State *L) {
+  static const char *const lua_tm_eventname[] = {  /* ORDER TM */
     "__index", "__newindex",
     "__gc", "__mode", "__len", "__eq",
     "__add", "__sub", "__mul", "__mod", "__pow",
@@ -47,8 +47,8 @@ void luaT_init (lua_State *L) {
   };
   int i;
   for (i=0; i<TM_N; i++) {
-    G(L)->tmname[i] = luaS_new(L, luaT_eventname[i]);
-    luaC_fix(L, obj2gco(G(L)->tmname[i]));  /* never collect these names */
+    G(L)->tmname[i] = lua_string_new(L, lua_tm_eventname[i]);
+    lua_gc_fix(L, obj2gco(G(L)->tmname[i]));  /* never collect these names */
   }
 }
 
@@ -57,8 +57,8 @@ void luaT_init (lua_State *L) {
 ** function to be used with macro "fasttm": optimized for absence of
 ** tag methods
 */
-const TValue *luaT_gettm_ (Table *events, TMS event, TString *ename) {
-  const TValue *tm = luaH_Hgetshortstr(events, ename);
+const TValue *lua_tm_gettm_ (Table *events, TMS event, TString *ename) {
+  const TValue *tm = lua_table_Hgetshortstr(events, ename);
   lua_assert(event <= TM_EQ);
   if (notm(tm)) {  /* no tag method? */
     events->flags |= cast_byte(1u<<event);  /* cache this fact */
@@ -68,7 +68,7 @@ const TValue *luaT_gettm_ (Table *events, TMS event, TString *ename) {
 }
 
 
-const TValue *luaT_gettmbyobj (lua_State *L, const TValue *o, TMS event) {
+const TValue *lua_tm_gettmbyobj (lua_State *L, const TValue *o, TMS event) {
   Table *mt;
   switch (ttype(o)) {
     case LUA_TTABLE:
@@ -80,7 +80,7 @@ const TValue *luaT_gettmbyobj (lua_State *L, const TValue *o, TMS event) {
     default:
       mt = G(L)->mt[ttype(o)];
   }
-  return (mt ? luaH_Hgetshortstr(mt, G(L)->tmname[event]) : &G(L)->nilvalue);
+  return (mt ? lua_table_Hgetshortstr(mt, G(L)->tmname[event]) : &G(L)->nilvalue);
 }
 
 
@@ -88,11 +88,11 @@ const TValue *luaT_gettmbyobj (lua_State *L, const TValue *o, TMS event) {
 ** Return the name of the type of an object. For tables and userdata
 ** with metatable, use their '__name' metafield, if present.
 */
-const char *luaT_objtypename (lua_State *L, const TValue *o) {
+const char *lua_tm_objtypename (lua_State *L, const TValue *o) {
   Table *mt;
   if ((ttistable(o) && (mt = hvalue(o)->metatable) != NULL) ||
       (ttisfulluserdata(o) && (mt = uvalue(o)->metatable) != NULL)) {
-    const TValue *name = luaH_Hgetshortstr(mt, luaS_new(L, "__name"));
+    const TValue *name = lua_table_Hgetshortstr(mt, lua_string_new(L, "__name"));
     if (ttisstring(name))  /* is '__name' a string? */
       return getstr(tsvalue(name));  /* use it as type name */
   }
@@ -100,7 +100,7 @@ const char *luaT_objtypename (lua_State *L, const TValue *o) {
 }
 
 
-void luaT_callTM (lua_State *L, const TValue *f, const TValue *p1,
+void lua_tm_callTM (lua_State *L, const TValue *f, const TValue *p1,
                   const TValue *p2, const TValue *p3) {
   StkId func = L->top.p;
   setobj2s(L, func, f);  /* push function (assume EXTRA_STACK) */
@@ -110,13 +110,13 @@ void luaT_callTM (lua_State *L, const TValue *f, const TValue *p1,
   L->top.p = func + 4;
   /* metamethod may yield only when called from Lua code */
   if (isLuacode(L->ci))
-    luaD_call(L, func, 0);
+    lua_do_call(L, func, 0);
   else
-    luaD_callnoyield(L, func, 0);
+    lua_do_callnoyield(L, func, 0);
 }
 
 
-lu_byte luaT_callTMres (lua_State *L, const TValue *f, const TValue *p1,
+lu_byte lua_tm_callTMres (lua_State *L, const TValue *f, const TValue *p1,
                         const TValue *p2, StkId res) {
   ptrdiff_t result = savestack(L, res);
   StkId func = L->top.p;
@@ -126,9 +126,9 @@ lu_byte luaT_callTMres (lua_State *L, const TValue *f, const TValue *p1,
   L->top.p += 3;
   /* metamethod may yield only when called from Lua code */
   if (isLuacode(L->ci))
-    luaD_call(L, func, 1);
+    lua_do_call(L, func, 1);
   else
-    luaD_callnoyield(L, func, 1);
+    lua_do_callnoyield(L, func, 1);
   res = restorestack(L, result);
   setobjs2s(L, res, --L->top.p);  /* move result to its place */
   return ttypetag(s2v(res));  /* return tag of the result */
@@ -137,30 +137,30 @@ lu_byte luaT_callTMres (lua_State *L, const TValue *f, const TValue *p1,
 
 static int callbinTM (lua_State *L, const TValue *p1, const TValue *p2,
                       StkId res, TMS event) {
-  const TValue *tm = luaT_gettmbyobj(L, p1, event);  /* try first operand */
+  const TValue *tm = lua_tm_gettmbyobj(L, p1, event);  /* try first operand */
   if (notm(tm))
-    tm = luaT_gettmbyobj(L, p2, event);  /* try second operand */
+    tm = lua_tm_gettmbyobj(L, p2, event);  /* try second operand */
   if (notm(tm))
     return -1;  /* tag method not found */
   else  /* call tag method and return the tag of the result */
-    return luaT_callTMres(L, tm, p1, p2, res);
+    return lua_tm_callTMres(L, tm, p1, p2, res);
 }
 
 
-void luaT_trybinTM (lua_State *L, const TValue *p1, const TValue *p2,
+void lua_tm_trybinTM (lua_State *L, const TValue *p1, const TValue *p2,
                     StkId res, TMS event) {
   if (l_unlikely(callbinTM(L, p1, p2, res, event) < 0)) {
     switch (event) {
       case TM_BAND: case TM_BOR: case TM_BXOR:
       case TM_SHL: case TM_SHR: case TM_BNOT: {
         if (ttisnumber(p1) && ttisnumber(p2))
-          luaG_tointerror(L, p1, p2);
+          lua_debug_tointerror(L, p1, p2);
         else
-          luaG_opinterror(L, p1, p2, "perform bitwise operation on");
+          lua_debug_opinterror(L, p1, p2, "perform bitwise operation on");
       }
       /* calls never return, but to avoid warnings: *//* FALLTHROUGH */
       default:
-        luaG_opinterror(L, p1, p2, "perform arithmetic on");
+        lua_debug_opinterror(L, p1, p2, "perform arithmetic on");
     }
   }
 }
@@ -170,44 +170,44 @@ void luaT_trybinTM (lua_State *L, const TValue *p1, const TValue *p2,
 ** The use of 'p1' after 'callbinTM' is safe because, when a tag
 ** method is not found, 'callbinTM' cannot change the stack.
 */
-void luaT_tryconcatTM (lua_State *L) {
+void lua_tm_tryconcatTM (lua_State *L) {
   StkId p1 = L->top.p - 2;  /* first argument */
   if (l_unlikely(callbinTM(L, s2v(p1), s2v(p1 + 1), p1, TM_CONCAT) < 0))
-    luaG_concaterror(L, s2v(p1), s2v(p1 + 1));
+    lua_debug_concaterror(L, s2v(p1), s2v(p1 + 1));
 }
 
 
-void luaT_trybinassocTM (lua_State *L, const TValue *p1, const TValue *p2,
+void lua_tm_trybinassocTM (lua_State *L, const TValue *p1, const TValue *p2,
                                        int flip, StkId res, TMS event) {
   if (flip)
-    luaT_trybinTM(L, p2, p1, res, event);
+    lua_tm_trybinTM(L, p2, p1, res, event);
   else
-    luaT_trybinTM(L, p1, p2, res, event);
+    lua_tm_trybinTM(L, p1, p2, res, event);
 }
 
 
-void luaT_trybiniTM (lua_State *L, const TValue *p1, lua_Integer i2,
+void lua_tm_trybiniTM (lua_State *L, const TValue *p1, lua_Integer i2,
                                    int flip, StkId res, TMS event) {
   TValue aux;
   setivalue(&aux, i2);
-  luaT_trybinassocTM(L, p1, &aux, flip, res, event);
+  lua_tm_trybinassocTM(L, p1, &aux, flip, res, event);
 }
 
 
 /*
 ** Calls an order tag method.
 */
-int luaT_callorderTM (lua_State *L, const TValue *p1, const TValue *p2,
+int lua_tm_callorderTM (lua_State *L, const TValue *p1, const TValue *p2,
                       TMS event) {
   int tag = callbinTM(L, p1, p2, L->top.p, event);  /* try original event */
   if (tag >= 0)  /* found tag method? */
     return !tagisfalse(tag);
-  luaG_ordererror(L, p1, p2);  /* no metamethod found */
+  lua_debug_ordererror(L, p1, p2);  /* no metamethod found */
   return 0;  /* to avoid warnings */
 }
 
 
-int luaT_callorderiTM (lua_State *L, const TValue *p1, int v2,
+int lua_tm_callorderiTM (lua_State *L, const TValue *p1, int v2,
                        int flip, int isfloat, TMS event) {
   TValue aux; const TValue *p2;
   if (isfloat) {
@@ -220,7 +220,7 @@ int luaT_callorderiTM (lua_State *L, const TValue *p1, int v2,
   }
   else
     p2 = &aux;
-  return luaT_callorderTM(L, p1, p2, event);
+  return lua_tm_callorderTM(L, p1, p2, event);
 }
 
 
@@ -231,18 +231,18 @@ int luaT_callorderiTM (lua_State *L, const TValue *p1, int v2,
 static void createvarargtab (lua_State *L, StkId f, int n) {
   int i;
   TValue key, value;
-  Table *t = luaH_new(L);
+  Table *t = lua_table_new(L);
   sethvalue(L, s2v(L->top.p), t);
   L->top.p++;
-  luaH_resize(L, t, cast_uint(n), 1);
-  setsvalue(L, &key, luaS_new(L, "n"));  /* key is "n" */
+  lua_table_resize(L, t, cast_uint(n), 1);
+  setsvalue(L, &key, lua_string_new(L, "n"));  /* key is "n" */
   setivalue(&value, n);  /* value is n */
   /* No need to anchor the key: Due to the resize, the next operation
      cannot trigger a garbage collection */
-  luaH_set(L, t, &key, &value);  /* t.n = n */
+  lua_table_set(L, t, &key, &value);  /* t.n = n */
   for (i = 0; i < n; i++)
-    luaH_setint(L, t, i + 1, s2v(f + i));
-  luaC_checkGC(L);
+    lua_table_setint(L, t, i + 1, s2v(f + i));
+  lua_gc_checkGC(L);
 }
 
 
@@ -252,7 +252,7 @@ static void createvarargtab (lua_State *L, StkId f, int n) {
 ** final stack: func nil ... nil extra1 ... func arg1 ... argn
 **                                          ^ ci->func
 **
-** If 'luaD_checkstack' raises a stack-overflow error, the message
+** If 'lua_do_checkstack' raises a stack-overflow error, the message
 ** handler should not have access to the varargs, as they are not
 ** properly initialized yet.
 */
@@ -260,7 +260,7 @@ static void buildhiddenargs (lua_State *L, CallInfo *ci, const Proto *p,
                              int totalargs, int nfixparams, int nextra) {
   int i;
   ci->u.l.nextraargs = 0;  /* in case of errors */
-  luaD_checkstack(L, p->maxstacksize + 1);
+  lua_do_checkstack(L, p->maxstacksize + 1);
   ci->u.l.nextraargs = nextra;
   /* copy function to the top of the stack, after extra arguments */
   setobjs2s(L, L->top.p++, ci->func.p);
@@ -274,7 +274,7 @@ static void buildhiddenargs (lua_State *L, CallInfo *ci, const Proto *p,
 }
 
 
-void luaT_adjustvarargs (lua_State *L, CallInfo *ci, const Proto *p) {
+void lua_tm_adjustvarargs (lua_State *L, CallInfo *ci, const Proto *p) {
   int totalargs = cast_int(L->top.p - ci->func.p) - 1;
   int nfixparams = p->numparams;
   int nextra = totalargs - nfixparams;  /* number of extra arguments */
@@ -294,7 +294,7 @@ void luaT_adjustvarargs (lua_State *L, CallInfo *ci, const Proto *p) {
 }
 
 
-void luaT_getvararg (CallInfo *ci, StkId ra, TValue *rc) {
+void lua_tm_getvararg (CallInfo *ci, StkId ra, TValue *rc) {
   int nextra = ci->u.l.nextraargs;
   lua_Integer n;
   if (tointegerns(rc, &n)) {  /* integral value? */
@@ -328,9 +328,9 @@ static int getnumargs (lua_State *L, CallInfo *ci, Table *h) {
     return ci->u.l.nextraargs;
   else {
     TValue res;
-    if (luaH_getshortstr(h, luaS_new(L, "n"), &res) != LUA_VNUMINT ||
+    if (lua_table_getshortstr(h, lua_string_new(L, "n"), &res) != LUA_VNUMINT ||
         l_castS2U(ivalue(&res)) > cast_uint(INT_MAX/2))
-      luaG_runerror(L, "vararg table has no proper 'n'");
+      lua_debug_runerror(L, "vararg table has no proper 'n'");
     return cast_int(ivalue(&res));
   }
 }
@@ -340,7 +340,7 @@ static int getnumargs (lua_State *L, CallInfo *ci, Table *h) {
 ** Get 'wanted' vararg arguments and put them in 'where'. 'vatab' is
 ** the register of the vararg table or -1 if there is no vararg table.
 */
-void luaT_getvarargs (lua_State *L, CallInfo *ci, StkId where, int wanted,
+void lua_tm_getvarargs (lua_State *L, CallInfo *ci, StkId where, int wanted,
                                     int vatab) {
   Table *h = (vatab < 0) ? NULL : hvalue(s2v(ci->func.p + vatab + 1));
   int nargs = getnumargs(L, ci, h);  /* number of available vararg args. */
@@ -358,7 +358,7 @@ void luaT_getvarargs (lua_State *L, CallInfo *ci, StkId where, int wanted,
   }
   else {  /* get vararg values from vararg table */
     for (i = 0; i < touse; i++) {
-      lu_byte tag = luaH_getint(h, i + 1, s2v(where + i));
+      lu_byte tag = lua_table_getint(h, i + 1, s2v(where + i));
       if (tagisempty(tag))
        setnilvalue2s(where + i);
     }

@@ -54,7 +54,7 @@ static int auxresume (lua_State *L, lua_State *co, int narg) {
 }
 
 
-static int luaB_coresume (lua_State *L) {
+static int lua_coro_resume (lua_State *L) {
   lua_State *co = getco(L);
   int r;
   r = auxresume(L, co, lua_gettop(L) - 1);
@@ -71,7 +71,7 @@ static int luaB_coresume (lua_State *L) {
 }
 
 
-static int luaB_auxwrap (lua_State *L) {
+static int lua_coro_auxwrap (lua_State *L) {
   lua_State *co = lua_tothread(L, lua_upvalueindex(1));
   int r = auxresume(L, co, lua_gettop(L));
   if (l_unlikely(r < 0)) {  /* error? */
@@ -93,7 +93,7 @@ static int luaB_auxwrap (lua_State *L) {
 }
 
 
-static int luaB_cocreate (lua_State *L) {
+static int lua_coro_create (lua_State *L) {
   lua_State *NL;
   luaL_checktype(L, 1, LUA_TFUNCTION);
   NL = lua_newthread(L);
@@ -103,14 +103,14 @@ static int luaB_cocreate (lua_State *L) {
 }
 
 
-static int luaB_cowrap (lua_State *L) {
-  luaB_cocreate(L);
-  lua_pushcclosure(L, luaB_auxwrap, 1);
+static int lua_coro_wrap (lua_State *L) {
+  lua_coro_create(L);
+  lua_pushcclosure(L, lua_coro_auxwrap, 1);
   return 1;
 }
 
 
-static int luaB_yield (lua_State *L) {
+static int lua_coro_yield (lua_State *L) {
   return lua_yield(L, lua_gettop(L));
 }
 
@@ -147,7 +147,7 @@ static int auxstatus (lua_State *L, lua_State *co) {
 }
 
 
-static int luaB_costatus (lua_State *L) {
+static int lua_coro_status (lua_State *L) {
   lua_State *co = getco(L);
   lua_pushstring(L, statname[auxstatus(L, co)]);
   return 1;
@@ -159,21 +159,21 @@ static lua_State *getoptco (lua_State *L) {
 }
 
 
-static int luaB_yieldable (lua_State *L) {
+static int lua_coro_isyieldable (lua_State *L) {
   lua_State *co = getoptco(L);
   lua_pushboolean(L, lua_isyieldable(co));
   return 1;
 }
 
 
-static int luaB_corunning (lua_State *L) {
+static int lua_coro_running (lua_State *L) {
   int ismain = lua_pushthread(L);
   lua_pushboolean(L, ismain);
   return 2;
 }
 
 
-static int luaB_close (lua_State *L) {
+static int lua_coro_close (lua_State *L) {
   lua_State *co = getoptco(L);
   int status = auxstatus(L, co);
   switch (status) {
@@ -205,14 +205,14 @@ static int luaB_close (lua_State *L) {
 
 
 static const luaL_Reg co_funcs[] = {
-  {"create", luaB_cocreate},
-  {"resume", luaB_coresume},
-  {"running", luaB_corunning},
-  {"status", luaB_costatus},
-  {"wrap", luaB_cowrap},
-  {"yield", luaB_yield},
-  {"isyieldable", luaB_yieldable},
-  {"close", luaB_close},
+  {"create", lua_coro_create},
+  {"resume", lua_coro_resume},
+  {"running", lua_coro_running},
+  {"status", lua_coro_status},
+  {"wrap", lua_coro_wrap},
+  {"yield", lua_coro_yield},
+  {"isyieldable", lua_coro_isyieldable},
+  {"close", lua_coro_close},
   {NULL, NULL}
 };
 

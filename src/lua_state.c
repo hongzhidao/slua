@@ -58,7 +58,7 @@
 ** objects (GCtotalobjs - GCdebt) invariant and avoiding overflows in
 ** 'GCtotalobjs'.
 */
-void luaE_setdebt (global_State *g, l_mem debt) {
+void lua_state_setdebt (global_State *g, l_mem debt) {
   l_mem tb = gettotalbytes(g);
   lua_assert(tb > 0);
   if (debt > MAX_LMEM - tb)
@@ -68,12 +68,12 @@ void luaE_setdebt (global_State *g, l_mem debt) {
 }
 
 
-CallInfo *luaE_extendCI (lua_State *L, int err) {
+CallInfo *lua_state_extendCI (lua_State *L, int err) {
   CallInfo *ci;
-  ci = luaM_reallocvector(L, NULL, 0, 1, CallInfo);
+  ci = lua_mem_reallocvector(L, NULL, 0, 1, CallInfo);
   if (l_unlikely(ci == NULL)) {  /* allocation failed? */
     if (err)
-      luaM_error(L);  /* raise the error */
+      lua_mem_error(L);  /* raise the error */
     return NULL;  /* else only report it */
   }
   ci->next = L->ci->next;
@@ -96,7 +96,7 @@ static void freeCI (lua_State *L) {
   ci->next = NULL;
   while ((ci = next) != NULL) {
     next = ci->next;
-    luaM_free(L, ci);
+    lua_mem_free(L, ci);
     L->nci--;
   }
 }
@@ -106,7 +106,7 @@ static void freeCI (lua_State *L) {
 ** free half of the CallInfo structures not in use by a thread,
 ** keeping the first one.
 */
-void luaE_shrinkCI (lua_State *L) {
+void lua_state_shrinkCI (lua_State *L) {
   CallInfo *ci = L->ci->next;  /* first free CallInfo */
   CallInfo *next;
   if (ci == NULL)
@@ -115,7 +115,7 @@ void luaE_shrinkCI (lua_State *L) {
     CallInfo *next2 = next->next;  /* next's next */
     ci->next = next2;  /* remove next from the list */
     L->nci--;
-    luaM_free(L, next);  /* free next */
+    lua_mem_free(L, next);  /* free next */
     if (next2 == NULL)
       break;  /* no more elements */
     else {
@@ -133,18 +133,18 @@ void luaE_shrinkCI (lua_State *L) {
 ** not much larger, does not report an error (to allow overflow
 ** handling to work).
 */
-void luaE_checkcstack (lua_State *L) {
+void lua_state_checkcstack (lua_State *L) {
   if (getCcalls(L) == LUAI_MAXCCALLS)
-    luaG_runerror(L, "C stack overflow");
+    lua_debug_runerror(L, "C stack overflow");
   else if (getCcalls(L) >= (LUAI_MAXCCALLS / 10 * 11))
-    luaD_errerr(L);  /* error while handling stack error */
+    lua_do_errerr(L);  /* error while handling stack error */
 }
 
 
-LUAI_FUNC void luaE_incCstack (lua_State *L) {
+LUAI_FUNC void lua_state_incCstack (lua_State *L) {
   L->nCcalls++;
   if (l_unlikely(getCcalls(L) >= LUAI_MAXCCALLS))
-    luaE_checkcstack(L);
+    lua_state_checkcstack(L);
 }
 
 
@@ -163,7 +163,7 @@ static void resetCI (lua_State *L) {
 static void stack_init (lua_State *L1, lua_State *L) {
   int i;
   /* initialize stack array */
-  L1->stack.p = luaM_newvector(L, BASIC_STACK_SIZE + EXTRA_STACK, StackValue);
+  L1->stack.p = lua_mem_newvector(L, BASIC_STACK_SIZE + EXTRA_STACK, StackValue);
   L1->tbclist.p = L1->stack.p;
   for (i = 0; i < BASIC_STACK_SIZE + EXTRA_STACK; i++)
     setnilvalue2s(L1->stack.p + i);  /* erase new stack */
@@ -181,7 +181,7 @@ static void freestack (lua_State *L) {
   freeCI(L);
   lua_assert(L->nci == 0);
   /* free stack */
-  luaM_freearray(L, L->stack.p, cast_sizet(stacksize(L) + EXTRA_STACK));
+  lua_mem_freearray(L, L->stack.p, cast_sizet(stacksize(L) + EXTRA_STACK));
 }
 
 
@@ -191,18 +191,18 @@ static void freestack (lua_State *L) {
 static void init_registry (lua_State *L, global_State *g) {
   /* create registry */
   TValue aux;
-  Table *registry = luaH_new(L);
+  Table *registry = lua_table_new(L);
   sethvalue(L, &g->l_registry, registry);
-  luaH_resize(L, registry, LUA_RIDX_LAST, 0);
+  lua_table_resize(L, registry, LUA_RIDX_LAST, 0);
   /* registry[1] = false */
   setbfvalue(&aux);
-  luaH_setint(L, registry, 1, &aux);
+  lua_table_setint(L, registry, 1, &aux);
   /* registry[LUA_RIDX_MAINTHREAD] = L */
   setthvalue(L, &aux, L);
-  luaH_setint(L, registry, LUA_RIDX_MAINTHREAD, &aux);
+  lua_table_setint(L, registry, LUA_RIDX_MAINTHREAD, &aux);
   /* registry[LUA_RIDX_GLOBALS] = new table (table of globals) */
-  sethvalue(L, &aux, luaH_new(L));
-  luaH_setint(L, registry, LUA_RIDX_GLOBALS, &aux);
+  sethvalue(L, &aux, lua_table_new(L));
+  lua_table_setint(L, registry, LUA_RIDX_GLOBALS, &aux);
 }
 
 
@@ -213,9 +213,9 @@ static void f_luaopen (lua_State *L, void *ud) {
   global_State *g = G(L);
   UNUSED(ud);
   stack_init(L, L);  /* init stack */
-  luaS_init(L);
-  luaT_init(L);
-  luaX_init(L);
+  lua_string_init(L);
+  lua_tm_init(L);
+  lua_lex_init(L);
   init_registry(L, g);
   g->gcstp = 0;  /* allow gc */
   setnilvalue(&g->nilvalue);  /* now state is complete */
@@ -248,7 +248,7 @@ static void preinit_thread (lua_State *L, global_State *g) {
 }
 
 
-lu_mem luaE_threadsize (lua_State *L) {
+lu_mem lua_state_threadsize (lua_State *L) {
   lu_mem sz = cast(lu_mem, sizeof(LX))
             + cast_uint(L->nci) * sizeof(CallInfo);
   if (L->stack.p != NULL)
@@ -260,15 +260,15 @@ lu_mem luaE_threadsize (lua_State *L) {
 static void close_state (lua_State *L) {
   global_State *g = G(L);
   if (!completestate(g))  /* closing a partially built state? */
-    luaC_freeallobjects(L);  /* just collect its objects */
+    lua_gc_freeallobjects(L);  /* just collect its objects */
   else {  /* closing a fully built state */
     resetCI(L);
-    luaD_closeprotected(L, 1, LUA_OK);  /* close all upvalues */
+    lua_do_closeprotected(L, 1, LUA_OK);  /* close all upvalues */
     L->top.p = L->stack.p + 1;  /* empty the stack to run finalizers */
-    luaC_freeallobjects(L);  /* collect all objects */
+    lua_gc_freeallobjects(L);  /* collect all objects */
     luai_userstateclose(L);
   }
-  luaM_freearray(L, G(L)->strt.hash, cast_sizet(G(L)->strt.size));
+  lua_mem_freearray(L, G(L)->strt.hash, cast_sizet(G(L)->strt.size));
   freestack(L);
   lua_assert(gettotalbytes(g) == sizeof(global_State));
   (*g->frealloc)(g->ud, g, sizeof(global_State), 0);  /* free main block */
@@ -280,9 +280,9 @@ LUA_API lua_State *lua_newthread (lua_State *L) {
   GCObject *o;
   lua_State *L1;
   lua_lock(L);
-  luaC_checkGC(L);
+  lua_gc_checkGC(L);
   /* create new thread */
-  o = luaC_newobjdt(L, LUA_TTHREAD, sizeof(LX), offsetof(LX, l));
+  o = lua_gc_newobjdt(L, LUA_TTHREAD, sizeof(LX), offsetof(LX, l));
   L1 = gco2th(o);
   /* anchor it on L stack */
   setthvalue2s(L, L->top.p, L1);
@@ -302,26 +302,26 @@ LUA_API lua_State *lua_newthread (lua_State *L) {
 }
 
 
-void luaE_freethread (lua_State *L, lua_State *L1) {
+void lua_state_freethread (lua_State *L, lua_State *L1) {
   LX *l = fromstate(L1);
-  luaF_closeupval(L1, L1->stack.p);  /* close all upvalues */
+  lua_func_closeupval(L1, L1->stack.p);  /* close all upvalues */
   lua_assert(L1->openupval == NULL);
   luai_userstatefree(L, L1);
   freestack(L1);
-  luaM_free(L, l);
+  lua_mem_free(L, l);
 }
 
 
-TStatus luaE_resetthread (lua_State *L, TStatus status) {
+TStatus lua_state_resetthread (lua_State *L, TStatus status) {
   resetCI(L);
   if (status == LUA_YIELD)
     status = LUA_OK;
-  status = luaD_closeprotected(L, 1, status);
+  status = lua_do_closeprotected(L, 1, status);
   if (status != LUA_OK)  /* errors? */
-    luaD_seterrorobj(L, status, L->stack.p + 1);
+    lua_do_seterrorobj(L, status, L->stack.p + 1);
   else  /* keep in the stack only the fake function-entry for basic ci */
     L->top.p = L->stack.p + 1;
-  luaD_reallocstack(L, cast_int(L->ci->top.p - L->stack.p), 0);
+  lua_do_reallocstack(L, cast_int(L->ci->top.p - L->stack.p), 0);
   return status;
 }
 
@@ -331,13 +331,13 @@ LUA_API int lua_closethread (lua_State *L, lua_State *from) {
   lua_lock(L);
   if (L != from) {  /* closing another coroutine? */
     L->nCcalls = (from) ? getCcalls(from) : 0;
-    status = luaE_resetthread(L, L->status);
+    status = lua_state_resetthread(L, L->status);
   }
   else {  /* closing itself */
     if (!yieldable(L))
-      luaG_runerror(L, "cannot close self when non-yieldable");
-    status = luaE_resetthread(L, L->status);
-    luaD_throw(L, status);  /* jump back to 'resume' */
+      lua_debug_runerror(L, "cannot close self when non-yieldable");
+    status = lua_state_resetthread(L, L->status);
+    lua_do_throw(L, status);  /* jump back to 'resume' */
   }
   lua_unlock(L);
   return APIstatus(status);
@@ -353,7 +353,7 @@ LUA_API lua_State *lua_newstate (lua_Alloc f, void *ud, unsigned seed) {
   L = &g->mainth.l;
   L->tt = LUA_VTHREAD;
   g->currentwhite = bitmask(WHITE0BIT);
-  L->marked = luaC_white(g);
+  L->marked = lua_gc_white(g);
   preinit_thread(L, g);
   g->allgc = obj2gco(L);  /* by now, only object is the main thread */
   L->next = NULL;
@@ -390,7 +390,7 @@ LUA_API lua_State *lua_newstate (lua_Alloc f, void *ud, unsigned seed) {
   setgcparam(g, MINORMAJOR, LUAI_MINORMAJOR);
   setgcparam(g, MAJORMINOR, LUAI_MAJORMINOR);
   for (i=0; i < LUA_NUMTYPES; i++) g->mt[i] = NULL;
-  if (luaD_rawrunprotected(L, f_luaopen, NULL) != LUA_OK) {
+  if (lua_do_rawrunprotected(L, f_luaopen, NULL) != LUA_OK) {
     /* memory allocation error: free partial state */
     close_state(L);
     L = NULL;
@@ -406,7 +406,7 @@ LUA_API void lua_close (lua_State *L) {
 }
 
 
-void luaE_warning (lua_State *L, const char *msg, int tocont) {
+void lua_state_warning (lua_State *L, const char *msg, int tocont) {
   lua_WarnFunction wf = G(L)->warnf;
   if (wf != NULL)
     wf(G(L)->ud_warn, msg, tocont);
@@ -416,16 +416,16 @@ void luaE_warning (lua_State *L, const char *msg, int tocont) {
 /*
 ** Generate a warning from an error message
 */
-void luaE_warnerror (lua_State *L, const char *where) {
+void lua_state_warnerror (lua_State *L, const char *where) {
   TValue *errobj = s2v(L->top.p - 1);  /* error object */
   const char *msg = (ttisstring(errobj))
                   ? getstr(tsvalue(errobj))
                   : "error object is not a string";
   /* produce warning "error in %s (%s)" (where, msg) */
-  luaE_warning(L, "error in ", 1);
-  luaE_warning(L, where, 1);
-  luaE_warning(L, " (", 1);
-  luaE_warning(L, msg, 1);
-  luaE_warning(L, ")", 0);
+  lua_state_warning(L, "error in ", 1);
+  lua_state_warning(L, where, 1);
+  lua_state_warning(L, " (", 1);
+  lua_state_warning(L, msg, 1);
+  lua_state_warning(L, ")", 0);
 }
 

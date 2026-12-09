@@ -46,7 +46,7 @@ typedef struct CallInfo CallInfo;
 ** 'finobjrold' -> NULL: really old       """".
 **
 ** All lists can contain elements older than their main ages, due
-** to 'luaC_checkfinalizer' and 'udata2finalize', which move
+** to 'lua_gc_checkfinalizer' and 'udata2finalize', which move
 ** objects between the normal lists and the "marked for finalization"
 ** lists. Moreover, barriers can age young objects in young lists as
 ** OLD0, which then become OLD1. However, a list never contains
@@ -231,7 +231,7 @@ struct CallInfo {
 
 /* call is running a C function (still in first 16 bits) */
 #define CIST_C		(1u << (CIST_RECST + 3))
-/* call is on a fresh "luaV_execute" frame */
+/* call is on a fresh "lua_vm_execute" frame */
 #define CIST_FRESH	(cast(l_uint32, CIST_C) << 1)
 /* function is closing tbc variables */
 #define CIST_CLSRET	(CIST_FRESH << 1)
@@ -435,16 +435,16 @@ union GCUnion {
 #define gettotalbytes(g)	((g)->GCtotalbytes - (g)->GCdebt)
 
 
-LUAI_FUNC void luaE_setdebt (global_State *g, l_mem debt);
-LUAI_FUNC void luaE_freethread (lua_State *L, lua_State *L1);
-LUAI_FUNC lu_mem luaE_threadsize (lua_State *L);
-LUAI_FUNC CallInfo *luaE_extendCI (lua_State *L, int err);
-LUAI_FUNC void luaE_shrinkCI (lua_State *L);
-LUAI_FUNC void luaE_checkcstack (lua_State *L);
-LUAI_FUNC void luaE_incCstack (lua_State *L);
-LUAI_FUNC void luaE_warning (lua_State *L, const char *msg, int tocont);
-LUAI_FUNC void luaE_warnerror (lua_State *L, const char *where);
-LUAI_FUNC TStatus luaE_resetthread (lua_State *L, TStatus status);
+LUAI_FUNC void lua_state_setdebt (global_State *g, l_mem debt);
+LUAI_FUNC void lua_state_freethread (lua_State *L, lua_State *L1);
+LUAI_FUNC lu_mem lua_state_threadsize (lua_State *L);
+LUAI_FUNC CallInfo *lua_state_extendCI (lua_State *L, int err);
+LUAI_FUNC void lua_state_shrinkCI (lua_State *L);
+LUAI_FUNC void lua_state_checkcstack (lua_State *L);
+LUAI_FUNC void lua_state_incCstack (lua_State *L);
+LUAI_FUNC void lua_state_warning (lua_State *L, const char *msg, int tocont);
+LUAI_FUNC void lua_state_warnerror (lua_State *L, const char *where);
+LUAI_FUNC TStatus lua_state_resetthread (lua_State *L, TStatus status);
 
 
 #endif

@@ -99,7 +99,7 @@ typedef struct lua_longjmp {
 #endif							/* } */
 
 
-void luaD_seterrorobj (lua_State *L, TStatus errcode, StkId oldtop) {
+void lua_do_seterrorobj (lua_State *L, TStatus errcode, StkId oldtop) {
   if (errcode == LUA_ERRMEM) {  /* memory error? */
     setsvalue2s(L, oldtop, G(L)->memerrmsg); /* reuse preregistered msg. */
   }
@@ -112,7 +112,7 @@ void luaD_seterrorobj (lua_State *L, TStatus errcode, StkId oldtop) {
 }
 
 
-l_noret luaD_throw (lua_State *L, TStatus errcode) {
+l_noret lua_do_throw (lua_State *L, TStatus errcode) {
   if (L->errorJmp) {  /* thread has an error handler? */
     L->errorJmp->status = errcode;  /* set status */
     LUAI_THROW(L, L->errorJmp);  /* jump to it */
@@ -120,11 +120,11 @@ l_noret luaD_throw (lua_State *L, TStatus errcode) {
   else {  /* thread has no error handler */
     global_State *g = G(L);
     lua_State *mainth = mainthread(g);
-    errcode = luaE_resetthread(L, errcode);  /* close all upvalues */
+    errcode = lua_state_resetthread(L, errcode);  /* close all upvalues */
     L->status = errcode;
     if (mainth->errorJmp) {  /* main thread has a handler? */
       setobjs2s(L, mainth->top.p++, L->top.p - 1);  /* copy error obj. */
-      luaD_throw(mainth, errcode);  /* re-throw in main thread */
+      lua_do_throw(mainth, errcode);  /* re-throw in main thread */
     }
     else {  /* no handler at all; abort */
       if (g->panic) {  /* panic function? */
@@ -137,7 +137,7 @@ l_noret luaD_throw (lua_State *L, TStatus errcode) {
 }
 
 
-TStatus luaD_rawrunprotected (lua_State *L, Pfunc f, void *ud) {
+TStatus lua_do_rawrunprotected (lua_State *L, Pfunc f, void *ud) {
   l_uint32 oldnCcalls = L->nCcalls;
   lua_longjmp lj;
   lj.status = LUA_OK;
@@ -192,11 +192,11 @@ TStatus luaD_rawrunprotected (lua_State *L, Pfunc f, void *ud) {
 
 
 /* raise a stack error while running the message handler */
-l_noret luaD_errerr (lua_State *L) {
-  TString *msg = luaS_newliteral(L, "error in error handling");
+l_noret lua_do_errerr (lua_State *L) {
+  TString *msg = lua_string_newliteral(L, "error in error handling");
   setsvalue2s(L, L->top.p, msg);
   L->top.p++;  /* assume EXTRA_STACK */
-  luaD_throw(L, LUA_ERRERR);
+  lua_do_throw(L, LUA_ERRERR);
 }
 
 
@@ -205,17 +205,17 @@ l_noret luaD_errerr (lua_State *L) {
 ** as a finalizer): At least BASIC_STACK_SIZE in the Lua stack, two
 ** available CallInfos, and two "slots" in the C stack.
 */
-int luaD_checkminstack (lua_State *L) {
+int lua_do_checkminstack (lua_State *L) {
   if (getCcalls(L) >= LUAI_MAXCCALLS - 2)
     return 0;  /* not enough C-stack slots */
-  if (L->ci->next == NULL && luaE_extendCI(L, 0) == NULL)
+  if (L->ci->next == NULL && lua_state_extendCI(L, 0) == NULL)
     return 0;  /* unable to allocate first ci */
-  if (L->ci->next->next == NULL && luaE_extendCI(L, 0) == NULL)
+  if (L->ci->next->next == NULL && lua_state_extendCI(L, 0) == NULL)
     return 0;  /* unable to allocate second ci */
   if (L->stack_last.p - L->top.p >= BASIC_STACK_SIZE)
     return 1;  /* enough (BASIC_STACK_SIZE) free slots in the Lua stack */
   else  /* try to grow stack to a size with enough free slots */
-    return luaD_growstack(L, BASIC_STACK_SIZE, 0);
+    return lua_do_growstack(L, BASIC_STACK_SIZE, 0);
 }
 
 
@@ -266,7 +266,7 @@ static void correctstack (lua_State *L, StkId oldstack) {
     ci->top.p = restorestack(L, ci->top.offset);
     ci->func.p = restorestack(L, ci->func.offset);
     if (isLua(ci))
-      ci->u.l.trap = 1;  /* signal to update 'trap' in 'luaV_execute' */
+      ci->u.l.trap = 1;  /* signal to update 'trap' in 'lua_vm_execute' */
   }
 }
 
@@ -296,7 +296,7 @@ static void correctstack (lua_State *L, StkId oldstack) {
     ci->top.p = ci->top.p - oldstack + newstack;
     ci->func.p = ci->func.p - oldstack + newstack;
     if (isLua(ci))
-      ci->u.l.trap = 1;  /* signal to update 'trap' in 'luaV_execute' */
+      ci->u.l.trap = 1;  /* signal to update 'trap' in 'lua_vm_execute' */
   }
 }
 #endif
@@ -307,7 +307,7 @@ static void correctstack (lua_State *L, StkId oldstack) {
 ** In case of allocation error, raise an error or return false according
 ** to 'raiseerror'.
 */
-int luaD_reallocstack (lua_State *L, int newsize, int raiseerror) {
+int lua_do_reallocstack (lua_State *L, int newsize, int raiseerror) {
   int oldsize = stacksize(L);
   int i;
   StkId newstack;
@@ -316,13 +316,13 @@ int luaD_reallocstack (lua_State *L, int newsize, int raiseerror) {
   lua_assert(newsize <= MAXSTACK || newsize == ERRORSTACKSIZE);
   relstack(L);  /* change pointers to offsets */
   G(L)->gcstopem = 1;  /* stop emergency collection */
-  newstack = luaM_reallocvector(L, oldstack, oldsize + EXTRA_STACK,
+  newstack = lua_mem_reallocvector(L, oldstack, oldsize + EXTRA_STACK,
                                    newsize + EXTRA_STACK, StackValue);
   G(L)->gcstopem = oldgcstop;  /* restore emergency collection */
   if (l_unlikely(newstack == NULL)) {  /* reallocation failed? */
     correctstack(L, oldstack);  /* change offsets back to pointers */
     if (raiseerror)
-      luaM_error(L);
+      lua_mem_error(L);
     else return 0;  /* do not raise an error */
   }
   L->stack.p = newstack;
@@ -338,7 +338,7 @@ int luaD_reallocstack (lua_State *L, int newsize, int raiseerror) {
 ** Try to grow the stack by at least 'n' elements. When 'raiseerror'
 ** is true, raises any error; otherwise, return 0 in case of errors.
 */
-int luaD_growstack (lua_State *L, int n, int raiseerror) {
+int lua_do_growstack (lua_State *L, int n, int raiseerror) {
   int size = stacksize(L);
   if (l_unlikely(size > MAXSTACK)) {
     /* if stack is larger than maximum, thread is already using the
@@ -346,7 +346,7 @@ int luaD_growstack (lua_State *L, int n, int raiseerror) {
        a stack error; cannot grow further than that. */
     lua_assert(stacksize(L) == ERRORSTACKSIZE);
     if (raiseerror)
-      luaD_errerr(L);  /* stack error inside message handler */
+      lua_do_errerr(L);  /* stack error inside message handler */
     return 0;  /* if not 'raiseerror', just signal it */
   }
   else if (n < MAXSTACK) {  /* avoids arithmetic overflows */
@@ -357,13 +357,13 @@ int luaD_growstack (lua_State *L, int n, int raiseerror) {
     if (newsize < needed)  /* but must respect what was asked for */
       newsize = needed;
     if (l_likely(newsize <= MAXSTACK))
-      return luaD_reallocstack(L, newsize, raiseerror);
+      return lua_do_reallocstack(L, newsize, raiseerror);
   }
   /* else stack overflow */
   /* add extra size to be able to handle the error message */
-  luaD_reallocstack(L, ERRORSTACKSIZE, raiseerror);
+  lua_do_reallocstack(L, ERRORSTACKSIZE, raiseerror);
   if (raiseerror)
-    luaG_runerror(L, "stack overflow");
+    lua_debug_runerror(L, "stack overflow");
   return 0;
 }
 
@@ -396,18 +396,18 @@ static int stackinuse (lua_State *L) {
 ** stacksize (equal to ERRORSTACKSIZE in this case), and so the stack
 ** will be reduced to a "regular" size.
 */
-void luaD_shrinkstack (lua_State *L) {
+void lua_do_shrinkstack (lua_State *L) {
   int inuse = stackinuse(L);
   int max = (inuse > MAXSTACK / 3) ? MAXSTACK : inuse * 3;
   /* if thread is currently not handling a stack overflow and its
      size is larger than maximum "reasonable" size, shrink it */
   if (inuse <= MAXSTACK && stacksize(L) > max) {
     int nsize = (inuse > MAXSTACK / 2) ? MAXSTACK : inuse * 2;
-    luaD_reallocstack(L, nsize, 0);  /* ok if that fails */
+    lua_do_reallocstack(L, nsize, 0);  /* ok if that fails */
   }
   else  /* don't change stack */
     condmovestack(L,(void)0,(void)0);  /* (change only for debugging) */
-  luaE_shrinkCI(L);  /* shrink CI list */
+  lua_state_shrinkCI(L);  /* shrink CI list */
 }
 
 /* }================================================================== */
@@ -418,7 +418,7 @@ void luaD_shrinkstack (lua_State *L) {
 ** called. (Both 'L->hook' and 'L->hookmask', which trigger this
 ** function, can be changed asynchronously by signals.)
 */
-void luaD_hook (lua_State *L, int event, int line,
+void lua_do_hook (lua_State *L, int event, int line,
                               int ftransfer, int ntransfer) {
   lua_Hook hook = L->hook;
   if (hook && L->allowhook) {  /* make sure there is a hook */
@@ -433,7 +433,7 @@ void luaD_hook (lua_State *L, int event, int line,
     L->transferinfo.ntransfer = ntransfer;
     if (isLua(ci) && L->top.p < ci->top.p)
       L->top.p = ci->top.p;  /* protect entire activation register */
-    luaD_checkstack(L, LUA_MINSTACK);  /* ensure minimum stack size */
+    lua_do_checkstack(L, LUA_MINSTACK);  /* ensure minimum stack size */
     if (ci->top.p < L->top.p + LUA_MINSTACK)
       ci->top.p = L->top.p + LUA_MINSTACK;
     L->allowhook = 0;  /* cannot call hooks inside a hook */
@@ -455,14 +455,14 @@ void luaD_hook (lua_State *L, int event, int line,
 ** whenever 'hookmask' is not zero, so it checks whether call hooks are
 ** active.
 */
-void luaD_hookcall (lua_State *L, CallInfo *ci) {
+void lua_do_hookcall (lua_State *L, CallInfo *ci) {
   L->oldpc = 0;  /* set 'oldpc' for new function */
   if (L->hookmask & LUA_MASKCALL) {  /* is call hook on? */
     int event = (ci->callstatus & CIST_TAIL) ? LUA_HOOKTAILCALL
                                              : LUA_HOOKCALL;
     Proto *p = ci_func(ci)->p;
     ci->u.l.savedpc++;  /* hooks assume 'pc' is already incremented */
-    luaD_hook(L, event, -1, 1, p->numparams);
+    lua_do_hook(L, event, -1, 1, p->numparams);
     ci->u.l.savedpc--;  /* correct 'pc' */
   }
 }
@@ -485,7 +485,7 @@ static void rethook (lua_State *L, CallInfo *ci, int nres) {
     }
     ci->func.p += delta;  /* if vararg, back to virtual 'func' */
     ftransfer = cast_int(firstres - ci->func.p);
-    luaD_hook(L, LUA_HOOKRET, -1, ftransfer, nres);  /* call it */
+    lua_do_hook(L, LUA_HOOKRET, -1, ftransfer, nres);  /* call it */
     ci->func.p -= delta;
   }
   if (isLua(ci = ci->previous))
@@ -495,7 +495,7 @@ static void rethook (lua_State *L, CallInfo *ci, int nres) {
 
 /*
 ** Check whether 'func' has a '__call' metafield. If so, put it in the
-** stack, below original 'func', so that 'luaD_precall' can call it.
+** stack, below original 'func', so that 'lua_do_precall' can call it.
 ** Raise an error if there is no '__call' metafield.
 ** Bits CIST_CCMT in status count how many _call metamethods were
 ** invoked and how many corresponding extra arguments were pushed.
@@ -505,15 +505,15 @@ static void rethook (lua_State *L, CallInfo *ci, int nres) {
 static unsigned tryfuncTM (lua_State *L, StkId func, unsigned status) {
   const TValue *tm;
   StkId p;
-  tm = luaT_gettmbyobj(L, s2v(func), TM_CALL);
+  tm = lua_tm_gettmbyobj(L, s2v(func), TM_CALL);
   if (l_unlikely(ttisnil(tm)))  /* no metamethod? */
-    luaG_callerror(L, s2v(func));
+    lua_debug_callerror(L, s2v(func));
   for (p = L->top.p; p > func; p--)  /* open space for metamethod */
     setobjs2s(L, p, p-1);
   L->top.p++;  /* stack space pre-allocated by the caller */
   setobj2s(L, func, tm);  /* metamethod is the new function to be called */
   if ((status & MAX_CCMT) == MAX_CCMT)  /* is counter full? */
-    luaG_runerror(L, "'__call' chain too long");
+    lua_debug_runerror(L, "'__call' chain too long");
   return status + (1u << CIST_CCMT);  /* increment counter */
 }
 
@@ -561,7 +561,7 @@ l_sinline void moveresults (lua_State *L, StkId res, int nres,
       if (fwanted & CIST_TBC) {  /* to-be-closed variables? */
         L->ci->u2.nres = nres;
         L->ci->callstatus |= CIST_CLSRET;  /* in case of yields */
-        res = luaF_close(L, res, CLOSEKTOP, 1);
+        res = lua_func_close(L, res, CLOSEKTOP, 1);
         L->ci->callstatus &= ~CIST_CLSRET;
         if (L->hookmask) {  /* if needed, call hook after '__close's */
           ptrdiff_t savedres = savestack(L, res);
@@ -584,7 +584,7 @@ l_sinline void moveresults (lua_State *L, StkId res, int nres,
 ** info. If function has to close variables, hook must be called after
 ** that.
 */
-void luaD_poscall (lua_State *L, CallInfo *ci, int nres) {
+void lua_do_poscall (lua_State *L, CallInfo *ci, int nres) {
   l_uint32 fwanted = ci->callstatus & (CIST_TBC | CIST_NRESULTS);
   if (l_unlikely(L->hookmask) && !(fwanted & CIST_TBC))
     rethook(L, ci, nres);
@@ -598,7 +598,7 @@ void luaD_poscall (lua_State *L, CallInfo *ci, int nres) {
 
 
 
-#define next_ci(L)  (L->ci->next ? L->ci->next : luaE_extendCI(L, 1))
+#define next_ci(L)  (L->ci->next ? L->ci->next : lua_state_extendCI(L, 1))
 
 
 /*
@@ -631,13 +631,13 @@ l_sinline int precallC (lua_State *L, StkId func, unsigned status,
   lua_assert(ci->top.p <= L->stack_last.p);
   if (l_unlikely(L->hookmask & LUA_MASKCALL)) {
     int narg = cast_int(L->top.p - func) - 1;
-    luaD_hook(L, LUA_HOOKCALL, -1, 1, narg);
+    lua_do_hook(L, LUA_HOOKCALL, -1, 1, narg);
   }
   lua_unlock(L);
   n = (*f)(L);  /* do the actual call */
   lua_lock(L);
   api_checknelems(L, n);
-  luaD_poscall(L, ci, n);
+  lua_do_poscall(L, ci, n);
   return n;
 }
 
@@ -648,7 +648,7 @@ l_sinline int precallC (lua_State *L, StkId func, unsigned status,
 ** (so that it includes the function itself). Return the number of
 ** results, if it was a C function, or -1 for a Lua function.
 */
-int luaD_pretailcall (lua_State *L, CallInfo *ci, StkId func,
+int lua_do_pretailcall (lua_State *L, CallInfo *ci, StkId func,
                                     int narg1, int delta) {
   unsigned status = LUA_MULTRET + 1;
  retry:
@@ -696,7 +696,7 @@ int luaD_pretailcall (lua_State *L, CallInfo *ci, StkId func,
 ** returns NULL, with all the results on the stack, starting at the
 ** original function position.
 */
-CallInfo *luaD_precall (lua_State *L, StkId func, int nresults) {
+CallInfo *lua_do_precall (lua_State *L, StkId func, int nresults) {
   unsigned status = cast_uint(nresults + 1);
   lua_assert(status <= MAXRESULTS + 1);
  retry:
@@ -735,7 +735,7 @@ CallInfo *luaD_precall (lua_State *L, StkId func, int nresults) {
 ** number of recursive invocations in the C stack) or nyci (the same
 ** plus increment number of non-yieldable calls).
 ** This function can be called with some use of EXTRA_STACK, so it should
-** check the stack before doing anything else. 'luaD_precall' already
+** check the stack before doing anything else. 'lua_do_precall' already
 ** does that.
 */
 l_sinline void ccall (lua_State *L, StkId func, int nResults, l_uint32 inc) {
@@ -743,11 +743,11 @@ l_sinline void ccall (lua_State *L, StkId func, int nResults, l_uint32 inc) {
   L->nCcalls += inc;
   if (l_unlikely(getCcalls(L) >= LUAI_MAXCCALLS)) {
     checkstackp(L, 0, func);  /* free any use of EXTRA_STACK */
-    luaE_checkcstack(L);
+    lua_state_checkcstack(L);
   }
-  if ((ci = luaD_precall(L, func, nResults)) != NULL) {  /* Lua function? */
+  if ((ci = lua_do_precall(L, func, nResults)) != NULL) {  /* Lua function? */
     ci->callstatus |= CIST_FRESH;  /* mark that it is a "fresh" execute */
-    luaV_execute(L, ci);  /* call it */
+    lua_vm_execute(L, ci);  /* call it */
   }
   L->nCcalls -= inc;
 }
@@ -756,15 +756,15 @@ l_sinline void ccall (lua_State *L, StkId func, int nResults, l_uint32 inc) {
 /*
 ** External interface for 'ccall'
 */
-void luaD_call (lua_State *L, StkId func, int nResults) {
+void lua_do_call (lua_State *L, StkId func, int nResults) {
   ccall(L, func, nResults, 1);
 }
 
 
 /*
-** Similar to 'luaD_call', but does not allow yields during the call.
+** Similar to 'lua_do_call', but does not allow yields during the call.
 */
-void luaD_callnoyield (lua_State *L, StkId func, int nResults) {
+void lua_do_callnoyield (lua_State *L, StkId func, int nResults) {
   ccall(L, func, nResults, nyci);
 }
 
@@ -772,14 +772,14 @@ void luaD_callnoyield (lua_State *L, StkId func, int nResults) {
 /*
 ** Finish the job of 'lua_pcallk' after it was interrupted by an yield.
 ** (The caller, 'finishCcall', does the final call to 'adjustresults'.)
-** The main job is to complete the 'luaD_pcall' called by 'lua_pcallk'.
+** The main job is to complete the 'lua_do_pcall' called by 'lua_pcallk'.
 ** If a '__close' method yields here, eventually control will be back
 ** to 'finishCcall' (when that '__close' method finally returns) and
 ** 'finishpcallk' will run again and close any still pending '__close'
 ** methods. Similarly, if a '__close' method errs, 'precover' calls
 ** 'unroll' which calls ''finishCcall' and we are back here again, to
 ** close any pending '__close' methods.
-** Note that, up to the call to 'luaF_close', the corresponding
+** Note that, up to the call to 'lua_func_close', the corresponding
 ** 'CallInfo' is not modified, so that this repeated run works like the
 ** first one (except that it has at least one less '__close' to do). In
 ** particular, field CIST_RECST preserves the error status across these
@@ -792,9 +792,9 @@ static TStatus finishpcallk (lua_State *L,  CallInfo *ci) {
   else {  /* error */
     StkId func = restorestack(L, ci->u2.funcidx);
     L->allowhook = getoah(ci);  /* restore 'allowhook' */
-    func = luaF_close(L, func, status, 1);  /* can yield or raise an error */
-    luaD_seterrorobj(L, status, func);
-    luaD_shrinkstack(L);   /* restore stack size in case of overflow */
+    func = lua_func_close(L, func, status, 1);  /* can yield or raise an error */
+    lua_do_seterrorobj(L, status, func);
+    lua_do_shrinkstack(L);   /* restore stack size in case of overflow */
     setcistrecst(ci, LUA_OK);  /* clear original status */
   }
   ci->callstatus &= ~CIST_YPCALL;
@@ -810,10 +810,10 @@ static TStatus finishpcallk (lua_State *L,  CallInfo *ci) {
 ** The interruption must have happened while the function was either
 ** closing its tbc variables in 'moveresults' or executing
 ** 'lua_callk'/'lua_pcallk'. In the first case, it just redoes
-** 'luaD_poscall'. In the second case, the call to 'finishpcallk'
+** 'lua_do_poscall'. In the second case, the call to 'finishpcallk'
 ** finishes the interrupted execution of 'lua_pcallk'.  After that, it
 ** calls the continuation of the interrupted function and finally it
-** completes the job of the 'luaD_call' that called the function.  In
+** completes the job of the 'lua_do_call' that called the function.  In
 ** the call to 'adjustresults', we do not know the number of results
 ** of the function called by 'lua_callk'/'lua_pcallk', so we are
 ** conservative and use LUA_MULTRET (always adjust).
@@ -822,7 +822,7 @@ static void finishCcall (lua_State *L, CallInfo *ci) {
   int n;  /* actual number of results from C function */
   if (ci->callstatus & CIST_CLSRET) {  /* was closing TBC variable? */
     lua_assert(ci->callstatus & CIST_TBC);
-    n = ci->u2.nres;  /* just redo 'luaD_poscall' */
+    n = ci->u2.nres;  /* just redo 'lua_do_poscall' */
     /* don't need to reset CIST_CLSRET, as it will be set again anyway */
   }
   else {
@@ -838,7 +838,7 @@ static void finishCcall (lua_State *L, CallInfo *ci) {
     lua_lock(L);
     api_checknelems(L, n);
   }
-  luaD_poscall(L, ci, n);  /* finish 'luaD_call' */
+  lua_do_poscall(L, ci, n);  /* finish 'lua_do_call' */
 }
 
 
@@ -854,8 +854,8 @@ static void unroll (lua_State *L, void *ud) {
     if (!isLua(ci))  /* C function? */
       finishCcall(L, ci);  /* complete its execution */
     else {  /* Lua function */
-      luaV_finishOp(L);  /* finish interrupted instruction */
-      luaV_execute(L, ci);  /* execute down to higher C 'boundary' */
+      lua_vm_finishOp(L);  /* finish interrupted instruction */
+      lua_vm_execute(L, ci);  /* execute down to higher C 'boundary' */
     }
   }
 }
@@ -883,7 +883,7 @@ static CallInfo *findpcall (lua_State *L) {
 static int resume_error (lua_State *L, const char *msg, int narg) {
   api_checkpop(L, narg);
   L->top.p -= narg;  /* remove args from the stack */
-  setsvalue2s(L, L->top.p, luaS_new(L, msg));  /* push error message */
+  setsvalue2s(L, L->top.p, lua_string_new(L, msg));  /* push error message */
   api_incr_top(L);
   lua_unlock(L);
   return LUA_ERRRUN;
@@ -907,12 +907,12 @@ static void resume (lua_State *L, void *ud) {
     lua_assert(L->status == LUA_YIELD);
     L->status = LUA_OK;  /* mark that it is running (again) */
     if (isLua(ci)) {  /* yielded inside a hook? */
-      /* undo increment made by 'luaG_traceexec': instruction was not
+      /* undo increment made by 'lua_debug_traceexec': instruction was not
          executed yet */
       lua_assert(ci->callstatus & CIST_HOOKYIELD);
       ci->u.l.savedpc--;
       L->top.p = firstArg;  /* discard arguments */
-      luaV_execute(L, ci);  /* just continue running Lua code */
+      lua_vm_execute(L, ci);  /* just continue running Lua code */
     }
     else {  /* 'common' yield */
       if (ci->u.c.k != NULL) {  /* does it have a continuation function? */
@@ -921,7 +921,7 @@ static void resume (lua_State *L, void *ud) {
         lua_lock(L);
         api_checknelems(L, n);
       }
-      luaD_poscall(L, ci, n);  /* finish 'luaD_call' */
+      lua_do_poscall(L, ci, n);  /* finish 'lua_do_call' */
     }
     unroll(L, NULL);  /* run continuation */
   }
@@ -941,7 +941,7 @@ static TStatus precover (lua_State *L, TStatus status) {
   while (errorstatus(status) && (ci = findpcall(L)) != NULL) {
     L->ci = ci;  /* go down to recovery functions */
     setcistrecst(ci, status);  /* status to finish 'pcall' */
-    status = luaD_rawrunprotected(L, unroll, NULL);
+    status = lua_do_rawrunprotected(L, unroll, NULL);
   }
   return status;
 }
@@ -965,14 +965,14 @@ LUA_API int lua_resume (lua_State *L, lua_State *from, int nargs,
   L->nCcalls++;
   luai_userstateresume(L, nargs);
   api_checkpop(L, (L->status == LUA_OK) ? nargs + 1 : nargs);
-  status = luaD_rawrunprotected(L, resume, &nargs);
+  status = lua_do_rawrunprotected(L, resume, &nargs);
    /* continue running after recoverable errors */
   status = precover(L, status);
   if (l_likely(!errorstatus(status)))
     lua_assert(status == L->status);  /* normal end or yield */
   else {  /* unrecoverable error */
     L->status = status;  /* mark thread as 'dead' */
-    luaD_seterrorobj(L, status, L->top.p);  /* push error message */
+    lua_do_seterrorobj(L, status, L->top.p);  /* push error message */
     L->ci->top.p = L->top.p;
   }
   *nresults = (status == LUA_YIELD) ? L->ci->u2.nyield
@@ -996,9 +996,9 @@ LUA_API int lua_yieldk (lua_State *L, int nresults, lua_KContext ctx,
   api_checkpop(L, nresults);
   if (l_unlikely(!yieldable(L))) {
     if (L != mainthread(G(L)))
-      luaG_runerror(L, "attempt to yield across a C-call boundary");
+      lua_debug_runerror(L, "attempt to yield across a C-call boundary");
     else
-      luaG_runerror(L, "attempt to yield from outside a coroutine");
+      lua_debug_runerror(L, "attempt to yield from outside a coroutine");
   }
   L->status = LUA_YIELD;
   ci->u2.nyield = nresults;  /* save number of results */
@@ -1010,16 +1010,16 @@ LUA_API int lua_yieldk (lua_State *L, int nresults, lua_KContext ctx,
   else {
     if ((ci->u.c.k = k) != NULL)  /* is there a continuation? */
       ci->u.c.ctx = ctx;  /* save context */
-    luaD_throw(L, LUA_YIELD);
+    lua_do_throw(L, LUA_YIELD);
   }
   lua_assert(ci->callstatus & CIST_HOOKED);  /* must be inside a hook */
   lua_unlock(L);
-  return 0;  /* return to 'luaD_hook' */
+  return 0;  /* return to 'lua_do_hook' */
 }
 
 
 /*
-** Auxiliary structure to call 'luaF_close' in protected mode.
+** Auxiliary structure to call 'lua_func_close' in protected mode.
 */
 struct CloseP {
   StkId level;
@@ -1028,25 +1028,25 @@ struct CloseP {
 
 
 /*
-** Auxiliary function to call 'luaF_close' in protected mode.
+** Auxiliary function to call 'lua_func_close' in protected mode.
 */
 static void closepaux (lua_State *L, void *ud) {
   struct CloseP *pcl = cast(struct CloseP *, ud);
-  luaF_close(L, pcl->level, pcl->status, 0);
+  lua_func_close(L, pcl->level, pcl->status, 0);
 }
 
 
 /*
-** Calls 'luaF_close' in protected mode. Return the original status
+** Calls 'lua_func_close' in protected mode. Return the original status
 ** or, in case of errors, the new status.
 */
-TStatus luaD_closeprotected (lua_State *L, ptrdiff_t level, TStatus status) {
+TStatus lua_do_closeprotected (lua_State *L, ptrdiff_t level, TStatus status) {
   CallInfo *old_ci = L->ci;
   lu_byte old_allowhooks = L->allowhook;
   for (;;) {  /* keep closing upvalues until no more errors */
     struct CloseP pcl;
     pcl.level = restorestack(L, level); pcl.status = status;
-    status = luaD_rawrunprotected(L, &closepaux, &pcl);
+    status = lua_do_rawrunprotected(L, &closepaux, &pcl);
     if (l_likely(status == LUA_OK))  /* no more errors? */
       return pcl.status;
     else {  /* an error occurred; restore saved state and repeat */
@@ -1062,20 +1062,20 @@ TStatus luaD_closeprotected (lua_State *L, ptrdiff_t level, TStatus status) {
 ** thread information ('allowhook', etc.) and in particular
 ** its stack level in case of errors.
 */
-TStatus luaD_pcall (lua_State *L, Pfunc func, void *u, ptrdiff_t old_top,
+TStatus lua_do_pcall (lua_State *L, Pfunc func, void *u, ptrdiff_t old_top,
                                   ptrdiff_t ef) {
   TStatus status;
   CallInfo *old_ci = L->ci;
   lu_byte old_allowhooks = L->allowhook;
   ptrdiff_t old_errfunc = L->errfunc;
   L->errfunc = ef;
-  status = luaD_rawrunprotected(L, func, u);
+  status = lua_do_rawrunprotected(L, func, u);
   if (l_unlikely(status != LUA_OK)) {  /* an error occurred? */
     L->ci = old_ci;
     L->allowhook = old_allowhooks;
-    status = luaD_closeprotected(L, old_top, status);
-    luaD_seterrorobj(L, status, restorestack(L, old_top));
-    luaD_shrinkstack(L);   /* restore stack size in case of overflow */
+    status = lua_do_closeprotected(L, old_top, status);
+    lua_do_seterrorobj(L, status, restorestack(L, old_top));
+    lua_do_shrinkstack(L);   /* restore stack size in case of overflow */
   }
   L->errfunc = old_errfunc;
   return status;
@@ -1097,9 +1097,9 @@ struct SParser {  /* data to 'f_parser' */
 
 static void checkmode (lua_State *L, const char *mode, const char *x) {
   if (strchr(mode, x[0]) == NULL) {
-    luaO_pushfstring(L,
+    lua_value_pushfstring(L,
        "attempt to load a %s chunk (mode is '%s')", x, mode);
-    luaD_throw(L, LUA_ERRSYNTAX);
+    lua_do_throw(L, LUA_ERRSYNTAX);
   }
 }
 
@@ -1115,8 +1115,8 @@ static void f_parser (lua_State *L, void *ud) {
   int c;
   Table *anchor;
   ptrdiff_t otop = savestack(L, L->top.p);  /* original top */
-  luaD_checkstack(L, 2);
-  anchor = luaH_new(L);  /* create the anchor table */
+  lua_do_checkstack(L, 2);
+  anchor = lua_table_new(L);  /* create the anchor table */
   sethvalue2s(L, L->top.p++, anchor);  /* anchor the anchor table */
   c = zgetc(p->z);  /* read first character */
   if (c == LUA_SIGNATURE[0]) {
@@ -1125,34 +1125,34 @@ static void f_parser (lua_State *L, void *ud) {
       fixed = 1;
     else
       checkmode(L, mode, "binary");
-    cl = luaU_undump(L, p->z, anchor, p->name, fixed);
+    cl = lua_undump_chunk(L, p->z, anchor, p->name, fixed);
   }
   else {
     checkmode(L, mode, "text");
-    cl = luaY_parser(L, p->z, anchor, &p->buff, &p->dyd, p->name, c);
+    cl = lua_parse_chunk(L, p->z, anchor, &p->buff, &p->dyd, p->name, c);
   }
   L->top.p = restorestack(L, otop);  /* restore stack */
   setclLvalue2s(L, L->top.p++, cl);  /* push closure */
   lua_assert(cl->nupvalues == cl->p->sizeupvalues);
-  luaF_initupvals(L, cl);
+  lua_func_initupvals(L, cl);
 }
 
 
 /*
 ** Anchor an object in a table in the stack.  First, anchor the object
-** temporarily in the stack, as luaH_set may call an emergency GC.
+** temporarily in the stack, as lua_table_set may call an emergency GC.
 ** Then, add it in the table with itself as its key.
 */
-void luaD_anchorobj (lua_State *L, Table *anchor, GCObject *obj) {
+void lua_do_anchorobj (lua_State *L, Table *anchor, GCObject *obj) {
   setgcovalue(L, s2v(L->top.p++), obj);  /* temporary anchor in the stack */
-  luaH_set(L, anchor, s2v(L->top.p - 1), s2v(L->top.p - 1));
-  /* Because this is a new key, luaH_set will call the GC barrier, so
+  lua_table_set(L, anchor, s2v(L->top.p - 1), s2v(L->top.p - 1));
+  /* Because this is a new key, lua_table_set will call the GC barrier, so
      we don't need to call the barrier again here */
   L->top.p--;
 }
 
 
-TStatus luaD_protectedparser (lua_State *L, ZIO *z, const char *name,
+TStatus lua_do_protectedparser (lua_State *L, ZIO *z, const char *name,
                                             const char *mode) {
   struct SParser p;
   TStatus status;
@@ -1161,12 +1161,12 @@ TStatus luaD_protectedparser (lua_State *L, ZIO *z, const char *name,
   p.dyd.actvar.arr = NULL; p.dyd.actvar.size = 0;
   p.dyd.gt.arr = NULL; p.dyd.gt.size = 0;
   p.dyd.label.arr = NULL; p.dyd.label.size = 0;
-  luaZ_initbuffer(L, &p.buff);
-  status = luaD_pcall(L, f_parser, &p, savestack(L, L->top.p), L->errfunc);
-  luaZ_freebuffer(L, &p.buff);
-  luaM_freearray(L, p.dyd.actvar.arr, cast_sizet(p.dyd.actvar.size));
-  luaM_freearray(L, p.dyd.gt.arr, cast_sizet(p.dyd.gt.size));
-  luaM_freearray(L, p.dyd.label.arr, cast_sizet(p.dyd.label.size));
+  lua_zio_initbuffer(L, &p.buff);
+  status = lua_do_pcall(L, f_parser, &p, savestack(L, L->top.p), L->errfunc);
+  lua_zio_freebuffer(L, &p.buff);
+  lua_mem_freearray(L, p.dyd.actvar.arr, cast_sizet(p.dyd.actvar.size));
+  lua_mem_freearray(L, p.dyd.gt.arr, cast_sizet(p.dyd.gt.size));
+  lua_mem_freearray(L, p.dyd.label.arr, cast_sizet(p.dyd.label.size));
   decnny(L);
   return status;
 }

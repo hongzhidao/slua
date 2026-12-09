@@ -30,11 +30,11 @@
 
 
 /* load one chunk; from lua_undump.c */
-LUAI_FUNC LClosure* luaU_undump (lua_State* L, ZIO* Z, Table *anchor,
+LUAI_FUNC LClosure* lua_undump_chunk (lua_State* L, ZIO* Z, Table *anchor,
                                  const char* name, int fixed);
 
 /* dump one chunk; from lua_dump.c */
-LUAI_FUNC int luaU_dump (lua_State* L, const Proto* f, lua_Writer w,
+LUAI_FUNC int lua_dump_chunk (lua_State* L, const Proto* f, lua_Writer w,
                          void* data, int strip);
 
 #endif

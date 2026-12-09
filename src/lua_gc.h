@@ -103,7 +103,7 @@
 #define nw2black(x)  \
 	check_exp(!iswhite(x), l_setbit((x)->marked, BLACKBIT))
 
-#define luaC_white(g)	cast_byte((g)->currentwhite & WHITEBITS)
+#define lua_gc_white(g)	cast_byte((g)->currentwhite & WHITEBITS)
 
 
 /* object age in generational mode */
@@ -201,8 +201,8 @@
 #define LUAI_GCSTEPSIZE	(200 * sizeof(Table))
 
 
-#define setgcparam(g,p,v)  (g->gcparams[LUA_GCP##p] = luaO_codeparam(v))
-#define applygcparam(g,p,x)  luaO_applyparam(g->gcparams[LUA_GCP##p], x)
+#define setgcparam(g,p,v)  (g->gcparams[LUA_GCP##p] = lua_value_codeparam(v))
+#define applygcparam(g,p,x)  lua_value_applyparam(g->gcparams[LUA_GCP##p], x)
 
 /* }====================================================== */
 
@@ -227,43 +227,43 @@
 #define condchangemem(L,pre,pos,emg)	((void)0)
 #else
 #define condchangemem(L,pre,pos,emg)  \
-	{ if (gcrunning(G(L))) { pre; luaC_fullgc(L, emg); pos; } }
+	{ if (gcrunning(G(L))) { pre; lua_gc_fullgc(L, emg); pos; } }
 #endif
 
-#define luaC_condGC(L,pre,pos) \
+#define lua_gc_condGC(L,pre,pos) \
 	{ if (G(L)->GCdebt <= 0)  \
-	  { pre; luaC_step(L); condchangemem(L,{},{},0); pos;} \
+	  { pre; lua_gc_step(L); condchangemem(L,{},{},0); pos;} \
 	  else condchangemem(L,pre,pos,0); }
 
 /* more often than not, 'pre'/'pos' are empty */
-#define luaC_checkGC(L)		luaC_condGC(L,(void)0,(void)0)
+#define lua_gc_checkGC(L)		lua_gc_condGC(L,(void)0,(void)0)
 
 
-#define luaC_objbarrier(L,p,o) (  \
+#define lua_gc_objbarrier(L,p,o) (  \
 	(isblack(p) && iswhite(o)) ? \
-	luaC_barrier_(L,obj2gco(p),obj2gco(o)) : cast_void(0))
+	lua_gc_barrier_(L,obj2gco(p),obj2gco(o)) : cast_void(0))
 
-#define luaC_barrier(L,p,v) (  \
-	iscollectable(v) ? luaC_objbarrier(L,p,gcvalue(v)) : cast_void(0))
+#define lua_gc_barrier(L,p,v) (  \
+	iscollectable(v) ? lua_gc_objbarrier(L,p,gcvalue(v)) : cast_void(0))
 
-#define luaC_objbarrierback(L,p,o) (  \
-	(isblack(p) && iswhite(o)) ? luaC_barrierback_(L,p) : cast_void(0))
+#define lua_gc_objbarrierback(L,p,o) (  \
+	(isblack(p) && iswhite(o)) ? lua_gc_barrierback_(L,p) : cast_void(0))
 
-#define luaC_barrierback(L,p,v) (  \
-	iscollectable(v) ? luaC_objbarrierback(L, p, gcvalue(v)) : cast_void(0))
+#define lua_gc_barrierback(L,p,v) (  \
+	iscollectable(v) ? lua_gc_objbarrierback(L, p, gcvalue(v)) : cast_void(0))
 
-LUAI_FUNC void luaC_fix (lua_State *L, GCObject *o);
-LUAI_FUNC void luaC_freeallobjects (lua_State *L);
-LUAI_FUNC void luaC_step (lua_State *L);
-LUAI_FUNC void luaC_runtilstate (lua_State *L, int state, int fast);
-LUAI_FUNC void luaC_fullgc (lua_State *L, int isemergency);
-LUAI_FUNC GCObject *luaC_newobj (lua_State *L, lu_byte tt, size_t sz);
-LUAI_FUNC GCObject *luaC_newobjdt (lua_State *L, lu_byte tt, size_t sz,
+LUAI_FUNC void lua_gc_fix (lua_State *L, GCObject *o);
+LUAI_FUNC void lua_gc_freeallobjects (lua_State *L);
+LUAI_FUNC void lua_gc_step (lua_State *L);
+LUAI_FUNC void lua_gc_runtilstate (lua_State *L, int state, int fast);
+LUAI_FUNC void lua_gc_fullgc (lua_State *L, int isemergency);
+LUAI_FUNC GCObject *lua_gc_newobj (lua_State *L, lu_byte tt, size_t sz);
+LUAI_FUNC GCObject *lua_gc_newobjdt (lua_State *L, lu_byte tt, size_t sz,
                                                  size_t offset);
-LUAI_FUNC void luaC_barrier_ (lua_State *L, GCObject *o, GCObject *v);
-LUAI_FUNC void luaC_barrierback_ (lua_State *L, GCObject *o);
-LUAI_FUNC void luaC_checkfinalizer (lua_State *L, GCObject *o, Table *mt);
-LUAI_FUNC void luaC_changemode (lua_State *L, int newmode);
+LUAI_FUNC void lua_gc_barrier_ (lua_State *L, GCObject *o, GCObject *v);
+LUAI_FUNC void lua_gc_barrierback_ (lua_State *L, GCObject *o);
+LUAI_FUNC void lua_gc_checkfinalizer (lua_State *L, GCObject *o, Table *mt);
+LUAI_FUNC void lua_gc_changemode (lua_State *L, int newmode);
 
 
 #endif

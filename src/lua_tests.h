@@ -119,7 +119,7 @@ struct L_EXTRA { int lock; int *plock; };
 
 
 
-LUA_API int luaB_opentests (lua_State *L);
+LUA_API int lua_tests_opentests (lua_State *L);
 
 LUA_API void *debug_realloc (void *ud, void *block,
                              size_t osize, size_t nsize);
@@ -129,7 +129,7 @@ LUA_API void *debug_realloc (void *ud, void *block,
 	lua_newstate(debug_realloc, &l_memcontrol, luaL_makeseed(NULL))
 #define luai_openlibs(L)  \
   {  luaL_openlibs(L); \
-     luaL_requiref(L, "T", luaB_opentests, 1); \
+     luaL_requiref(L, "T", lua_tests_opentests, 1); \
      lua_pop(L, 1); }
 
 

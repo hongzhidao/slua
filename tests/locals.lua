@@ -679,7 +679,7 @@ if rawget(_G, "T") then
 
   do
     -- bug in 5.4.3
-    -- 'lua_settop' may use a pointer to stack invalidated by 'luaF_close'
+    -- 'lua_settop' may use a pointer to stack invalidated by 'lua_func_close'
 
     -- reduce stack size
     collectgarbage(); collectgarbage(); collectgarbage()
