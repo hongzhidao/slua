@@ -57,7 +57,8 @@ static void checkfile (void) {
 
 static void checkloader (void) {
   static const char source[] =
-    "local function outer(x) return function(y) return x + y end end;"
+    "local function outer(x) goto keep; x = 0; ::keep:: "
+    "return function(y) return x + y end end;"
     "local x = outer(19); return x(23)";
   char slice[] = "return 'a\0b'!";
   struct budget b = {-1, 0};

@@ -17,8 +17,8 @@
 #include "lua_do.h"
 #include "lua_func.h"
 #include "lua_gc.h"
-#include "lua_lex.h"
 #include "lua_mem.h"
+#include "lua_parser.h"
 #include "lua_state.h"
 #include "lua_string.h"
 #include "lua_table.h"
@@ -187,7 +187,7 @@ static void f_luaopen (lua_State *L, void *ud) {
   stack_init(L);  /* init stack */
   lua_string_init(L);
   lua_tm_init(L);
-  lua_lex_init(L);
+  lua_parse_init(L);
   init_registry(L);
   L->gc.stopflags = 0;  /* allow gc */
   setnilvalue(&L->nilvalue);  /* now state is complete */

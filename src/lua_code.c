@@ -21,7 +21,6 @@
 #include "lua_debug.h"
 #include "lua_do.h"
 #include "lua_gc.h"
-#include "lua_lex.h"
 #include "lua_mem.h"
 #include "lua_value.h"
 #include "lua_opcodes.h"
@@ -37,17 +36,6 @@
 
 static int codesJ (FuncState *fs, OpCode o, int sj, int k);
 
-
-
-/* semantic error */
-l_noret lua_code_semerror (LexState *ls, const char *fmt, ...) {
-  const char *msg;
-  va_list argp;
-  pushvfstring(ls->L, argp, fmt, msg);
-  ls->t.token = 0;  /* remove "near <token>" from final message */
-  ls->linenumber = ls->lastline;  /* back to line of last used token */
-  lua_lex_syntaxerror(ls, msg);
-}
 
 
 /*
@@ -74,7 +62,7 @@ static int tonumeral (const expdesc *e, TValue *v) {
 */
 static TValue *const2val (FuncState *fs, const expdesc *e) {
   lua_assert(e->k == VCONST);
-  return &fs->ls->dyd->actvar.arr[e->u.info].k;
+  return &fs->ps->actvar.arr[e->u.info].k;
 }
 
 
@@ -96,11 +84,11 @@ int lua_code_exp2const (FuncState *fs, const expdesc *e, TValue *v) {
       setnilvalue(v);
       return 1;
     case VKSTR: {
-      setsvalue(fs->ls->L, v, e->u.strval);
+      setsvalue(fs->ps->L, v, e->u.strval);
       return 1;
     }
     case VCONST: {
-      setobj(fs->ls->L, v, const2val(fs, e));
+      setobj(fs->ps->L, v, const2val(fs, e));
       return 1;
     }
     default: return tonumeral(e, v);
@@ -170,7 +158,7 @@ static void fixjump (FuncState *fs, int pc, int dest) {
   int offset = dest - (pc + 1);
   lua_assert(dest != NO_JUMP);
   if (!(-OFFSET_sJ <= offset && offset <= MAXARG_sJ - OFFSET_sJ))
-    lua_lex_syntaxerror(fs->ls, "control structure too long");
+    lua_parse_syntaxerror(fs->ps, "control structure too long");
   lua_assert(GET_OPCODE(*jmp) == OP_JMP);
   SETARG_sJ(*jmp, offset);
 }
@@ -332,14 +320,14 @@ static void savelineinfo (FuncState *fs, Proto *f, int line) {
   int linedif = line - fs->previousline;
   int pc = fs->pc - 1;  /* last instruction coded */
   if (abs(linedif) >= LIMLINEDIFF || fs->iwthabs++ >= MAXIWTHABS) {
-    lua_mem_growvector(fs->ls->L, f->abslineinfo, fs->nabslineinfo,
+    lua_mem_growvector(fs->ps->L, f->abslineinfo, fs->nabslineinfo,
                     f->sizeabslineinfo, AbsLineInfo, INT_MAX, "lines");
     f->abslineinfo[fs->nabslineinfo].pc = pc;
     f->abslineinfo[fs->nabslineinfo++].line = line;
     linedif = ABSLINEINFO;  /* signal that there is absolute information */
     fs->iwthabs = 1;  /* restart counter */
   }
-  lua_mem_growvector(fs->ls->L, f->lineinfo, pc, f->sizelineinfo, ls_byte,
+  lua_mem_growvector(fs->ps->L, f->lineinfo, pc, f->sizelineinfo, ls_byte,
                   INT_MAX, "opcodes");
   f->lineinfo[pc] = cast(ls_byte, linedif);
   fs->previousline = line;  /* last line saved */
@@ -384,10 +372,10 @@ static void removelastinstruction (FuncState *fs) {
 int lua_code_code (FuncState *fs, Instruction i) {
   Proto *f = fs->f;
   /* put new instruction in code array */
-  lua_mem_growvector(fs->ls->L, f->code, fs->pc, f->sizecode, Instruction,
+  lua_mem_growvector(fs->ps->L, f->code, fs->pc, f->sizecode, Instruction,
                   INT_MAX, "opcodes");
   f->code[fs->pc++] = i;
-  savelineinfo(fs, f, fs->ls->lastline);
+  savelineinfo(fs, f, fs->ps->lastline);
   return fs->pc - 1;  /* index of new instruction */
 }
 
@@ -543,7 +531,7 @@ static void freeexps (FuncState *fs, expdesc *e1, expdesc *e2) {
 ** Add constant 'v' to prototype's list of constants (field 'k').
 */
 static int addk (FuncState *fs, Proto *f, TValue *v) {
-  lua_State *L = fs->ls->L;
+  lua_State *L = fs->ps->L;
   int oldsize = f->sizek;
   int k = fs->nk;
   lua_mem_growvector(L, f->k, k, f->sizek, TValue, MAXARG_Ax, "constants");
@@ -557,15 +545,14 @@ static int addk (FuncState *fs, Proto *f, TValue *v) {
 
 
 /*
-** Use scanner's table to cache position of constants in constant list
-** and try to reuse constants. Because some values should not be used
-** as keys (nil cannot be a key, integer keys can collapse with float
-** keys), the caller must provide a useful 'key' for indexing the cache.
+** Cache each constant's index for reuse in the current function.
+** The caller supplies the key because nil cannot be a key and
+** integer keys can collapse with float keys.
 */
 static int k2proto (FuncState *fs, TValue *key, TValue *v) {
   TValue val;
   Proto *f = fs->f;
-  int tag = lua_table_get(fs->kcache, key, &val);  /* query scanner table */
+  int tag = lua_table_get(fs->kcache, key, &val);
   if (!tagisempty(tag)) {  /* is there an index there? */
     int k = cast_int(ivalue(&val));
     /* collisions can happen only for float keys */
@@ -577,7 +564,7 @@ static int k2proto (FuncState *fs, TValue *key, TValue *v) {
     /* cache it for reuse; numerical value does not need GC barrier;
        table is not a metatable, so it does not need to invalidate cache */
     setivalue(&val, k);
-    lua_table_set(fs->ls->L, fs->kcache, key, &val);
+    lua_table_set(fs->ps->L, fs->kcache, key, &val);
     return k;
   }
 }
@@ -588,7 +575,7 @@ static int k2proto (FuncState *fs, TValue *key, TValue *v) {
 */
 static int stringK (FuncState *fs, TString *s) {
   TValue o;
-  setsvalue(fs->ls->L, &o, s);
+  setsvalue(fs->ps->L, &o, s);
   return k2proto(fs, &o, &o);  /* use string itself as key */
 }
 
@@ -663,7 +650,7 @@ static int boolT (FuncState *fs) {
 ** Add nil to list of constants and return its index.
 */
 static int nilK (FuncState *fs) {
-  lua_State *L = fs->ls->L;
+  lua_State *L = fs->ps->L;
   TValue k;
   /* cannot use nil as key; instead use table itself */
   sethvalue(L, &k, fs->kcache);
@@ -1421,7 +1408,7 @@ static int constfolding (FuncState *fs, int op, expdesc *e1,
   TValue v1, v2, res;
   if (!tonumeral(e1, &v1) || !tonumeral(e2, &v2) || !validop(op, &v1, &v2))
     return 0;  /* non-numeric operands or not safe to fold */
-  lua_value_rawarith(fs->ls->L, op, &v1, &v2, &res);  /* does operation */
+  lua_value_rawarith(fs->ps->L, op, &v1, &v2, &res);  /* does operation */
   if (ttisinteger(&res)) {
     e1->k = VKINT;
     e1->u.ival = ivalue(&res);

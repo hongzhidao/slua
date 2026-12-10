@@ -7,7 +7,6 @@
 #ifndef lua_code_h
 #define lua_code_h
 
-#include "lua_lex.h"
 #include "lua_value.h"
 #include "lua_opcodes.h"
 #include "lua_parser.h"
@@ -99,7 +98,6 @@ LUAI_FUNC void lua_code_settablesize (FuncState *fs, int pc,
                                   int ra, int asize, int hsize);
 LUAI_FUNC void lua_code_setlist (FuncState *fs, int base, int nelems, int tostore);
 LUAI_FUNC void lua_code_finish (FuncState *fs);
-LUAI_FUNC l_noret lua_code_semerror (LexState *ls, const char *fmt, ...);
 
 
 #endif

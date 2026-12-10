@@ -21,7 +21,6 @@
 #include "lua_do.h"
 #include "lua_func.h"
 #include "lua_gc.h"
-#include "lua_lex.h"
 #include "lua_mem.h"
 #include "lua_value.h"
 #include "lua_opcodes.h"
@@ -953,26 +952,18 @@ TStatus lua_do_pcall (lua_State *L, Pfunc func, void *u, ptrdiff_t old_top,
 /*
 ** Execute a protected parser.
 */
-struct SParser {  /* data to 'f_parser' */
-  LexState ls;
-  Dyndata dyd;  /* dynamic structures used by the parser */
-  const char *mode;
-  const char *name;
-};
-
-
 static void f_parser (lua_State *L, void *ud) {
   LClosure *cl;
-  struct SParser *p = cast(struct SParser *, ud);
+  ParseState *ps = cast(ParseState *, ud);
   lua_gc_checkGC(L);
   lua_do_checkstack(L, 2);
-  if (p->mode != NULL && strchr(p->mode, 't') == NULL) {
-    lua_value_pushfstring(L, "attempt to load a text chunk (mode is '%s')", p->mode);
+  if (ps->mode != NULL && strchr(ps->mode, 't') == NULL) {
+    lua_value_pushfstring(L, "attempt to load a text chunk (mode is '%s')", ps->mode);
     lua_do_throw(L, LUA_ERRSYNTAX);
   }
-  p->ls.h = lua_table_new(L);
-  sethvalue2s(L, L->top.p++, p->ls.h);  /* anchor the scanner's table */
-  cl = lua_parse_chunk(&p->ls, p->name);
+  ps->anchor = lua_table_new(L);
+  sethvalue2s(L, L->top.p++, ps->anchor);
+  cl = lua_parse_chunk(ps);
   setclLvalue2s(L, L->top.p - 1, cl);  /* replace the table with the closure */
   lua_assert(cl->nupvalues == cl->p->sizeupvalues);
   lua_func_initupvals(L, cl);
@@ -995,20 +986,19 @@ void lua_do_anchorobj (lua_State *L, Table *anchor, GCObject *obj) {
 
 TStatus lua_do_protectedparser (lua_State *L, const char *buff, size_t size,
                               const char *name, const char *mode) {
-  struct SParser p = {0};
+  ParseState ps = {0};
   TStatus status;
   incnny(L);  /* cannot yield during parsing */
-  p.ls.L = L;
-  p.ls.input = size == 0 ? "" : buff;
-  p.ls.end = p.ls.input + size;
-  p.ls.dyd = &p.dyd;
-  p.name = name;
-  p.mode = mode;
-  status = lua_do_pcall(L, f_parser, &p, savestack(L, L->top.p), L->errfunc);
-  lua_mem_freearray(L, p.ls.buff, p.ls.buffsize);
-  lua_mem_freearray(L, p.dyd.actvar.arr, cast_sizet(p.dyd.actvar.size));
-  lua_mem_freearray(L, p.dyd.gt.arr, cast_sizet(p.dyd.gt.size));
-  lua_mem_freearray(L, p.dyd.label.arr, cast_sizet(p.dyd.label.size));
+  ps.L = L;
+  ps.input = size == 0 ? "" : buff;
+  ps.end = ps.input + size;
+  ps.name = name;
+  ps.mode = mode;
+  status = lua_do_pcall(L, f_parser, &ps, savestack(L, L->top.p), L->errfunc);
+  lua_mem_freearray(L, ps.buff, ps.buffsize);
+  lua_mem_freearray(L, ps.actvar.arr, cast_sizet(ps.actvar.size));
+  lua_mem_freearray(L, ps.gt.arr, cast_sizet(ps.gt.size));
+  lua_mem_freearray(L, ps.label.arr, cast_sizet(ps.label.size));
   decnny(L);
   return status;
 }

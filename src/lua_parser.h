@@ -11,6 +11,11 @@
 #include "lua_value.h"
 
 
+#if !defined(LUA_ENV)
+#define LUA_ENV		"_ENV"
+#endif
+
+
 /*
 ** Expression and variable descriptor.
 ** Code generation for variables and expressions can be delayed to allow
@@ -31,7 +36,7 @@ typedef enum {
   VKFLT,  /* floating constant; nval = numerical float value */
   VKINT,  /* integer constant; ival = numerical integer value */
   VKSTR,  /* string constant; strval = TString address;
-             (string is fixed by the scanner) */
+             (string is anchored during parsing) */
   VNONRELOC,  /* expression has its value in a fixed register;
                  info = result register */
   VLOCAL,  /* local variable; var.ridx = register index;
@@ -145,8 +150,41 @@ typedef struct Labellist {
 } Labellist;
 
 
-/* dynamic structures used by the parser */
-typedef struct Dyndata {
+typedef union {
+  lua_Number r;
+  lua_Integer i;
+  TString *ts;
+} SemInfo;
+
+
+typedef struct Token {
+  int token;
+  SemInfo seminfo;
+} Token;
+
+
+/* Shared by all functions compiled from one chunk. */
+typedef struct ParseState {
+  lua_State *L;
+  const char *name;  /* chunk name supplied by the caller */
+  const char *mode;  /* accepted chunk modes */
+  TString *source;  /* chunk name stored in prototypes and diagnostics */
+  const char *input;  /* next unread source byte */
+  const char *end;  /* one past the last source byte */
+  int current;  /* current byte or end of input */
+  int linenumber;  /* input line counter */
+  int lastline;  /* line of last token consumed */
+  Token t;  /* current token */
+  Token lookahead;
+  int lookaheadline;  /* line after reading lookahead, or 0 if empty */
+  char *buff;  /* scratch space for the current token */
+  size_t bufflen;
+  size_t buffsize;
+  Table *anchor;  /* keeps strings, the main closure, and constant caches alive */
+  TString *envn;  /* environment variable name */
+  TString *brkn;  /* "break" name (used as a label) */
+  TString *glbn;  /* "global" name (when not a reserved word) */
+  struct FuncState *fs;  /* current function */
   struct {  /* list of all active local variables */
     Vardesc *arr;
     int n;
@@ -154,7 +192,7 @@ typedef struct Dyndata {
   } actvar;
   Labellist gt;  /* list of pending gotos */
   Labellist label;   /* list of active labels */
-} Dyndata;
+} ParseState;
 
 
 /* control of blocks */
@@ -165,7 +203,7 @@ struct BlockCnt;  /* defined in lua_parser.c */
 typedef struct FuncState {
   Proto *f;  /* current function header */
   struct FuncState *prev;  /* enclosing function */
-  struct LexState *ls;  /* lexical state */
+  ParseState *ps;  /* chunk being parsed */
   struct BlockCnt *bl;  /* chain of current blocks */
   Table *kcache;  /* cache for reusing constants */
   int pc;  /* next position to code (equivalent to 'ncode') */
@@ -174,8 +212,8 @@ typedef struct FuncState {
   int nk;  /* number of elements in 'k' */
   int np;  /* number of elements in 'p' */
   int nabslineinfo;  /* number of elements in 'abslineinfo' */
-  int firstlocal;  /* index of first local var (in Dyndata array) */
-  int firstlabel;  /* index of first label (in 'dyd->label->arr') */
+  int firstlocal;  /* index of first local var in ps->actvar.arr */
+  int firstlabel;  /* index of first label in ps->label.arr */
   short ndebugvars;  /* number of elements in 'f->locvars' */
   short nactvar;  /* number of active variable declarations */
   lu_byte nups;  /* number of upvalues */
@@ -188,7 +226,9 @@ typedef struct FuncState {
 LUAI_FUNC lu_byte lua_parse_nvarstack (FuncState *fs);
 LUAI_FUNC void lua_parse_checklimit (FuncState *fs, int v, int l,
                                 const char *what);
-LUAI_FUNC LClosure *lua_parse_chunk (struct LexState *ls, const char *name);
+LUAI_FUNC void lua_parse_init (lua_State *L);
+LUAI_FUNC l_noret lua_parse_syntaxerror (ParseState *ps, const char *msg);
+LUAI_FUNC LClosure *lua_parse_chunk (ParseState *ps);
 
 
 #endif

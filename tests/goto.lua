@@ -306,6 +306,8 @@ do
   -- globals must be declared, after a global declaration
   checkerr("global none; X = 1", "variable 'X'")
   checkerr("global none; function XX() end", "variable 'XX'")
+  -- Peeking past a comment in a constructor must not move the error off 'X'.
+  checkerr("global none\nreturn {X\n-- comment\n}", ":2: variable 'X' not declared$")
 
   -- global variables cannot be to-be-closed
   checkerr("global X<close>", "cannot be")
