@@ -15,7 +15,6 @@
 #include "lua.h"
 
 #include "lua_debug.h"
-#include "lua_do.h"
 #include "lua_gc.h"
 #include "lua_mem.h"
 #include "lua_value.h"

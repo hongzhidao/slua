@@ -772,7 +772,7 @@ typedef struct Table {
   { va_start(argp, fmt); \
   msg = lua_value_pushvfstring(L, fmt, argp); \
   va_end(argp); \
-  if (msg == NULL) lua_do_throw(L, LUA_ERRMEM);  /* only after 'va_end' */ }
+  if (msg == NULL) lua_state_throw(L, LUA_ERRMEM);  /* only after 'va_end' */ }
 
 
 LUAI_FUNC int lua_value_utf8esc (char *buff, l_uint32 x);

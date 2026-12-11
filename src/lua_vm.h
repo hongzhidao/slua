@@ -8,8 +8,8 @@
 #define lua_vm_h
 
 
-#include "lua_do.h"
 #include "lua_value.h"
+#include "lua_state.h"
 
 
 #if !defined(LUA_NOCVTN2S)

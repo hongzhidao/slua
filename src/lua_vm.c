@@ -19,7 +19,6 @@
 #include "lua.h"
 
 #include "lua_debug.h"
-#include "lua_do.h"
 #include "lua_func.h"
 #include "lua_gc.h"
 #include "lua_value.h"
@@ -957,7 +956,7 @@ static l_noret interruptvm (lua_State *L, CallInfo *ci, const Instruction *pc) {
   ci->u.l.savedpc = pc;
   if (!lua_opcodes_isIT(*(pc - 1)) || L->top.p < ci->top.p)
     L->top.p = ci->top.p;
-  lua_do_interrupt(L);
+  lua_state_interrupt(L);
 }
 
 
@@ -1385,7 +1384,7 @@ void lua_vm_execute (lua_State *L, CallInfo *ci) {
           L->top.p = ra + b;  /* top signals number of arguments */
         /* else previous instruction set top */
         savepc(ci);  /* in case of errors */
-        if ((newci = lua_do_precall(L, ra, nresults)) == NULL)
+        if ((newci = lua_func_precall(L, ra, nresults)) == NULL)
           updatebase(ci);  /* C call may have moved the stack */
         else {  /* Lua call: run function in this same C frame */
           ci = newci;
@@ -1403,10 +1402,10 @@ void lua_vm_execute (lua_State *L, CallInfo *ci) {
         savepc(ci);  /* several calls here can raise errors */
         if (TESTARG_k(i))
           lua_func_closeupval(L, base);  /* close upvalues from current call */
-        if ((n = lua_do_pretailcall(L, ci, ra)) < 0)  /* Lua function? */
+        if ((n = lua_func_pretailcall(L, ci, ra)) < 0)  /* Lua function? */
           goto startfunc;  /* execute the callee */
         else {  /* C function? */
-          lua_do_poscall(L, ci, n);  /* finish caller */
+          lua_func_poscall(L, ci, n);  /* finish caller */
           goto ret;  /* caller returns after the tail call */
         }
       }
@@ -1419,8 +1418,8 @@ void lua_vm_execute (lua_State *L, CallInfo *ci) {
           if (L->top.p < ci->top.p) L->top.p = ci->top.p;
           lua_func_closeupval(L, base);
         }
-        L->top.p = ra + n;  /* set call for 'lua_do_poscall' */
-        lua_do_poscall(L, ci, n);
+        L->top.p = ra + n;  /* set call for 'lua_func_poscall' */
+        lua_func_poscall(L, ci, n);
         goto ret;
       }
       vmcase(OP_RETURN0) {
@@ -1480,7 +1479,7 @@ void lua_vm_execute (lua_State *L, CallInfo *ci) {
         setobjs2s(L, ra + 4, ra + 1);
         setobjs2s(L, ra + 5, ra + 2);
         L->top.p = ra + 6;
-        ProtectNT(lua_do_call(L, ra + 3, GETARG_C(i)));
+        ProtectNT(lua_func_call(L, ra + 3, GETARG_C(i)));
         lua_assert(GETARG_A(*pc) == GETARG_A(i));  /* same iterator */
         i = *(pc++);  /* go to next instruction */
         lua_assert(GET_OPCODE(i) == OP_TFORLOOP);

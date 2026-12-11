@@ -23,7 +23,6 @@
 
 #include "lua_ctype.h"
 #include "lua_debug.h"
-#include "lua_do.h"
 #include "lua_mem.h"
 #include "lua_value.h"
 #include "lua_state.h"
@@ -544,7 +543,7 @@ static void pushbuff (lua_State *L, void *ud) {
   BuffFS *buff = cast(BuffFS*, ud);
   switch (buff->err) {
     case 1:  /* memory error */
-      lua_do_throw(L, LUA_ERRMEM);
+      lua_state_throw(L, LUA_ERRMEM);
       break;
     case 2:  /* length overflow: Add "..." at the end of result */
       if (buff->buffsize - buff->blen < 3)
@@ -566,8 +565,8 @@ static void pushbuff (lua_State *L, void *ud) {
 static const char *clearbuff (BuffFS *buff) {
   lua_State *L = buff->L;
   const char *res;
-  if (lua_do_rawrunprotected(L, pushbuff, buff) != LUA_OK) {  /* errors? */
-    lua_do_seterrorobj(L, LUA_ERRMEM, L->top.p);
+  if (lua_state_rawrunprotected(L, pushbuff, buff) != LUA_OK) {  /* errors? */
+    lua_state_seterrorobj(L, LUA_ERRMEM, L->top.p);
     res = NULL;
   }
   else

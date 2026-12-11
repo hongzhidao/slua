@@ -19,7 +19,6 @@
 #include "lua_code.h"
 #include "lua_ctype.h"
 #include "lua_debug.h"
-#include "lua_do.h"
 #include "lua_func.h"
 #include "lua_gc.h"
 #include "lua_mem.h"
@@ -152,7 +151,7 @@ static l_noret tokenerror (ParseState *ps, const char *msg, int token) {
   msg = lua_debug_addinfo(ps->L, msg, ps->source, ps->linenumber);
   if (token)
     lua_value_pushfstring(ps->L, "%s near %s", msg, txtToken(ps, token));
-  lua_do_throw(ps->L, LUA_ERRSYNTAX);
+  lua_state_throw(ps->L, LUA_ERRSYNTAX);
 }
 
 
@@ -998,6 +997,16 @@ static void codeclosure (ParseState *ps, expdesc *v) {
 }
 
 
+/* Root the object on the stack while adding it to the parser's anchor table:
+** inserting the key can allocate and run an emergency collection. */
+static void anchorobj (ParseState *ps, GCObject *obj) {
+  lua_State *L = ps->L;
+  setgcovalue(L, s2v(L->top.p++), obj);
+  lua_table_set(L, ps->anchor, s2v(L->top.p - 1), s2v(L->top.p - 1));
+  L->top.p--;
+}
+
+
 static void open_func (ParseState *ps, FuncState *fs, BlockCnt *bl) {
   lua_State *L = ps->L;
   Proto *f = fs->f;
@@ -1023,7 +1032,7 @@ static void open_func (ParseState *ps, FuncState *fs, BlockCnt *bl) {
   lua_gc_objbarrier(L, f, f->source);
   f->maxstacksize = 2;  /* registers 0/1 are always valid */
   fs->kcache = lua_table_new(L);  /* create table for function */
-  lua_do_anchorobj(L, ps->anchor, obj2gco(fs->kcache));  /* anchor it */
+  anchorobj(ps, obj2gco(fs->kcache));
   enterblock(fs, bl, 0);
 }
 
@@ -2125,12 +2134,20 @@ static void mainfunc (ParseState *ps, FuncState *fs) {
 }
 
 
-LClosure *lua_parse_chunk (ParseState *ps) {
-  lua_State *L = ps->L;
+static void f_parser (lua_State *L, void *ud) {
+  ParseState *ps = cast(ParseState *, ud);
   FuncState funcstate;
   LClosure *cl;
+  lua_gc_checkGC(L);
+  lua_state_checkstack(L, 2);
+  if (ps->mode != NULL && strchr(ps->mode, 't') == NULL) {
+    lua_value_pushfstring(L, "attempt to load a text chunk (mode is '%s')", ps->mode);
+    lua_state_throw(L, LUA_ERRSYNTAX);
+  }
+  ps->anchor = lua_table_new(L);
+  sethvalue2s(L, L->top.p++, ps->anchor);
   cl = lua_func_newLclosure(L, 0);  /* create main closure */
-  lua_do_anchorobj(L, ps->anchor, obj2gco(cl));
+  anchorobj(ps, obj2gco(cl));
   funcstate.f = cl->p = lua_func_newproto(L);
   lua_gc_objbarrier(L, cl, cl->p);
   ps->source = funcstate.f->source = lua_string_new(L, ps->name);
@@ -2143,6 +2160,26 @@ LClosure *lua_parse_chunk (ParseState *ps) {
   lua_assert(!funcstate.prev && funcstate.nups == 0 && !ps->fs);
   /* all scopes should be correctly finished */
   lua_assert(ps->actvar.n == 0);
-  return cl;
+  setclLvalue2s(L, L->top.p - 1, cl);  /* replace the anchor with the closure */
+  lua_assert(cl->nupvalues == 0 && cl->p->sizeupvalues == 0);
+}
+
+
+/* Leave the compiled closure or an error on the stack. */
+TStatus lua_parse_chunk (lua_State *L, const char *buff, size_t size,
+                         const char *name, const char *mode) {
+  ParseState ps = {0};
+  TStatus status;
+  incnny(L);  /* cannot yield during parsing */
+  ps.L = L;
+  ps.input = size == 0 ? "" : buff;
+  ps.end = ps.input + size;
+  ps.name = name;
+  ps.mode = mode;
+  status = lua_func_pcall(L, f_parser, &ps, savestack(L, L->top.p), L->errfunc);
+  lua_mem_freearray(L, ps.buff, ps.buffsize);
+  lua_mem_freearray(L, ps.actvar.arr, cast_sizet(ps.actvar.size));
+  decnny(L);
+  return status;
 }
 

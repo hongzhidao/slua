@@ -15,7 +15,6 @@
 #include "lua.h"
 
 #include "lua_debug.h"
-#include "lua_do.h"
 #include "lua_mem.h"
 #include "lua_value.h"
 #include "lua_state.h"
@@ -321,7 +320,7 @@ TString *lua_string_newextlstr (lua_State *L,
   }
   else {
     ne.kind = LSTRMEM;
-    if (lua_do_rawrunprotected(L, f_newext, &ne) != LUA_OK) {  /* mem. error? */
+    if (lua_state_rawrunprotected(L, f_newext, &ne) != LUA_OK) {  /* mem. error? */
       (*falloc)(ud, cast_voidp(s), len + 1, 0);  /* free external string */
       lua_mem_error(L);  /* re-raise memory error */
     }

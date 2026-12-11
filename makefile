@@ -96,7 +96,7 @@ LIBS = -lm
 
 CORE_T=	liblua.a
 CORE_O=	obj/lua_api.o obj/lua_code.o obj/lua_ctype.o obj/lua_debug.o \
-	obj/lua_do.o obj/lua_func.o obj/lua_gc.o obj/lua_mem.o obj/lua_value.o \
+	obj/lua_func.o obj/lua_gc.o obj/lua_mem.o obj/lua_value.o \
 	obj/lua_opcodes.o obj/lua_parser.o obj/lua_state.o obj/lua_string.o \
 	obj/lua_table.o obj/lua_vm.o obj/lua_tests.o
 AUX_O=	obj/lua_auxlib.o

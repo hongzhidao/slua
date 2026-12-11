@@ -14,7 +14,7 @@
 #include "lua.h"
 
 
-#define lua_mem_error(L)	lua_do_throw(L, LUA_ERRMEM)
+#define lua_mem_error(L)	lua_state_throw(L, LUA_ERRMEM)
 
 
 /*

@@ -23,7 +23,6 @@
 #include "lua_code.h"
 #include "lua_ctype.h"
 #include "lua_debug.h"
-#include "lua_do.h"
 #include "lua_func.h"
 #include "lua_mem.h"
 #include "lua_opcodes.h"

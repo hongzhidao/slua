@@ -19,7 +19,6 @@
 #include "lua_api.h"
 #include "lua_code.h"
 #include "lua_debug.h"
-#include "lua_do.h"
 #include "lua_func.h"
 #include "lua_value.h"
 #include "lua_opcodes.h"
@@ -689,13 +688,13 @@ l_noret lua_debug_errormsg (lua_State *L) {
     setobjs2s(L, L->top.p, L->top.p - 1);  /* move argument */
     setobjs2s(L, L->top.p - 1, errfunc);  /* push function */
     L->top.p++;  /* assume EXTRA_STACK */
-    lua_do_callnoyield(L, L->top.p - 2, 1);  /* call it */
+    lua_func_callnoyield(L, L->top.p - 2, 1);  /* call it */
   }
   if (ttisnil(s2v(L->top.p - 1))) {  /* error object is nil? */
     /* change it to a proper message */
     setsvalue2s(L, L->top.p - 1, lua_string_newliteral(L, "<no error object>"));
   }
-  lua_do_throw(L, LUA_ERRRUN);
+  lua_state_throw(L, LUA_ERRRUN);
 }
 
 

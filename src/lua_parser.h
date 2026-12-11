@@ -156,7 +156,8 @@ LUAI_FUNC void lua_parse_checklimit (FuncState *fs, int v, int l,
                                 const char *what);
 LUAI_FUNC void lua_parse_init (lua_State *L);
 LUAI_FUNC l_noret lua_parse_syntaxerror (ParseState *ps, const char *msg);
-LUAI_FUNC LClosure *lua_parse_chunk (ParseState *ps);
+LUAI_FUNC TStatus lua_parse_chunk (lua_State *L, const char *buff, size_t size,
+                                   const char *name, const char *mode);
 
 
 #endif

@@ -13,7 +13,6 @@
 #include "lua.h"
 
 #include "lua_debug.h"
-#include "lua_do.h"
 #include "lua_func.h"
 #include "lua_gc.h"
 #include "lua_mem.h"
@@ -474,7 +473,7 @@ static l_mem traversestack (lua_State *L) {
     markobject(L, uv);  /* open upvalues cannot be collected */
   if (gc->state == GCSatomic) {  /* final traversal? */
     if (!gc->emergency)
-      lua_do_shrinkstack(L);  /* do not change stack in emergency cycle */
+      lua_state_shrinkstack(L);  /* do not change stack in emergency cycle */
     for (o = L->top.p; o < L->stack_last.p + EXTRA_STACK; o++)
       setnilvalue2s(o);  /* clear dead stack slice */
   }

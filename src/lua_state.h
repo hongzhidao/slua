@@ -83,6 +83,12 @@ typedef struct CallInfo CallInfo;
 */
 
 
+/* Limit recursive C calls, including calls made by the parser. The call
+** count must fit in the low 16 bits of 'nCcalls'. */
+#if !defined(LUAI_MAXCCALLS)
+#define LUAI_MAXCCALLS		200
+#endif
+
 /* true if the state does not have non-yieldable calls in the stack */
 #define yieldable(L)		(((L)->nCcalls & 0xffff0000) == 0)
 
@@ -102,7 +108,11 @@ typedef struct CallInfo CallInfo;
 
 
 
-struct lua_longjmp;  /* defined in lua_do.c */
+struct lua_longjmp;  /* defined in lua_state.c */
+
+typedef void (*Pfunc) (lua_State *L, void *ud);  /* protected callback */
+
+#define errorstatus(s)  ((s) > LUA_YIELD)
 
 
 /*
@@ -128,6 +138,41 @@ struct lua_longjmp;  /* defined in lua_do.c */
 #define BASIC_STACK_SIZE        (2*LUA_MINSTACK)
 
 #define stacksize(L)	cast_int((L)->stack_last.p - (L)->stack.p)
+
+
+/*
+** Check for space on the value stack. Run 'pre' and 'pos' around a
+** reallocation so callers can save and restore pointers into the stack.
+** HARDSTACKTESTS forces a reallocation even when there is enough space.
+*/
+
+#if !defined(HARDSTACKTESTS)
+#define condmovestack(L,pre,pos)	((void)0)
+#else
+/* realloc stack keeping its size */
+#define condmovestack(L,pre,pos)  \
+  { int sz_ = stacksize(L); pre; lua_state_reallocstack((L), sz_, 0); pos; }
+#endif
+
+#define lua_state_checkstackaux(L,n,pre,pos)  \
+	if (l_unlikely(L->stack_last.p - L->top.p <= (n))) \
+	  { pre; lua_state_growstack(L, n, 1); pos; } \
+	else { condmovestack(L,pre,pos); }
+
+/* In general, 'pre'/'pos' are empty (nothing to save) */
+#define lua_state_checkstack(L,n)	lua_state_checkstackaux(L,n,(void)0,(void)0)
+
+
+
+#define savestack(L,pt)		(cast_charp(pt) - cast_charp(L->stack.p))
+#define restorestack(L,n)	cast(StkId, cast_charp(L->stack.p) + (n))
+
+
+/* macro to check stack size, preserving 'p' */
+#define checkstackp(L,n,p)  \
+  lua_state_checkstackaux(L, n, \
+    ptrdiff_t t__ = savestack(L, p),  /* save 'p' */ \
+    p = restorestack(L, t__))  /* 'pos' part: restore 'p' */
 
 
 /* kinds of Garbage Collection */
@@ -351,11 +396,17 @@ union GCUnion {
 LUAI_FUNC lu_mem lua_state_statesize (lua_State *L);
 LUAI_FUNC Table *lua_state_globals (lua_State *L);
 LUAI_FUNC CallInfo *lua_state_extendCI (lua_State *L);
-LUAI_FUNC void lua_state_shrinkCI (lua_State *L);
+LUAI_FUNC int lua_state_reallocstack (lua_State *L, int newsize, int raiseerror);
+LUAI_FUNC int lua_state_growstack (lua_State *L, int n, int raiseerror);
+LUAI_FUNC void lua_state_shrinkstack (lua_State *L);
 LUAI_FUNC void lua_state_checkcstack (lua_State *L);
 LUAI_FUNC void lua_state_incCstack (lua_State *L);
 LUAI_FUNC void lua_state_warning (lua_State *L, const char *msg, int tocont);
 LUAI_FUNC TStatus lua_state_resetstate (lua_State *L, TStatus status);
+LUAI_FUNC l_noret lua_state_throw (lua_State *L, TStatus errcode);
+LUAI_FUNC TStatus lua_state_rawrunprotected (lua_State *L, Pfunc f, void *ud);
+LUAI_FUNC void lua_state_seterrorobj (lua_State *L, TStatus errcode, StkId oldtop);
+LUAI_FUNC l_noret lua_state_interrupt (lua_State *L);
 
 
 #endif

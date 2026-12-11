@@ -17,11 +17,11 @@
 
 #include "lua_api.h"
 #include "lua_debug.h"
-#include "lua_do.h"
 #include "lua_func.h"
 #include "lua_gc.h"
 #include "lua_mem.h"
 #include "lua_value.h"
+#include "lua_parser.h"
 #include "lua_state.h"
 #include "lua_string.h"
 #include "lua_table.h"
@@ -111,7 +111,7 @@ LUA_API int lua_checkstack (lua_State *L, int n) {
   if (L->stack_last.p - L->top.p > n)  /* stack large enough? */
     res = 1;  /* yes; check is OK */
   else  /* need to grow stack */
-    res = lua_do_growstack(L, n, 0);
+    res = lua_state_growstack(L, n, 0);
   if (res && ci->top.p < L->top.p + n)
     ci->top.p = L->top.p + n;  /* adjust frame top */
   return res;
@@ -893,10 +893,10 @@ LUA_API void lua_callk (lua_State *L, int nargs, int nresults,
   if (k != NULL && yieldable(L)) {  /* need to prepare continuation? */
     L->ci->u.c.k = k;  /* save continuation */
     L->ci->u.c.ctx = ctx;  /* save context */
-    lua_do_call(L, func, nresults);  /* do the call */
+    lua_func_call(L, func, nresults);  /* do the call */
   }
   else  /* no continuation or no yieldable */
-    lua_do_callnoyield(L, func, nresults);  /* just do the call */
+    lua_func_callnoyield(L, func, nresults);  /* just do the call */
   adjustresults(L, nresults);
 }
 
@@ -913,7 +913,7 @@ struct CallS {  /* data to 'f_call' */
 
 static void f_call (lua_State *L, void *ud) {
   struct CallS *c = cast(struct CallS *, ud);
-  lua_do_callnoyield(L, c->func, c->nresults);
+  lua_func_callnoyield(L, c->func, c->nresults);
 }
 
 
@@ -936,7 +936,7 @@ LUA_API int lua_pcallk (lua_State *L, int nargs, int nresults, int errfunc,
   c.func = L->top.p - (nargs+1);  /* function to be called */
   if (k == NULL || !yieldable(L)) {  /* no continuation or no yieldable? */
     c.nresults = nresults;  /* do a 'conventional' protected call */
-    status = lua_do_pcall(L, f_call, &c, savestack(L, c.func), func);
+    status = lua_func_pcall(L, f_call, &c, savestack(L, c.func), func);
   }
   else {  /* prepare continuation (call is already protected by 'resume') */
     CallInfo *ci = L->ci;
@@ -947,7 +947,7 @@ LUA_API int lua_pcallk (lua_State *L, int nargs, int nresults, int errfunc,
     ci->u.c.old_errfunc = L->errfunc;
     L->errfunc = func;
     ci->callstatus |= CIST_YPCALL;  /* function can do error recovery */
-    lua_do_call(L, c.func, nresults);  /* do the call */
+    lua_func_call(L, c.func, nresults);  /* do the call */
     ci->callstatus &= ~CIST_YPCALL;
     L->errfunc = ci->u.c.old_errfunc;
     status = LUA_OK;  /* if it is here, there were no errors */
@@ -962,7 +962,7 @@ LUA_API int lua_load (lua_State *L, const char *buff, size_t size,
   TStatus status;
   api_check(L, buff != NULL || size == 0, "null source with nonzero length");
   if (!chunkname) chunkname = "?";
-  status = lua_do_protectedparser(L, buff, size, chunkname, mode);
+  status = lua_parse_chunk(L, buff, size, chunkname, mode);
   return APIstatus(status);
 }
 
