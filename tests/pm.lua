@@ -1,10 +1,10 @@
--- $Id: tests/pm.lua $
--- See Copyright Notice in file lua.h
+// $Id: tests/pm.lua $
+// See Copyright Notice in file lua.h
 
 return function (host)
 local load = host.compile
 
--- UTF-8 file
+// UTF-8 file
 
 
 print('testing pattern matching')
@@ -19,21 +19,21 @@ local function f (s, p)
   if i then return string.sub(s, i, e) end
 end
 
-local a,b = string.find('', '')    -- empty patterns are tricky
+local a,b = string.find('', '')    // empty patterns are tricky
 assert(a == 1 and b == 0);
 a,b = string.find('alo', '')
 assert(a == 1 and b == 0)
-a,b = string.find('a\0o a\0o a\0o', 'a', 1)   -- first position
+a,b = string.find('a\0o a\0o a\0o', 'a', 1)   // first position
 assert(a == 1 and b == 1)
-a,b = string.find('a\0o a\0o a\0o', 'a\0o', 2)   -- starts in the middle
+a,b = string.find('a\0o a\0o a\0o', 'a\0o', 2)   // starts in the middle
 assert(a == 5 and b == 7)
-a,b = string.find('a\0o a\0o a\0o', 'a\0o', 9)   -- starts in the middle
+a,b = string.find('a\0o a\0o a\0o', 'a\0o', 9)   // starts in the middle
 assert(a == 9 and b == 11)
-a,b = string.find('a\0a\0a\0a\0\0ab', '\0ab', 2);  -- finds at the end
+a,b = string.find('a\0a\0a\0a\0\0ab', '\0ab', 2);  // finds at the end
 assert(a == 9 and b == 11);
-a,b = string.find('a\0a\0a\0a\0\0ab', 'b')    -- last position
+a,b = string.find('a\0a\0a\0a\0\0ab', 'b')    // last position
 assert(a == 11 and b == 11)
-assert(not string.find('a\0a\0a\0a\0\0ab', 'b\0'))   -- check ending
+assert(not string.find('a\0a\0a\0a\0\0ab', 'b\0'))   // check ending
 assert(not string.find('', '\0'))
 assert(string.find('alo123alo', '12') == 4)
 assert(not string.find('alo123alo', '^12'))
@@ -56,14 +56,14 @@ assert(f('aLo_ALO', '%a*') == 'aLo')
 assert(f("  \n\r*&\n\r   xuxu  \n\n", "%g%g%g+") == "xuxu")
 
 
--- Adapt a pattern to UTF-8
+// Adapt a pattern to UTF-8
 local function PU (p)
-  -- distribute '?' into each individual byte of a character.
-  -- (For instance, "á?" becomes "\195?\161?".)
+  // distribute '?' into each individual byte of a character.
+  // (For instance, "á?" becomes "\195?\161?".)
   p = string.gsub(p, "(" .. utf8.charpattern .. ")%?", function (c)
     return string.gsub(c, ".", "%0?")
   end)
-  -- change '.' to utf-8 character patterns
+  // change '.' to utf-8 character patterns
   p = string.gsub(p, "%.", utf8.charpattern)
   return p
 end
@@ -163,8 +163,8 @@ assert(a == '0123456789' and b == '' and c == 11 and d == nil)
 print('+')
 
 assert(string.gsub('ülo ülo', 'ü', 'x') == 'xlo xlo')
-assert(string.gsub('alo úlo  ', ' +$', '') == 'alo úlo')  -- trim
-assert(string.gsub('  alo alo  ', '^%s*(.-)%s*$', '%1') == 'alo alo')  -- double trim
+assert(string.gsub('alo úlo  ', ' +$', '') == 'alo úlo')  // trim
+assert(string.gsub('  alo alo  ', '^%s*(.-)%s*$', '%1') == 'alo alo')  // double trim
 assert(string.gsub('alo  alo  \n 123\n ', '%s+', ' ') == 'alo alo 123 ')
 local t = "abç d"
 a, b = string.gsub(t, PU'(.)', '%1@')
@@ -182,7 +182,7 @@ assert(string.gsub('', '$', 'r') == 'r')
 print('+')
 
 
-;(function ()   -- new (5.3.3) semantics for empty matches
+;(function ()   // new (5.3.3) semantics for empty matches
   assert(string.gsub("a b cd", " *", "-") == "-a-b-c-d-")
 
   local res = ""
@@ -266,12 +266,12 @@ if not _soft then
   assert(not string.find(a, '^a*.?b$'))
   assert(string.find(a, '^a-.?$'))
 
-  -- bug in 5.1.2
+  // bug in 5.1.2
   a = string.rep('a', 10000) .. string.rep('b', 10000)
   assert(not pcall(string.gsub, a, 'b'))
 end
 
--- recursive nest of gsubs
+// recursive nest of gsubs
 local function rev (s)
   return string.gsub(s, "(.)(.+)", function (c,s1) return rev(s1)..c end)
 end
@@ -280,7 +280,7 @@ local x = "abcdef"
 assert(rev(rev(x)) == x)
 
 
--- gsub with tables
+// gsub with tables
 assert(string.gsub("alo alo", ".", {}) == "alo alo")
 assert(string.gsub("alo alo", "(.)", {a="AA", l=""}) == "AAo AAo")
 assert(string.gsub("alo alo", "(.).", {a="AA", l="K"}) == "AAo AAo")
@@ -292,7 +292,7 @@ t = {}; setmetatable(t, {__index = function (t,s) return string.upper(s) end})
 assert(string.gsub("a alo b hi", "%w%w+", t) == "a ALO b HI")
 
 
--- tests for gmatch
+// tests for gmatch
 local a = 0
 for i in string.gmatch('abcde', '()') do assert(i == a+1); a=i end
 assert(a==6)
@@ -318,7 +318,7 @@ for k,v in pairs(t) do assert(k+1 == v+0); a=a+1 end
 assert(a == 3)
 
 
-;(function ()   -- init parameter in gmatch
+;(function ()   // init parameter in gmatch
   local s = 0
   for k in string.gmatch("10 20 30", "%d+", 3) do
     s = s + tonumber(k)
@@ -331,14 +331,14 @@ assert(a == 3)
   end
   assert(s == 32)
 
-  -- there is an empty string at the end of the subject
+  // there is an empty string at the end of the subject
   s = 0
   for k in string.gmatch("11 21 31", "%w*", 9) do
     s = s + 1
   end
   assert(s == 1)
 
-  -- there are no empty strings after the end of the subject
+  // there are no empty strings after the end of the subject
   s = 0
   for k in string.gmatch("11 21 31", "%w*", 10) do
     s = s + 1
@@ -347,17 +347,17 @@ assert(a == 3)
 end)()
 
 
-;(function ()  -- bug since 5.3
+;(function ()  // bug since 5.3
   local N = 20000
   local iter = string.gmatch(string.rep("a", N), string.rep("a?", N))
-  pcall(iter)   -- error for pattern too complex
-  -- calling function again found recursion count ('matchdepth') equal
-  -- to -1, so it did not detect next C-stack overflow
+  pcall(iter)   // error for pattern too complex
+  // calling function again found recursion count ('matchdepth') equal
+  // to -1, so it did not detect next C-stack overflow
   pcall(iter)
 end)()
 
 
--- tests for `%f' (`frontiers')
+// tests for `%f' (`frontiers')
 
 assert(string.gsub("aaa aa a aaa a", "%f[%w]a", "x") == "xaa xa x xaa x")
 assert(string.gsub("[[]] [][] [[[[", "%f[[].", "x") == "x[]] x]x] x[[[")
@@ -386,7 +386,7 @@ end
 assert(#a == 0)
 
 
--- malformed patterns
+// malformed patterns
 local function malform (p, m)
   m = m or "malformed"
   local r, msg = pcall(string.find, "a", p)
@@ -405,7 +405,7 @@ malform("%ba")
 malform("%")
 malform("%f", "missing")
 
--- \0 in patterns
+// \0 in patterns
 assert(string.match("ab\0\1\2c", "[\0-\2]+") == "\0\1\2")
 assert(string.match("ab\0\1\2c", "[\0-\0]+") == "\0")
 assert(string.find("b$a", "$\0?") == 2)
@@ -414,26 +414,26 @@ assert(string.match("abc\0efg\0\1e\1g", "%b\0\1") == "\0efg\0\1e\1")
 assert(string.match("abc\0\0\0", "%\0+") == "\0\0\0")
 assert(string.match("abc\0\0\0", "%\0%\0?") == "\0\0")
 
--- magic char after \0
+// magic char after \0
 assert(string.find("abc\0\0","\0.") == 4)
 assert(string.find("abcx\0\0abc\0abc","x\0\0abc\0a.") == 4)
 
 
-;(function ()   -- test reuse of original string in gsub
+;(function ()   // test reuse of original string in gsub
   local s = string.rep("a", 100)
-  local r = string.gsub(s, "b", "c")   -- no match
+  local r = string.gsub(s, "b", "c")   // no match
   assert(string.format("%p", s) == string.format("%p", r))
 
-  r = string.gsub(s, ".", {x = "y"})   -- no substitutions
+  r = string.gsub(s, ".", {x = "y"})   // no substitutions
   assert(string.format("%p", s) == string.format("%p", r))
 
   local count = 0
   r = string.gsub(s, ".", function (x)
                             assert(x == "a")
                             count = count + 1
-                            return nil    -- no substitution
+                            return nil    // no substitution
                           end)
-  r = string.gsub(r, ".", {b = 'x'})   -- "a" is not a key; no subst.
+  r = string.gsub(r, ".", {b = 'x'})   // "a" is not a key; no subst.
   assert(count == 100)
   assert(string.format("%p", s) == string.format("%p", r))
 
@@ -441,10 +441,10 @@ assert(string.find("abcx\0\0abc\0abc","x\0\0abc\0a.") == 4)
   r = string.gsub(s, ".", function (x)
                             assert(x == "a")
                             count = count + 1
-                            return x    -- substitution...
+                            return x    // substitution...
                           end)
   assert(count == 100)
-  -- no reuse in this case
+  // no reuse in this case
   assert(r == s and string.format("%p", s) ~= string.format("%p", r))
 end)()
 

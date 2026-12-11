@@ -1,5 +1,5 @@
--- $Id: tests/api.lua $
--- See Copyright Notice in file lua.h
+// $Id: tests/api.lua $
+// See Copyright Notice in file lua.h
 
 return function (host)
 local load = host.compile
@@ -29,13 +29,13 @@ local a = T.testC("pushvalue R; return 1")
 assert(type(a) == "table")
 
 
--- absindex
+// absindex
 assert(T.testC("settop 10; absindex -1; return 1") == 10)
 assert(T.testC("settop 5; absindex -5; return 1") == 1)
 assert(T.testC("settop 10; absindex 1; return 1") == 1)
 assert(T.testC("settop 10; absindex R; return 1") < -10)
 
--- testing alignment
+// testing alignment
 a = T.d2s(12458954321123.0)
 assert(a == string.pack("d", 12458954321123.0))
 assert(T.s2d(a) == 12458954321123.0)
@@ -47,7 +47,7 @@ local f = T.makeCfunc("pushnum 1; pushnum 2; pushnum 3; return 2")
 a,b,c = f()
 assert(a == 2 and b == 3 and not c)
 
--- test that all trues are equal
+// test that all trues are equal
 a,b,c = T.testC("pushbool 1; pushbool 2; pushbool 0; return 3")
 assert(a == b and a == true and c == false)
 a,b,c = T.testC"pushbool 0; pushbool 10; pushnil;\
@@ -88,7 +88,7 @@ tcheck(t, {n=4,2,3,3,5})
 t = pack(T.testC("copy -3 -1; return *", 2, 3, 4, 5))
 tcheck(t, {n=4,2,3,4,3})
 
-;(function ()   -- testing 'rotate'
+;(function ()   // testing 'rotate'
   local t = {10, 20, 30, 40, 50, 60}
   local s, t1
   for i = -6, 6 do
@@ -103,7 +103,7 @@ tcheck(t, {n=4,2,3,4,3})
   t = pack(T.testC("rotate -2 -1; return *", 10, 20, 30, 40))
   tcheck(t, {10, 20, 40, 30})
 
-  -- some corner cases
+  // some corner cases
   t = pack(T.testC("rotate -1 0; return *", 10, 20, 30, 40))
   tcheck(t, {10, 20, 30, 40})
   t = pack(T.testC("rotate -1 1; return *", 10, 20, 30, 40))
@@ -113,7 +113,7 @@ tcheck(t, {n=4,2,3,4,3})
 end)()
 
 
--- testing warnings
+// testing warnings
 T.testC([[
   warningC "#This should be a"
   warningC " single "
@@ -123,7 +123,7 @@ T.testC([[
 ]])
 
 
--- testing message handlers
+// testing message handlers
 ;(function ()
   local f = T.makeCfunc[[
     getglobal error
@@ -133,9 +133,9 @@ T.testC([[
     return 2     # return error message and status
   ]]
 
-  local msg, st = f(string.upper)   -- function handler
+  local msg, st = f(string.upper)   // function handler
   assert(st == "ERRRUN" and msg == "BOLA")
-  local msg, st = f(string.len)     -- function handler
+  local msg, st = f(string.len)     // function handler
   assert(st == "ERRRUN" and msg == 4)
 
 end)()
@@ -149,12 +149,12 @@ tcheck(t, {n=7,2,3,4,5,10,40,90})
 t = pack(T.testC("concat 5; return *", "alo", 2, 3, "joao", 12))
 tcheck(t, {n=1,"alo23joao12"})
 
--- testing MULTRET
+// testing MULTRET
 t = pack(T.testC("call 2,-1; return *",
      function (a,b) return 1,2,3,4,a,b end, "alo", "joao"))
 tcheck(t, {n=6,1,2,3,4,"alo", "joao"})
 
-;(function ()  -- test returning more results than fit in the caller stack
+;(function ()  // test returning more results than fit in the caller stack
   local a = {}
   for i=1,1000 do a[i] = true end; a[999] = 10
   local b = T.testC([[pcall 1 -1 0; pop 1; tostring -1; return 1]],
@@ -163,7 +163,7 @@ tcheck(t, {n=6,1,2,3,4,"alo", "joao"})
 end)()
 
 
-;(function ()  -- testing multiple returns
+;(function ()  // testing multiple returns
   local function foo (n)
     if n > 0 then return n, foo(n - 1) end
   end
@@ -180,7 +180,7 @@ end)()
 end)()
 
 
--- testing globals
+// testing globals
 AA = 14; BB = "a31"
 local a = {T.testC[[
   getglobal AA;
@@ -193,7 +193,7 @@ assert(a[2] == 14 and a[3] == "a31" and a[4] == nil and AA == "a31")
 
 AA, BB = false, false
 
--- testing arith
+// testing arith
 assert(T.testC("pushnum 10; pushnum 20; arith /; return 1") == 0.5)
 assert(T.testC("pushnum 10; pushnum 20; arith -; return 1") == -10)
 assert(T.testC("pushnum 10; pushnum -20; arith *; return 1") == -200)
@@ -225,12 +225,12 @@ assert(T.testC("arith %; return 1", a, c)[1] == 4%-3)
 assert(T.testC("arith _; arith +; arith %; return 1", b, a, c)[1] ==
                8 % (4 + (-3)*2))
 
--- errors in arithmetic
+// errors in arithmetic
 checkerr("divide by zero", pcall(T.testC, "arith \\", 10, 0))
 checkerr("%%0", pcall(T.testC, "arith %", 10, 0))
 
 
--- testing lessthan and lessequal
+// testing lessthan and lessequal
 assert(T.testC("compare LT 2 5, return 1", 3, 2, 2, 4, 2, 2))
 assert(T.testC("compare LE 2 5, return 1", 3, 2, 2, 4, 2, 2))
 assert(not T.testC("compare LT 3 4, return 1", 3, 2, 2, 4, 2, 2))
@@ -239,7 +239,7 @@ assert(T.testC("compare LT 5 2, return 1", 4, 2, 2, 3, 2, 2))
 assert(not T.testC("compare LT 2 -3, return 1", "4", "2", "2", "3", "2", "2"))
 assert(not T.testC("compare LT -3 2, return 1", "3", "2", "2", "4", "2", "2"))
 
--- non-valid indices produce false
+// non-valid indices produce false
 assert(not T.testC("compare LT 1 4, return 1"))
 assert(not T.testC("compare LE 9 1, return 1"))
 assert(not T.testC("compare EQ 9 9, return 1"))
@@ -260,7 +260,7 @@ a,b = T.testC("compare LE 5 -6, return 2", a1, 2, 2, a1, 2, 20)
 assert(a == 20 and b == true)
 
 
-;(function ()  -- testing lessthan and lessequal with metamethods
+;(function ()  // testing lessthan and lessequal with metamethods
   local mt = {__lt = function (a,b) return a[1] < b[1] end,
               __le = function (a,b) return a[1] <= b[1] end,
               __eq = function (a,b) return a[1] == b[1] end}
@@ -276,7 +276,7 @@ assert(a == 20 and b == true)
   assert(a == true and b == 10)
 end)()
 
--- testing length
+// testing length
 local t = setmetatable({x = 20}, {__len = function (t) return t.x end})
 a,b,c = T.testC([[
    len 2;
@@ -304,7 +304,7 @@ a,c = T.testC([[
 assert(a == print and c == 1)
 
 
--- testing __concat
+// testing __concat
 
 a = setmetatable({x="u"}, {__concat = function (a,b) return a.x..'.'..b.x end})
 x,y = T.testC([[
@@ -317,15 +317,15 @@ x,y = T.testC([[
 ]], a, a)
 assert(x == a..a and y == 5)
 
--- concat with 0 elements
+// concat with 0 elements
 assert(T.testC("concat 0; return 1") == "")
 
--- concat with 1 element
+// concat with 1 element
 assert(T.testC("concat 1; return 1", "xuxu") == "xuxu")
 
 
 
--- testing lua_is
+// testing lua_is
 
 local function B (x) return x and 1 or 0 end
 
@@ -358,7 +358,7 @@ assert(count(T.newuserdata(0)) == 1)
 assert(count(nil, 15) == 100)
 
 
--- testing lua_to...
+// testing lua_to...
 
 local function to (s, x, n)
   n = n or 2
@@ -366,7 +366,7 @@ local function to (s, x, n)
 end
 
 local null = T.pushuserdata(0)
-local hfunc = string.gmatch("", "")    -- a "heavy C function" (with upvalues)
+local hfunc = string.gmatch("", "")    // a "heavy C function" (with upvalues)
 assert(select("#", T.upvalue(hfunc, 1)) == 2)
 assert(to("tostring", {}) == nil)
 assert(to("tostring", "alo") == "alo")
@@ -388,47 +388,47 @@ assert(to("topointer", true) == null)
 assert(to("topointer", nil) == null)
 assert(to("topointer", "abc") ~= null)
 assert(to("topointer", string.rep("x", 10)) ==
-       to("topointer", string.rep("x", 10)))    -- short strings
-;(function ()    -- long strings
+       to("topointer", string.rep("x", 10)))    // short strings
+;(function ()    // long strings
   local s1 = string.rep("x", 300)
   local s2 = string.rep("x", 300)
   assert(to("topointer", s1) ~= to("topointer", s2))
 end)()
 assert(to("topointer", T.pushuserdata(20)) ~= null)
-assert(to("topointer", print) ~= null)           -- light C function
-assert(to("topointer", hfunc) ~= null)        -- "heavy" C function
-assert(to("topointer", function () end) ~= null)   -- Lua function
-assert(to("topointer", T.newuserdata(0)) ~= null)   -- full userdata
+assert(to("topointer", print) ~= null)           // light C function
+assert(to("topointer", hfunc) ~= null)        // "heavy" C function
+assert(to("topointer", function () end) ~= null)   // Lua function
+assert(to("topointer", T.newuserdata(0)) ~= null)   // full userdata
 assert(to("func2num", 20) == 0)
 assert(to("func2num", T.pushuserdata(10)) == 0)
-assert(to("func2num", print) ~= 0)     -- light C function
-assert(to("func2num", hfunc) ~= 0)  -- "heavy" C function (with upvalue)
+assert(to("func2num", print) ~= 0)     // light C function
+assert(to("func2num", hfunc) ~= 0)  // "heavy" C function (with upvalue)
 a = to("tocfunction", math.deg)
 assert(a(3) == math.deg(3) and a == math.deg)
 
 
 print("testing panic function")
 ;(function ()
-  -- trivial error
+  // trivial error
   assert(T.checkpanic("pushstring hi; error") == "hi")
 
- -- state status inside panic (bug in 5.4.4)
+ // state status inside panic (bug in 5.4.4)
   assert(T.checkpanic("pushstring hi; error", "status; return 2") ==
          "ERRRUN")
 
-  -- using the stack inside panic
+  // using the stack inside panic
   assert(T.checkpanic("pushstring hi; error;",
     [[checkstack 5 XX
       pushstring ' alo'
       pushstring ' mundo'
       concat 3]]) == "hi alo mundo")
 
-  -- "argerror" without frames
+  // "argerror" without frames
   assert(T.checkpanic("loadstring 4 name bt") ==
       "bad argument #4 (string expected, got no value)")
 
 
-  -- memory error + state status
+  // memory error + state status
   local x = T.checkpanic(
     [[ alloccount 0    # force a memory error in next line
        newtable
@@ -443,7 +443,7 @@ print("testing panic function")
   T.alloccount()
   assert(x == "XX" .. "not enough memory")
 
-  -- stack error
+  // stack error
   local msg
   if not _soft then
     msg = T.checkpanic[[
@@ -456,13 +456,13 @@ print("testing panic function")
 
 end)()
 
--- testing deep C stack
+// testing deep C stack
 local s
 if not _soft then
   print("testing stack overflow")
   collectgarbage("stop")
-  checkerr("XXXX", pcall(T.testC, "checkstack 1000023 XXXX"))   -- too deep
-  -- too deep (with no message)
+  checkerr("XXXX", pcall(T.testC, "checkstack 1000023 XXXX"))   // too deep
+  // too deep (with no message)
   checkerr("^stack overflow$", pcall(T.testC, "checkstack 1000023 ''"))
   s = string.rep("pushnil;checkstack 1 XX;", 1000000)
   checkerr("overflow", pcall(T.testC, s))
@@ -495,9 +495,9 @@ for i = 1,lim do assert(t[i] == i*10); t[i] = nil end
 assert(next(t) == nil)
 prog, g, t = nil
 
-;(function ()   -- shrink stack
+;(function ()   // shrink stack
   local m1, m2 = 0, collectgarbage"count" * 1024
-  while m1 ~= m2 do    -- repeat until stable
+  while m1 ~= m2 do    // repeat until stable
     collectgarbage()
     m1 = m2
     m2 = collectgarbage"count" * 1024
@@ -505,7 +505,7 @@ prog, g, t = nil
 end)()
 
 
--- testing errors
+// testing errors
 
 a = T.testC([[
   loadstring 2 name t; pcall 0 1 0;
@@ -529,9 +529,9 @@ check3("xxxx", table.pack(T.testC("loadfile 2; return *", "xxxx")))
 print"+"
 
 
--- testing table access
+// testing table access
 
-;(function ()   -- getp/setp
+;(function ()   // getp/setp
   local a = {}
   local a1 = T.testC("rawsetp 2 1; return 1", a, 20)
   assert(a == a1)
@@ -541,7 +541,7 @@ print"+"
 end)()
 
 
-;(function ()  -- using the table itself as index
+;(function ()  // using the table itself as index
   local a = {}
   a[a] = 10
   local prog = "gettable -1; return *"
@@ -553,7 +553,7 @@ end)()
   assert(a[a] == 20)
   assert(#res == 1 and res[1] == prog)
 
-  -- raw
+  // raw
   a[a] = 10
   local prog = "rawget -1; return *"
   local res = {T.testC(prog, a)}
@@ -564,7 +564,7 @@ end)()
   assert(a[a] == 20)
   assert(#res == 1 and res[1] == prog)
 
-  -- using the table as the value to set
+  // using the table as the value to set
   local prog = "rawset -1; return *"
   local res = {T.testC(prog, 30, a)}
   assert(a[30] == a)
@@ -593,9 +593,9 @@ assert(x == 0 and y == 12)
 T.testC("settable -5", a, 3, 4, "x", 15)
 assert(a.x == 15)
 a[a] = print
-x = T.testC("gettable 2; return 1", a)  -- table and key are the same object!
+x = T.testC("gettable 2; return 1", a)  // table and key are the same object!
 assert(x == print)
-T.testC("settable 2", a, "x")    -- table and key are the same object!
+T.testC("settable 2", a, "x")    // table and key are the same object!
 assert(a[a] == "x")
 
 b = setmetatable({p = a}, {})
@@ -616,8 +616,8 @@ assert(y == 'xuxu')
 T.testC("settable 2", b, 19)
 assert(a[b] == 19)
 
---
-;(function ()   -- testing getfield/setfield with long keys
+//
+;(function ()   // testing getfield/setfield with long keys
   local t = {_012345678901234567890123456789012345678901234567890123456789 = 32}
   local a = T.testC([[
     getfield 2 _012345678901234567890123456789012345678901234567890123456789
@@ -632,7 +632,7 @@ assert(a[b] == 19)
   _012345678901234567890123456789012345678901234567890123456789 = nil
 end)()
 
--- testing next
+// testing next
 a = {}
 t = pack(T.testC("next; return *", a, nil))
 tcheck(t, {n=1,a})
@@ -644,7 +644,7 @@ tcheck(t, {n=1,a})
 
 
 
--- testing upvalues
+// testing upvalues
 
 ;(function ()
   local A = T.testC[[ pushnum 10; pushnum 20; pushcclosure 2; return 1]]
@@ -662,7 +662,7 @@ tcheck(t, {n=1,a})
 end)()
 
 
--- testing absent upvalues from C-function pointers
+// testing absent upvalues from C-function pointers
 assert(T.testC[[isnull U1; return 1]] == true)
 assert(T.testC[[isnull U100; return 1]] == true)
 assert(T.testC[[pushvalue U1; return 1]] == nil)
@@ -675,7 +675,7 @@ T.upvalue(f, 2, "xuxu")
 assert(T.upvalue(f, 2) == "xuxu")
 
 
--- large closures
+// large closures
 ;(function ()
   local A = "checkstack 300 msg;" ..
             string.rep("pushnum 10;", 255) ..
@@ -690,20 +690,20 @@ end)()
 
 
 
--- testing get/setuservalue
--- bug in 5.1.2
+// testing get/setuservalue
+// bug in 5.1.2
 checkerr("got number", pcall(T.setuservalue, 3, {}))
 checkerr("got nil", pcall(T.setuservalue, nil, {}))
 checkerr("got light userdata", pcall(T.setuservalue, T.pushuserdata(1), {}))
 
--- testing multiple user values
+// testing multiple user values
 local b = T.newuserdata(0, 10)
 local v, v1, p
 for i = 1, 10 do
   v, p = T.getuservalue(b, i)
   assert(v == nil and p)
 end
-;(function ()   -- indices out of range
+;(function ()   // indices out of range
   local v, p = T.getuservalue(b, -2)
   assert(v == nil and not p)
   local v, p = T.getuservalue(b, 11)
@@ -721,33 +721,33 @@ end
 checkerr("got number", pcall(T.getuservalue, 4))
 
 T.setuservalue(b, function () return 10 end, 10)
-collectgarbage()   -- function should not be collected
+collectgarbage()   // function should not be collected
 assert(T.getuservalue(b, 10)() == 10)
 
 T.setuservalue(b, 134)
-collectgarbage()   -- number should not be a problem for collector
+collectgarbage()   // number should not be a problem for collector
 assert(T.getuservalue(b) == 134)
 
 
--- test barrier for uservalues
+// test barrier for uservalues
 ;(function ()
   local oldmode = collectgarbage("incremental")
   T.gcstate("enteratomic")
   assert(T.gccolor(b) == "black")
   T.setuservalue(b, {x = 100})
-  T.gcstate("pause")  -- complete collection
-  assert(T.getuservalue(b).x == 100)  -- uvalue should be there
+  T.gcstate("pause")  // complete collection
+  assert(T.getuservalue(b).x == 100)  // uvalue should be there
   collectgarbage(oldmode)
 end)()
 
--- long chain of userdata
+// long chain of userdata
 local bb
 for i = 1, 1000 do
   bb = T.newuserdata(0, 1)
   T.setuservalue(bb, b)
   b = bb
 end
-collectgarbage()     -- nothing should not be collected
+collectgarbage()     // nothing should not be collected
 for i = 1, 1000 do
   b = T.getuservalue(b)
 end
@@ -755,23 +755,23 @@ assert(T.getuservalue(b).x == 100)
 b = nil
 
 
--- testing locks (refs)
+// testing locks (refs)
 
--- reuse of references
+// reuse of references
 local i = T.ref{}
 T.unref(i)
 assert(T.ref{} == i)
 
 local Arr = {}
 local Lim = 100
-for i=1,Lim do   -- lock many objects
+for i=1,Lim do   // lock many objects
   Arr[i] = T.ref({})
 end
 
 assert(T.ref(nil) == -1 and T.getref(-1) == nil)
 T.unref(-1); T.unref(-1)
 
-for i=1,Lim do   -- unlock all them
+for i=1,Lim do   // unlock all them
   T.unref(Arr[i])
 end
 
@@ -785,11 +785,11 @@ local function printlocks ()
 end
 
 
-for i=1,Lim do   -- lock many objects
+for i=1,Lim do   // lock many objects
   Arr[i] = T.ref({})
 end
 
-for i=1,Lim,2 do   -- unlock half of them
+for i=1,Lim,2 do   // unlock half of them
   T.unref(Arr[i])
 end
 
@@ -806,7 +806,7 @@ collectgarbage()
 assert(type(T.getref(a)) == 'table')
 
 
--- colect in cl the `val' of all collected userdata
+// colect in cl the `val' of all collected userdata
 local tt = {}
 local cl = {n=0}
 local A, B
@@ -814,25 +814,25 @@ local F
 F = function (x)
   local udval = T.udataval(x)
   table.insert(cl, udval)
-  local d = T.newuserdata(100)   -- create garbage
+  local d = T.newuserdata(100)   // create garbage
   d = nil
   assert(getmetatable(x).__gc == F)
-  assert(load("table.insert({}, {})"))()   -- create more garbage
-  assert(not collectgarbage())    -- GC during GC (no op)
-  local dummy = {}    -- create more garbage during GC
+  assert(load("table.insert({}, {})"))()   // create more garbage
+  assert(not collectgarbage())    // GC during GC (no op)
+  local dummy = {}    // create more garbage during GC
   if A ~= nil then
     assert(type(A) == "userdata")
     assert(T.udataval(A) == B)
-    getmetatable(A)    -- just access it
+    getmetatable(A)    // just access it
   end
-  A = x   -- resurrect userdata
+  A = x   // resurrect userdata
   B = udval
   return 1,2,3
 end
 tt.__gc = F
 
 
--- test whether udate collection frees memory in the right time
+// test whether udate collection frees memory in the right time
 ;(function ()
   collectgarbage();
   collectgarbage();
@@ -843,23 +843,23 @@ tt.__gc = F
   a = nil
   collectgarbage();
   assert(collectgarbage("count") <= x+1)
-  -- udata without finalizer
+  // udata without finalizer
   x = collectgarbage("count")
   collectgarbage("stop")
   for i=1,1000 do T.newuserdata(0) end
   assert(collectgarbage("count") > x+10)
   collectgarbage()
   assert(collectgarbage("count") <= x+1)
-  -- udata with finalizer
+  // udata with finalizer
   collectgarbage()
   x = collectgarbage("count")
   collectgarbage("stop")
   a = {__gc = function () end}
   for i=1,1000 do T.setmetatable(T.newuserdata(0), a) end
   assert(collectgarbage("count") >= x+10)
-  collectgarbage()  -- this collection only calls TM, without freeing memory
+  collectgarbage()  // this collection only calls TM, without freeing memory
   assert(collectgarbage("count") >= x+10)
-  collectgarbage()  -- now frees memory
+  collectgarbage()  // now frees memory
   assert(collectgarbage("count") <= x+1)
   collectgarbage("restart")
 end)()
@@ -867,19 +867,19 @@ end)()
 
 collectgarbage("stop")
 
--- create 3 userdatas with tag `tt'
+// create 3 userdatas with tag `tt'
 a = T.newuserdata(0); T.setmetatable(a, tt); local na = T.udataval(a)
 b = T.newuserdata(0); T.setmetatable(b, tt); local nb = T.udataval(b)
 c = T.newuserdata(0); T.setmetatable(c, tt); local nc = T.udataval(c)
 
--- create userdata without meta table
+// create userdata without meta table
 x = T.newuserdata(4)
 y = T.newuserdata(0)
 
 
 assert(getmetatable(x) == nil and getmetatable(y) == nil)
 
--- Test references in an arbitrary table
+// Test references in an arbitrary table
 local reftable = {}
 local d = T.ref(a, reftable);
 local e = T.ref(b, reftable);
@@ -892,14 +892,14 @@ T.unref(e, reftable); T.unref(f, reftable)
 
 collectgarbage()
 
--- check that unref objects have been collected
+// check that unref objects have been collected
 assert(#cl == 1 and cl[1] == nc)
 
 x = T.getref(d, reftable)
 assert(type(x) == 'userdata' and getmetatable(x) == tt)
 x =nil
-tt.b = b  -- create cycle
-tt=nil    -- frees tt for GC
+tt.b = b  // create cycle
+tt=nil    // frees tt for GC
 A = nil
 b = nil
 T.unref(d, reftable);
@@ -908,21 +908,21 @@ T.setmetatable(n5, {__gc=F})
 n5 = T.udataval(n5)
 collectgarbage()
 assert(#cl == 4)
--- check order of collection
+// check order of collection
 assert(cl[2] == n5 and cl[3] == nb and cl[4] == na)
 
--- reuse a reference in 'reftable'
+// reuse a reference in 'reftable'
 T.unref(T.ref(23, reftable), reftable)
 
-;(function ()  -- check reftable
+;(function ()  // check reftable
   local count = 0
   local i = 1
   while reftable[i] ~= 0 do
-    i = reftable[i]  -- traverse linked list of free references
+    i = reftable[i]  // traverse linked list of free references
     count = count + 1
   end
-  -- maximum number of simultaneously locked objects was 3
-  assert(count == 3 and #reftable  == 3 + 1)  -- +1 for reserved [1]
+  // maximum number of simultaneously locked objects was 3
+  assert(count == 3 and #reftable  == 3 + 1)  // +1 for reserved [1]
 end)()
 
 
@@ -942,7 +942,7 @@ for i=1,30 do assert(cl[i] == na[i]) end
 na = nil
 
 
-for i=2,Lim,2 do   -- unlock the other half
+for i=2,Lim,2 do   // unlock the other half
   T.unref(Arr[i])
 end
 
@@ -952,13 +952,13 @@ cl = {}
 a = {[x] = 1}
 x = T.udataval(x)
 collectgarbage()
--- old `x' cannot be collected (`a' still uses it)
+// old `x' cannot be collected (`a' still uses it)
 assert(#cl == 0)
 for n in pairs(a) do a[n] = nil end
 collectgarbage()
-assert(#cl == 1 and cl[1] == x)   -- old `x' must be collected
+assert(#cl == 1 and cl[1] == x)   // old `x' must be collected
 
--- testing lua_equal
+// testing lua_equal
 assert(T.testC("compare EQ 2 4; return 1", print, 1, print, 20))
 assert(T.testC("compare EQ 3 2; return 1", 'alo', "alo"))
 assert(T.testC("compare EQ 2 3; return 1", nil, nil))
@@ -966,7 +966,7 @@ assert(not T.testC("compare EQ 2 3; return 1", {}, {}))
 assert(not T.testC("compare EQ 2 3; return 1"))
 assert(not T.testC("compare EQ 2 3; return 1", 3))
 
--- testing lua_equal with fallbacks
+// testing lua_equal with fallbacks
 ;(function ()
   local map = {}
   local t = {__eq = function (a,b) return map[a] == map[b] end}
@@ -988,32 +988,32 @@ print'+'
 
 
 
--------------------------------------------------------------------------
-;(function ()   -- testing errors during GC
+//-----------------------------------------------------------------------
+;(function ()   // testing errors during GC
   local count = {n = 0}
   warn("@off")
   collectgarbage("stop")
   local a = {}
   for i=1,20 do
-    a[i] = T.newuserdata(i)   -- creates several udata
+    a[i] = T.newuserdata(i)   // creates several udata
   end
-  for i=1,20,2 do   -- mark half of them to raise errors during GC
+  for i=1,20,2 do   // mark half of them to raise errors during GC
     T.setmetatable(a[i],
       {__gc = function (x) error("@expected error in gc") end})
   end
-  for i=2,20,2 do   -- mark the other half to count and to create more garbage
+  for i=2,20,2 do   // mark the other half to count and to create more garbage
     T.setmetatable(a[i], {__gc = function (x)
       assert(load("return function(t) t.n = t.n + 1 end"))()(count)
     end})
   end
   a = nil
   collectgarbage()
-  assert(count.n == 10)  -- number of normal collections
+  assert(count.n == 10)  // number of normal collections
   collectgarbage("restart")
   warn("@on")
 end)()
--------------------------------------------------------------------------
--- test for userdata vals
+//-----------------------------------------------------------------------
+// test for userdata vals
 ;(function ()
   local a = {}; local lim = 30
   for i=0,lim do a[i] = T.pushuserdata(i) end
@@ -1025,8 +1025,8 @@ end)()
 end)()
 
 
--------------------------------------------------------------------------
--- testing multiple states
+//-----------------------------------------------------------------------
+// testing multiple states
 T.closestate(T.newstate());
 local L1 = T.newstate()
 assert(L1)
@@ -1040,13 +1040,13 @@ assert(#pack(T.doremote(L1, "f = function () return 'alo', 3 end; f()")) == 0)
 a, b = T.doremote(L1, "return f()")
 assert(a == 'alo' and b == '3')
 
--- error: `sin' is not defined
+// error: `sin' is not defined
 a, b, c = T.doremote(L1, "return sin(1)")
 assert(a == nil and c == 3 and string.find(b, "unknown global"))
 
--- error: syntax error
+// error: syntax error
 a, b, c = T.doremote(L1, "return a+")
-assert(a == nil and c == 3 and type(b) == "string")   -- 3 == syntax error
+assert(a == nil and c == 3 and type(b) == "string")   // 3 == syntax error
 
 T.openlibs(L1)
 a, b, c = T.doremote(L1, [[
@@ -1075,44 +1075,44 @@ T.closestate(L1)
 L1 = nil
 
 print('+')
-;(function ()   -- testing failing in 'lua_checkstack'
+;(function ()   // testing failing in 'lua_checkstack'
   local res = T.testC([[rawcheckstack 500000; return 1]])
   assert(res == false)
   local L = T.newstate()
-  T.alloccount(0)   -- will be unable to reallocate the stack
+  T.alloccount(0)   // will be unable to reallocate the stack
   res = T.testC(L, [[rawcheckstack 5000; return 1]])
   T.alloccount()
   T.closestate(L)
   assert(res == false)
 end)()
 
-;(function ()   -- closing state with no extra memory
+;(function ()   // closing state with no extra memory
   local L = T.newstate()
   T.alloccount(0)
   T.closestate(L)
   T.alloccount()
 end)()
 
-;(function ()   -- garbage collection with no extra memory
+;(function ()   // garbage collection with no extra memory
   local L = T.newstate()
   T.openlibs(L)
   local res = (T.doremote(L, [[
     local a = {}
-    for i = 1, 1000 do a[i] = 'i' .. i end    -- grow string table
+    for i = 1, 1000 do a[i] = 'i' .. i end    // grow string table
     local stsize, stuse = T.querystr()
     assert(stuse > 1000)
     local function foo (n)
       if n > 0 then foo(n - 1) end
     end
-    foo(180)    -- grow stack
+    foo(180)    // grow stack
     local _, stksize = T.stacklevel()
     assert(stksize > 180)
     a = nil
     T.alloccount(0)
     collectgarbage()
     T.alloccount()
-    -- stack and string table could not be reallocated,
-    -- so they kept their sizes (without errors)
+    // stack and string table could not be reallocated,
+    // so they kept their sizes (without errors)
     assert(select(2, T.stacklevel()) == stksize)
     assert(T.querystr() == stsize)
     return 'ok'
@@ -1123,7 +1123,7 @@ end)()
 
 print'+'
 
--- testing some auxlib functions
+// testing some auxlib functions
 local function gsub (a, b, c)
   a, b = T.testC("gsub 2 3 4; gettop; return 2", a, b, c)
   assert(b == 5)
@@ -1137,7 +1137,7 @@ assert(gsub("...", ".", "/.") == "/././.")
 assert(gsub("...", "...", "") == "")
 
 
--- testing luaL_newmetatable
+// testing luaL_newmetatable
 local mt_xuxu, res, top = T.testC("newmetatable xuxu; gettop; return 3")
 assert(type(mt_xuxu) == "table" and res and top == 3)
 local d, res, top = T.testC("newmetatable xuxu; gettop; return 3")
@@ -1150,29 +1150,29 @@ y = T.newuserdata(0);
 T.testC("pushstring xuxu; gettable R; setmetatable 2", x)
 assert(getmetatable(x) == mt_xuxu)
 
--- testing luaL_testudata
--- correct metatable
+// testing luaL_testudata
+// correct metatable
 local res1, res2, top = T.testC([[testudata -1 xuxu
    	 			  testudata 2 xuxu
 				  gettop
 				  return 3]], x)
 assert(res1 and res2 and top == 4)
 
--- wrong metatable
+// wrong metatable
 res1, res2, top = T.testC([[testudata -1 xuxu1
 			    testudata 2 xuxu1
 			    gettop
 			    return 3]], x)
 assert(not res1 and not res2 and top == 4)
 
--- non-existent type
+// non-existent type
 res1, res2, top = T.testC([[testudata -1 xuxu2
 			    testudata 2 xuxu2
 			    gettop
 			    return 3]], x)
 assert(not res1 and not res2 and top == 4)
 
--- userdata has no metatable
+// userdata has no metatable
 res1, res2, top = T.testC([[testudata -1 xuxu
 			    testudata 2 xuxu
 			    gettop

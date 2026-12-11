@@ -1,15 +1,15 @@
--- $Id: tests/verybig.lua $
--- See Copyright Notice in file lua.h
+// $Id: tests/verybig.lua $
+// See Copyright Notice in file lua.h
 
 return function (host)
 local load = host.compile
 
 print "testing RK"
 
--- testing opcodes with RK arguments larger than K limit
+// testing opcodes with RK arguments larger than K limit
 local function foo ()
   local dummy = {
-     -- fill first 256 entries in table of constants
+     // fill first 256 entries in table of constants
      1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16,
      17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32,
      33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48,
@@ -41,7 +41,7 @@ local function foo ()
   local t = {foo = function (self, x) return x + self.x end, x = 10}
   t.t = t
   assert(t:foo(1.5) == 11.5)
-  assert(t.t:foo(0.5) == 10.5)   -- bug in 5.2 alpha
+  assert(t.t:foo(0.5) == 10.5)   // bug in 5.2 alpha
   assert(24.3 == 24.3)
   assert((function () return t.x end)() == 10)
 end
@@ -54,7 +54,7 @@ if _soft then return 10 end
 
 print "testing large programs (>64k)"
 
--- template to create a very big test file
+// template to create a very big test file
 local prog = [[$
 
 local a,b
@@ -85,12 +85,12 @@ assert(b.a33007 == -16503.5 and b.a50009 == -25004.5)
 assert(b["b"..30024] == -0xffffff)
 
 function b:xxx (a,b) return a+b end
-assert(b:xxx(10, 12) == 22)   -- pushself with non-constant index
+assert(b:xxx(10, 12) == 22)   // pushself with non-constant index
 b["xxx"] = nil
 
 local s = 0; local n=0
 for a,b in pairs(b) do s=s+b; n=n+1 end
--- with 32-bit floats, exact value of 's' depends on summation order
+// with 32-bit floats, exact value of 's' depends on summation order
 assert(81800000.0 < s and s < 81860000 and n == 70001)
 
 a = nil; b = nil
@@ -115,7 +115,7 @@ return 10
 
 ]]
 
--- functions to fill in the $n$
+// functions to fill in the $n$
 
 local function sig (x)
   return (x % 2 == 0) and '' or '-'
@@ -127,19 +127,19 @@ local function append (part)
 end
 
 local F = {
-function ()   -- $1$
+function ()   // $1$
   for i=10,50009 do
     append(table.concat{'a', i, ' = ', sig(i), 5+((i-10)/2), ',\n'})
   end
 end,
 
-function ()   -- $2$
+function ()   // $2$
   for i=30026,50009 do
     append(table.concat{'b', i, ' = ', sig(i), 15013+((i-30026)/2), ',\n'})
   end
 end,
 
-function ()   -- $3$
+function ()   // $3$
   for i=10,50009 do
     append(table.concat{'"a', i, '", ', sig(i), 5+((i-10)/2), ',\n'})
   end

@@ -1,5 +1,5 @@
--- $Id: tests/sort.lua $
--- See Copyright Notice in file lua.h
+// $Id: tests/sort.lua $
+// See Copyright Notice in file lua.h
 
 return function (host)
 local clock, load = host.clock, host.compile
@@ -62,9 +62,9 @@ assert(#x == lim and x[1] == 1 and x[lim] == lim)
 x = {unpack(a, lim-2)}
 assert(#x == 3 and x[1] == lim-2 and x[3] == lim)
 x = {unpack(a, 10, 6)}
-assert(next(x) == nil)   -- no elements
+assert(next(x) == nil)   // no elements
 x = {unpack(a, 11, 10)}
-assert(next(x) == nil)   -- no elements
+assert(next(x) == nil)   // no elements
 x,y = unpack(a, 10, 10)
 assert(x == 10 and y == nil)
 x,y,z = unpack(a, 10, 11)
@@ -75,7 +75,7 @@ a,x = unpack({1,2}, 1, 1)
 assert(a==1 and x==nil)
 
 
-;(function ()  -- unpack with non-tables
+;(function ()  // unpack with non-tables
   if not T then return end
   local oldmt = getmetatable(0)
   local str = "hello"
@@ -83,13 +83,13 @@ assert(a==1 and x==nil)
                { __len = function () return #str end,
                  __index = function (_, i) return string.sub(str, i, i) end})
   assert(table.concat({table.unpack(0)}) == str)
-  T.setmetatable(0, oldmt)   -- restore original metatable for numbers
+  T.setmetatable(0, oldmt)   // restore original metatable for numbers
 end)()
 
 
 ;(function ()
-  local maxi = (1 << 31) - 1          -- maximum value for an int (usually)
-  local mini = -(1 << 31)             -- minimum value for an int (usually)
+  local maxi = (1 << 31) - 1          // maximum value for an int (usually)
+  local mini = -(1 << 31)             // minimum value for an int (usually)
   checkerror("too many results", pcall(unpack, {}, 0, maxi))
   checkerror("too many results", pcall(unpack, {}, 1, maxi))
   checkerror("too many results", pcall(unpack, {}, 0, maxI))
@@ -115,7 +115,7 @@ end)()
   a, b = unpack(t, minI + 1, minI); assert(a == nil and b == nil)
 end)()
 
-;(function ()   -- length is not an integer
+;(function ()   // length is not an integer
   local t = setmetatable({}, {__len = function () return 'abc' end})
   assert(#t == 'abc')
   checkerror("object length is not an integer", pcall(table.insert, t, 1))
@@ -133,7 +133,7 @@ a = table.pack(nil, nil, nil, nil)
 assert(a[1] == nil and a.n == 4)
 
 
--- testing move
+// testing move
 ;(function ()
 
   checkerror("table expected", pcall(table.move, 1, 2, 3, 4))
@@ -143,33 +143,33 @@ assert(a[1] == nil and a.n == 4)
     for k, v in pairs(b) do assert(a[k] == v) end 
   end
 
-  local a = table.move({10,20,30}, 1, 3, 2)  -- move forward
+  local a = table.move({10,20,30}, 1, 3, 2)  // move forward
   eqT(a, {10,10,20,30})
 
-  -- move forward with overlap of 1
+  // move forward with overlap of 1
   a = table.move({10, 20, 30}, 1, 3, 3)
   eqT(a, {10, 20, 10, 20, 30})
 
-  -- moving to the same table (not being explicit about it)
+  // moving to the same table (not being explicit about it)
   a = {10, 20, 30, 40}
   table.move(a, 1, 4, 2, a)
   eqT(a, {10, 10, 20, 30, 40})
 
-  a = table.move({10,20,30}, 2, 3, 1)   -- move backward
+  a = table.move({10,20,30}, 2, 3, 1)   // move backward
   eqT(a, {20,30,30})
 
-  a = {}   -- move to new table
+  a = {}   // move to new table
   assert(table.move({10,20,30}, 1, 3, 1, a) == a)
   eqT(a, {10,20,30})
 
   a = {}
-  assert(table.move({10,20,30}, 1, 0, 3, a) == a)  -- empty move (no move)
+  assert(table.move({10,20,30}, 1, 0, 3, a) == a)  // empty move (no move)
   eqT(a, {})
 
-  a = table.move({10,20,30}, 1, 10, 1)   -- move to the same place
+  a = table.move({10,20,30}, 1, 10, 1)   // move to the same place
   eqT(a, {10,20,30})
 
-  -- moving on the fringes
+  // moving on the fringes
   a = table.move({[maxI - 2] = 1, [maxI - 1] = 2, [maxI] = 3},
                  maxI - 2, maxI, -10, {})
   eqT(a, {[-10] = 1, [-9] = 2, [-8] = 3})
@@ -206,8 +206,8 @@ assert(a[1] == nil and a.n == 4)
 end)()
 
 ;(function ()
-  -- for very long moves, just check initial accesses and interrupt
-  -- move with an error
+  // for very long moves, just check initial accesses and interrupt
+  // move with an error
   local function checkmove (f, e, t, x, y)
     local pos1, pos2
     local a = setmetatable({}, {
@@ -220,8 +220,8 @@ end)()
   checkmove(0, maxI - 1, 1, maxI - 1, maxI)
   checkmove(minI, -2, -5, -2, maxI - 6)
   checkmove(minI + 1, -1, -2, -1, maxI - 3)
-  checkmove(minI, -2, 0, minI, 0)  -- non overlapping
-  checkmove(minI + 1, -1, 1, minI + 1, 1)  -- non overlapping
+  checkmove(minI, -2, 0, minI, 0)  // non overlapping
+  checkmove(minI + 1, -1, 1, minI + 1, 1)  // non overlapping
 end)()
 
 checkerror("too many", pcall(table.move, {}, 0, maxI, 1))
@@ -236,14 +236,14 @@ checkerror("wrap around", pcall(table.move, {}, minI, -2, 2))
 print"testing sort"
 
 
--- strange lengths
+// strange lengths
 local a = setmetatable({}, {__len = function () return -1 end})
 assert(#a == -1)
-table.sort(a, error)    -- should not compare anything
+table.sort(a, error)    // should not compare anything
 a = setmetatable({}, {__len = function () return maxI end})
 checkerror("too big", pcall(table.sort, a))
 
--- test checks for invalid order functions
+// test checks for invalid order functions
 local function check (t)
   local function f(a, b) assert(a and b); return true end
   checkerror("invalid order function", pcall(table.sort, t, f))
@@ -328,7 +328,7 @@ print(string.format("Invert-sorting other %d elements in %.2f msec., with %i com
 check(a, function(x,y) return y<x end)
 
 
-table.sort{}  -- empty array
+table.sort{}  // empty array
 
 for i=1,limit do a[i] = false end
 timesort(a, limit,  function(x,y) return nil end, "equal")

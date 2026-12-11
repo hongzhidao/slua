@@ -1,5 +1,5 @@
--- $Id: tests/locals.lua $
--- See Copyright Notice in file lua.h
+// $Id: tests/locals.lua $
+// See Copyright Notice in file lua.h
 
 return function (host)
 print('testing local variables and environments')
@@ -26,7 +26,7 @@ do function methods:get() local n = 42; return n end end
 if true then function methods.f() return methods:get() end end
 assert(methods.f() == 42)
 
--- bug in 5.1:
+// bug in 5.1:
 
 local function f(x) x = nil; return x end
 assert(f(10) == nil)
@@ -81,7 +81,7 @@ assert(x == 1)
 f(2)
 assert(type(f) == 'function')
 
--- A bare declaration binds a new local before compiling its body.
+// A bare declaration binds a new local before compiling its body.
 ;(function ()
   local original = print
   ;(function ()
@@ -99,10 +99,10 @@ assert(c.a == nil)
 f(c)
 assert(c.a == 3)
 
--- old test for limits for special instructions
+// old test for limits for special instructions
 ;(function ()
   local i = 2
-  local p = 4    -- p == 2^i
+  local p = 4    // p == 2^i
   repeat
     for j=-3,3 do
       assert(load(string.format([[local a=%s;
@@ -123,22 +123,22 @@ print'+'
 
 
 local function checktableallocation ()
-  -- testing clearing of dead elements from tables
-  collectgarbage("stop")   -- stop GC
+  // testing clearing of dead elements from tables
+  collectgarbage("stop")   // stop GC
   local a = {[{}] = 4, [3] = 0, alo = 1,
              a1234567890123456789012345678901234567890 = 10}
 
   local t = T.querytab(a)
 
   for k,_ in pairs(a) do a[k] = nil end
-  collectgarbage()   -- restore GC and collect dead fields in 'a'
+  collectgarbage()   // restore GC and collect dead fields in 'a'
   local k
   for i=0,t-1 do
     k = T.querytab(a, i)
     assert(k == nil or type(k) == 'number' or k == 'alo')
   end
 
-  -- testing allocation errors during table insertions
+  // testing allocation errors during table insertions
   local a = {}
   local function additems ()
     a.x = true; a.y = true; a.z = true
@@ -162,7 +162,7 @@ end
 
 if T then checktableallocation() end
 
--- These are ordinary lexical names; neither changes free-name lookup.
+// These are ordinary lexical names; neither changes free-name lookup.
 ;(function ()
   local _ENV, _G = {math = false}, 42
   local function capture() return _ENV.math, _G end

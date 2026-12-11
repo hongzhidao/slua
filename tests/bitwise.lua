@@ -1,5 +1,5 @@
--- $Id: tests/bitwise.lua $
--- See Copyright Notice in file lua.h
+// $Id: tests/bitwise.lua $
+// See Copyright Notice in file lua.h
 
 return function (host)
 local load = host.compile
@@ -12,8 +12,8 @@ assert(~0 == -1)
 
 assert((1 << (numbits - 1)) == math.mininteger)
 
--- basic tests for bitwise operators;
--- use variables to avoid constant folding
+// basic tests for bitwise operators;
+// use variables to avoid constant folding
 local a, b, c, d
 a = 0xFFFFFFFFFFFFFFFF
 assert(a == -1 and a & -1 == a and a & 35 == 35)
@@ -40,7 +40,7 @@ assert(a | b ~ c & d == 0xF4000000 << 32)
 assert(~~a == a and ~a == -1 ~ a and -d == ~d + 1)
 
 
-;(function ()   -- constant folding
+;(function ()   // constant folding
   local code = string.format("return -1 >> %d", math.maxinteger)
   assert(load(code)() == 0)
   local code = string.format("return -1 >> %d", math.mininteger)
@@ -69,15 +69,15 @@ assert((2^30 - 1) >> 2^30 == 0)
 assert(1 >> -3 == 1 << 3 and 1000 >> 5 == 1000 << -5)
 
 
--- out of range number
+// out of range number
 assert(not pcall(function () return 0xffffffffffffffff.0 | 0 end))
 
 print'+'
 
 
-local function makebit32 ()     --{
+local function makebit32 ()     //{
 
--- no built-in 'bit32' library: implement it using bitwise operators
+// no built-in 'bit32' library: implement it using bitwise operators
 
 local bit = {}
 
@@ -152,7 +152,7 @@ end
 
 return bit
 
-end  --}
+end  //}
 
 
 print("testing bitwise library")
@@ -168,7 +168,7 @@ assert(bit32.band() == bit32.band(0xffffffff))
 assert(bit32.band(1,2) == 0)
 
 
--- out-of-range numbers
+// out-of-range numbers
 assert(bit32.band(-1) == 0xffffffff)
 assert(bit32.band((1 << 33) - 1) == 0xffffffff)
 assert(bit32.band(-(1 << 33) - 1) == 0xffffffff)
@@ -223,7 +223,7 @@ assert(0x12345678 >> 32 == 0)
 assert(0x12345678 >> -32 == 0x1234567800000000)
 
 print("+")
--- some special cases
+// some special cases
 local c = {0, 1, 2, 3, 10, 0x80000000, 0xaaaaaaaa, 0x55555555,
            0xffffffff, 0x7fffffff}
 
@@ -255,7 +255,7 @@ for _, b in pairs(c) do
   assert(bit32.rshift(bit32.rshift(b, 4), -4) == bit32.band(b, bit32.bnot(0xf)))
 end
 
--- for this test, use at most 24 bits (mantissa of a single float)
+// for this test, use at most 24 bits (mantissa of a single float)
 c = {0, 1, 2, 3, 10, 0x800000, 0xaaaaaa, 0x555555, 0xffffff, 0x7fffff}
 local x, y
 for _, b in pairs(c) do
@@ -275,7 +275,7 @@ assert(not pcall(bit32.rshift, 45, print))
 print("+")
 
 
--- testing extract/replace
+// testing extract/replace
 
 assert(bit32.extract(0x12345678, 0, 4) == 8)
 assert(bit32.extract(0x12345678, 4, 4) == 7)
@@ -297,12 +297,12 @@ assert(bit32.replace(-1, 0, 31) == (1 << 31) - 1)
 assert(bit32.replace(-1, 0, 1, 2) == (1 << 32) - 7)
 
 
--- testing conversion of floats
+// testing conversion of floats
 
 assert(bit32.bor(3.0) == 3)
 assert(bit32.bor(-4.0) == 0xfffffffc)
 
--- large floats and large-enough integers?
+// large floats and large-enough integers?
 if 2.0^50 < 2.0^50 + 1.0 and 2.0^50 < (-1 >> 1) then
   assert(bit32.bor(2.0^32 - 5.0) == 0xfffffffb)
   assert(bit32.bor(-2.0^32 - 6.0) == 0xfffffffa)

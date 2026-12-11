@@ -1,5 +1,5 @@
--- $Id: tests/gengc.lua $
--- See Copyright Notice in file lua.h
+// $Id: tests/gengc.lua $
+// See Copyright Notice in file lua.h
 
 print('testing generational garbage collection')
 
@@ -10,107 +10,107 @@ collectgarbage()
 local oldmode = collectgarbage("generational")
 
 
--- ensure that table barrier evolves correctly
+// ensure that table barrier evolves correctly
 ;(function ()
   local U = {}
-  -- full collection makes 'U' old
+  // full collection makes 'U' old
   collectgarbage()
   assert(not T or T.gcage(U) == "old")
 
-  -- U refers to a new table, so it becomes 'touched1'
+  // U refers to a new table, so it becomes 'touched1'
   U[1] = {x = {234}}
   assert(not T or (T.gcage(U) == "touched1" and T.gcage(U[1]) == "new"))
 
-  -- both U and the table survive one more collection
+  // both U and the table survive one more collection
   collectgarbage("step")
   assert(not T or (T.gcage(U) == "touched2" and T.gcage(U[1]) == "survival"))
 
-  -- both U and the table survive yet another collection
-  -- now everything is old
+  // both U and the table survive yet another collection
+  // now everything is old
   collectgarbage("step")
   assert(not T or (T.gcage(U) == "old" and T.gcage(U[1]) == "old1"))
 
-  -- data was not corrupted
+  // data was not corrupted
   assert(U[1].x[1] == 234)
 end)()
 
 
 ;(function ()
-  -- ensure that 'firstold1' is corrected when object is removed from
-  -- the 'allgc' list
+  // ensure that 'firstold1' is corrected when object is removed from
+  // the 'allgc' list
   local function foo () end
   local old = {10}
-  collectgarbage()    -- make 'old' old
+  collectgarbage()    // make 'old' old
   assert(not T or T.gcage(old) == "old")
-  setmetatable(old, {})    -- new table becomes OLD0 (barrier)
+  setmetatable(old, {})    // new table becomes OLD0 (barrier)
   assert(not T or T.gcage(getmetatable(old)) == "old0")
-  collectgarbage("step")   -- new table becomes OLD1 and firstold1
+  collectgarbage("step")   // new table becomes OLD1 and firstold1
   assert(not T or T.gcage(getmetatable(old)) == "old1")
-  setmetatable(getmetatable(old), {__gc = foo})  -- get it out of allgc list
-  collectgarbage("step")   -- should not seg. fault
+  setmetatable(getmetatable(old), {__gc = foo})  // get it out of allgc list
+  collectgarbage("step")   // should not seg. fault
 end)()
 
 
-;(function ()   -- bug in 5.4.0
--- When an object aged OLD1 is finalized, it is moved from the list
--- 'finobj' to the *beginning* of the list 'allgc', but that part of the
--- list was not being visited by 'markold'.
+;(function ()   // bug in 5.4.0
+// When an object aged OLD1 is finalized, it is moved from the list
+// 'finobj' to the *beginning* of the list 'allgc', but that part of the
+// list was not being visited by 'markold'.
   local A = {}
-  A[1] = false     -- old anchor for object
+  A[1] = false     // old anchor for object
 
-  -- obj finalizer
+  // obj finalizer
   local function gcf (obj)
-    A[1] = obj     -- anchor object
+    A[1] = obj     // anchor object
     assert(not T or T.gcage(obj) == "old1")
-    obj = nil      -- remove it from the stack
-    collectgarbage("step")   -- do a young collection
-    print(getmetatable(A[1]).x)   -- metatable was collected
+    obj = nil      // remove it from the stack
+    collectgarbage("step")   // do a young collection
+    print(getmetatable(A[1]).x)   // metatable was collected
   end
 
-  collectgarbage()   -- make A old
-  local obj = {}     -- create a new object
-  collectgarbage("step")   -- make it a survival
+  collectgarbage()   // make A old
+  local obj = {}     // create a new object
+  collectgarbage("step")   // make it a survival
   assert(not T or T.gcage(obj) == "survival")
-  setmetatable(obj, {__gc = gcf, x = "+"})   -- create its metatable
+  setmetatable(obj, {__gc = gcf, x = "+"})   // create its metatable
   assert(not T or T.gcage(getmetatable(obj)) == "new")
-  obj = nil   -- clear object
-  collectgarbage("step")   -- will call obj's finalizer
+  obj = nil   // clear object
+  collectgarbage("step")   // will call obj's finalizer
 end)()
 
 
-;(function ()   -- another bug in 5.4.0
+;(function ()   // another bug in 5.4.0
   local old = {10}
-  collectgarbage()   -- make 'old' old
+  collectgarbage()   // make 'old' old
   local f
   ;(function ()
     local x
     f = function () return x[1] end
-    collectgarbage("step")   -- make the open upvalue a survival
+    collectgarbage("step")   // make the open upvalue a survival
     old[1] = {"hello"}
-    x = {123}   -- the upvalue points to a young value when closed
+    x = {123}   // the upvalue points to a young value when closed
   end)()
-  collectgarbage("step")   -- hit the barrier
+  collectgarbage("step")   // hit the barrier
   assert(f() == 123 and old[1][1] == "hello")
-  collectgarbage("step")   -- run the collector once more
-  -- make sure old[1] was not collected
+  collectgarbage("step")   // run the collector once more
+  // make sure old[1] was not collected
   assert(f() == 123 and old[1][1] == "hello")
 end)()
 
 
-;(function ()   -- bug introduced in commit 9cf3299fa
-  local t = setmetatable({}, {__mode = "kv"})   -- all-weak table
-  collectgarbage()   -- full collection
+;(function ()   // bug introduced in commit 9cf3299fa
+  local t = setmetatable({}, {__mode = "kv"})   // all-weak table
+  collectgarbage()   // full collection
   assert(not T or T.gcage(t) == "old")
   t[1] = {10}
   assert(not T or (T.gcage(t) == "touched1" and T.gccolor(t) == "gray"))
-  collectgarbage("step")   -- minor collection
+  collectgarbage("step")   // minor collection
   assert(not T or (T.gcage(t) == "touched2" and T.gccolor(t) == "black"))
-  collectgarbage("step")   -- minor collection
-  assert(not T or T.gcage(t) == "old")   -- t should be black, but it was gray
-  t[1] = {10}      -- no barrier here, so t was still old
-  collectgarbage("step")   -- minor collection
-  -- t, being old, is ignored by the collection, so it is not cleared
-  assert(t[1] == nil)   -- fails with the bug
+  collectgarbage("step")   // minor collection
+  assert(not T or T.gcage(t) == "old")   // t should be black, but it was gray
+  t[1] = {10}      // no barrier here, so t was still old
+  collectgarbage("step")   // minor collection
+  // t, being old, is ignored by the collection, so it is not cleared
+  assert(t[1] == nil)   // fails with the bug
 end)()
 
 
@@ -122,50 +122,50 @@ if not T then
 end
 
 
--- ensure that userdata barrier evolves correctly
+// ensure that userdata barrier evolves correctly
 ;(function ()
   local U = T.newuserdata(0, 1)
-  -- full collection makes 'U' old
+  // full collection makes 'U' old
   collectgarbage()
   assert(T.gcage(U) == "old")
 
-  -- U refers to a new table, so it becomes 'touched1'
+  // U refers to a new table, so it becomes 'touched1'
   T.setuservalue(U, {x = {234}})
   assert(T.gcage(U) == "touched1" and
          T.gcage(T.getuservalue(U)) == "new")
 
-  -- both U and the table survive one more collection
+  // both U and the table survive one more collection
   collectgarbage("step")
   assert(T.gcage(U) == "touched2" and
          T.gcage(T.getuservalue(U)) == "survival")
 
-  -- both U and the table survive yet another collection
-  -- now everything is old
+  // both U and the table survive yet another collection
+  // now everything is old
   collectgarbage("step")
   assert(T.gcage(U) == "old" and
          T.gcage(T.getuservalue(U)) == "old1")
 
-  -- data was not corrupted
+  // data was not corrupted
   assert(T.getuservalue(U).x[1] == 234)
 end)()
 
--- just to make sure
+// just to make sure
 assert(collectgarbage'isrunning')
 
 
 ;(function ()
-  -- bug in 5.0: when computing whether it should return from gen-major
-  -- to gen-minor, the difference between the total memory and the
-  -- previous total memory can be negative, which results in that
-  -- negative value being left-shifted (UB)
+  // bug in 5.0: when computing whether it should return from gen-major
+  // to gen-minor, the difference between the total memory and the
+  // previous total memory can be negative, which results in that
+  // negative value being left-shifted (UB)
 
   local lim = 1e6
 
-  -- make major collections non-incremental
+  // make major collections non-incremental
   local oldsm = collectgarbage("param", "stepmul", 0)
 
-  -- make "majorminor" large enough to force a left-shift
-  -- when applying the parameter (internal details)
+  // make "majorminor" large enough to force a left-shift
+  // when applying the parameter (internal details)
   local oldmm = collectgarbage("param", "majorminor", 2000)
 
   collectgarbage(); collectgarbage()
@@ -173,26 +173,26 @@ assert(collectgarbage'isrunning')
 
   local M = collectgarbage"count" * 1024
 
-  -- create a large table
+  // create a large table
   local t = {}
   for i = 1, lim do t[i] = true end
   assert(collectgarbage"count" * 1024 > M + lim * string.packsize"j")
 
-  -- force collector to "generational major" mode, doing several
-  -- minor collections that recover no memory
+  // force collector to "generational major" mode, doing several
+  // minor collections that recover no memory
   collectgarbage"step"; collectgarbage"step"; collectgarbage"step"
   assert(not T or T.gcquery() == "genmajor")
 
-  -- shrink the table
+  // shrink the table
   for i = 1, lim do t[i] = nil end
   t[2 * lim] = true
   assert(collectgarbage"count" < M * 5/4)
 
-  -- bug was here, an assert violation when checking whether to
-  -- return to 'genminor'
+  // bug was here, an assert violation when checking whether to
+  // return to 'genminor'
   collectgarbage"step"
 
-  -- restore previous parameters
+  // restore previous parameters
   collectgarbage("param", "stepmul", oldsm)
   collectgarbage("param", "majorminor", oldmm)
 end)()
@@ -203,25 +203,25 @@ end)()
   collectgarbage("incremental")
   assert(collectgarbage("param", "stepsize") == 0)
 
-  -- each step does a complete cycle
+  // each step does a complete cycle
   assert(collectgarbage("step"))
   assert(collectgarbage("step"))
 
-  -- back to default value
+  // back to default value
   collectgarbage("param", "stepsize", step);
   assert(collectgarbage("param", "stepsize") == step)
 end)()
 
 
 local param, exact, aprox
-if T then   -- test GC parameter codification
+if T then   // test GC parameter codification
   for _, percentage in ipairs{5, 10, 12, 20, 50, 100, 200, 500} do
-    param = T.codeparam(percentage)   -- codify percentage
+    param = T.codeparam(percentage)   // codify percentage
     for _, value in ipairs{1, 2, 10, 100, 257, 1023, 6500, 100000} do
       exact = value*percentage \ 100
-      aprox = T.applyparam(param, value)   -- apply percentage
-      -- difference is at most 10% (+1 compensates difference due to
-      -- rounding to integers)
+      aprox = T.applyparam(param, value)   // apply percentage
+      // difference is at most 10% (+1 compensates difference due to
+      // rounding to integers)
       assert(math.abs(aprox - exact) <= exact/10 + 1)
     end
   end

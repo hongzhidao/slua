@@ -1,5 +1,5 @@
--- $Id: tests/events.lua $
--- See Copyright Notice in file lua.h
+// $Id: tests/events.lua $
+// See Copyright Notice in file lua.h
 
 print('testing metatables')
 
@@ -20,7 +20,7 @@ local a={name = "NAME"}; setmetatable(a, {__metatable = "xuxu",
                     __tostring=function(x) return x.name end})
 assert(getmetatable(a) == "xuxu")
 assert(tostring(a) == "NAME")
--- cannot change a protected metatable
+// cannot change a protected metatable
 assert(pcall(setmetatable, a, {}) == false)
 a.name = "gororoba"
 assert(tostring(a) == "gororoba")
@@ -48,16 +48,16 @@ collectgarbage()
 
 a = setmetatable({}, t)
 function f(t, i, v) rawset(t, i, v-3) end
-setmetatable(t, t)   -- causes a bug in 5.1 !
+setmetatable(t, t)   // causes a bug in 5.1 !
 t.__newindex = f
 a[1] = 30; a.x = 101; a[5] = 200
 assert(a[1] == 27 and a.x == 98 and a[5] == 197)
 
-;(function ()    -- bug in Lua 5.3.2
+;(function ()    // bug in Lua 5.3.2
   local mt = {}
   mt.__newindex = mt
   local t = setmetatable({}, mt)
-  t[1] = 10     -- will segfault on some machines
+  t[1] = 10     // will segfault on some machines
   assert(mt[1] == 10)
 end)()
 
@@ -85,7 +85,7 @@ assert(next(a) == nil)
 end)()
 
 
-;(function ()  -- newindex
+;(function ()  // newindex
   local foi
   local a = {}
   for i=1,10 do a[i] = 0; a['a'..i] = 0; end
@@ -146,9 +146,9 @@ local function checkcap (t)
   end
 end
 
--- Some tests are done inside small anonymous functions to ensure
--- that constants go to constant table even in debug compilation,
--- when the constant table is very small.
+// Some tests are done inside small anonymous functions to ensure
+// that constants go to constant table even in debug compilation,
+// when the constant table is very small.
 assert(b+5 == b); checkcap{"add", b, 5}
 assert(5.2 + b == 5.2); checkcap{"add", 5.2, b}
 assert(b+'5' == b); checkcap{"add", b, '5'}
@@ -178,14 +178,14 @@ assert(~a == a); checkcap{"bnot", a, a}
 assert(a << 3 == a); checkcap{"shl", a, 3}
 assert(1.5 >> a == 1.5); checkcap{"shr", 1.5, a}
 
--- for comparison operators, all results are true
+// for comparison operators, all results are true
 assert(5.0 > a); checkcap{"lt", a, 5.0}
 assert(a >= 10); checkcap{"le", 10, a}
 assert(a <= -10.0); checkcap{"le", a, -10.0}
 assert(a < -10); checkcap{"lt", a, -10}
 
 
--- test for rawlen
+// test for rawlen
 t = setmetatable({1,2,3}, {__len = function () return 10 end})
 assert(#t == 10 and rawlen(t) == 3)
 assert(rawlen"abc" == 3)
@@ -193,7 +193,7 @@ if T then assert(not pcall(rawlen, T.newuserdata(0))) end
 assert(not pcall(rawlen, 34))
 assert(not pcall(rawlen))
 
--- rawlen for long strings
+// rawlen for long strings
 assert(rawlen(string.rep('a', 1000)) == 1000)
 
 
@@ -244,7 +244,7 @@ end
 test(Op(1), Op(2), Op(3))
 
 
-;(function ()  -- test nil as false
+;(function ()  // test nil as false
   local x = setmetatable({12}, {__eq= function (a,b)
     return a[1] == b[1] or nil
   end})
@@ -253,7 +253,7 @@ test(Op(1), Op(2), Op(3))
 end)()
 
 
--- test `partial order'
+// test `partial order'
 
 local function rawSet(x)
   local y = {}
@@ -305,19 +305,19 @@ assert(Set{1,3,5,1} == rawSet{3,5,1})
 assert(rawSet{1,3,5,1} == Set{3,5,1})
 assert(Set{1,3,5} ~= Set{3,5,1,6})
 
--- '__eq' is not used for table accesses
+// '__eq' is not used for table accesses
 t[Set{1,3,5}] = 1
 assert(t[Set{1,3,5}] == nil)
 
 
-;(function ()   -- test invalidating flags
+;(function ()   // test invalidating flags
   local mt = {__eq = true}
   local a = setmetatable({10}, mt)
   local b = setmetatable({10}, mt)
   mt.__eq = nil
-  assert(a ~= b)   -- no metamethod
+  assert(a ~= b)   // no metamethod
   mt.__eq = function (x,y) return x[1] == y[1] end
-  assert(a == b)   -- must use metamethod now
+  assert(a == b)   // must use metamethod now
 end)()
 
 
@@ -337,7 +337,7 @@ local function checkuserdata ()
   end})
   assert(u1 == u3 and u3 == u1 and u1 ~= u2)
   assert(u2 == u1 and u2 == u3 and u3 == u2)
-  assert(u2 ~= {})   -- different types cannot be equal
+  assert(u2 ~= {})   // different types cannot be equal
   assert(rawequal(u1, u1) and not rawequal(u1, u3))
 
   local mirror = {}
@@ -380,18 +380,18 @@ assert(x.val == "0abcdefg")
 
 
 ;(function ()
-  -- bug since 5.4.1 (test needs T)
+  // bug since 5.4.1 (test needs T)
   local mt = setmetatable({__newindex={}}, {__mode='v'})
   local t = setmetatable({}, mt)
 
   if T then T.allocfailnext() end
 
-  -- seg. fault
+  // seg. fault
   for i=1, 10 do t[i] = 1 end
 end)()
 
 
-;(function ()   -- bug since 5.4
+;(function ()   // bug since 5.4
   local parent = {}
   parent.__newindex = parent
   collectgarbage()
@@ -402,7 +402,7 @@ end)()
 end)()
 
 
--- concat metamethod x numbers (bug in 5.1.1)
+// concat metamethod x numbers (bug in 5.1.1)
 c = {}
 local x
 setmetatable(c, {__concat = function (a,b)
@@ -413,7 +413,7 @@ assert(c..5 == c and 5 .. c == c)
 assert(4 .. c .. 5 == c and 4 .. 5 .. 6 .. 7 .. c == c)
 
 
--- test comparison compatibilities
+// test comparison compatibilities
 local t1, t2, c, d
 t1 = {};  c = {}; setmetatable(c, t1)
 d = {}
@@ -430,7 +430,7 @@ assert(c == d and c < d and not(d <= c))
 
 
 
--- test for several levels of calls
+// test for several levels of calls
 local i
 local tt = {
   __call = function (t, x, y, z)
@@ -460,7 +460,7 @@ assert(a.x == 1 and rawget(a, "x", 3) == 1)
 
 print '+'
 
--- testing metatables for basic types
+// testing metatables for basic types
 local function checktypemetatables ()
   local mt = {__index = function (a,b) return a+tonumber(b) end,
               __len = function (x) return math.floor(x) end}
@@ -493,12 +493,12 @@ local function checktypemetatables ()
 end
 if T then checktypemetatables() end
 
--- loops in delegation
+// loops in delegation
 a = {}; setmetatable(a, a); a.__index = a; a.__newindex = a
 assert(not pcall(function (a,b) return a[b] end, a, 10))
 assert(not pcall(function (a,b,c) a[b] = c end, a, 10, true))
 
--- bug in 5.1
+// bug in 5.1
 local T, K, V = nil
 local grandparent = {}
 grandparent.__newindex = function(t,k,v) T=t; K=k; V=v end
@@ -508,7 +508,7 @@ parent.__newindex = parent
 setmetatable(parent, grandparent)
 
 child = setmetatable({}, parent)
-child.foo = 10      --> CRASH (on some machines)
+child.foo = 10      //> CRASH (on some machines)
 assert(T == parent and K == "foo" and V == 10)
 
 print 'OK'

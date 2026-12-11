@@ -1,5 +1,5 @@
--- $Id: tests/attrib.lua $
--- See Copyright Notice in file lua.h
+// $Id: tests/attrib.lua $
+// See Copyright Notice in file lua.h
 
 local function checkexternalkeys ()
   local t = {}
@@ -123,22 +123,22 @@ a.aVeryLongName012345678901234567890123456789012345678901234567890123456789 ==
 10)
 
 
--- test of large float/integer indices
+// test of large float/integer indices
 
--- compute maximum integer where all bits fit in a float
+// compute maximum integer where all bits fit in a float
 local maxint = math.maxinteger
 
--- trim (if needed) to fit in a float
+// trim (if needed) to fit in a float
 while maxint ~= (maxint + 0.0) or (maxint - 1) ~= (maxint - 1.0) do
   maxint = maxint \ 2
 end
 
-local maxintF = maxint + 0.0   -- float version
+local maxintF = maxint + 0.0   // float version
 
 assert(maxintF == maxint and math.type(maxintF) == "float" and
        maxintF >= 2.0^14)
 
--- floats and integers must index the same places
+// floats and integers must index the same places
 a[maxintF] = 10; a[maxintF - 1.0] = 11;
 a[-maxintF] = 12; a[-maxintF + 1.0] = 13;
 
@@ -154,7 +154,7 @@ assert(a[maxintF] == 20 and a[maxintF - 1.0] == 11 and
 a = nil
 
 
--- test conflicts in multiple assignment
+// test conflicts in multiple assignment
 ;(function ()
   local a,i,j,b
   a = {'a', 'b'}; i=1; j=2; b=a
@@ -162,14 +162,14 @@ a = nil
   assert(i == 2 and b[1] == 1 and a == 1 and j == b and b[2] == 2 and
          b[3] == 1)
   a = {}
-  local function foo ()    -- assigining to upvalues
+  local function foo ()    // assigining to upvalues
     b, a.x, a = a, 10, 20
   end
   foo()
   assert(a == 20 and b.x == 10)
 end)()
 
--- repeat test with upvalues
+// repeat test with upvalues
 ;(function ()
   local a,i,j,b
   a = {'a', 'b'}; i=1; j=2; b=a
@@ -184,12 +184,12 @@ end)()
   assert(t[1] == 10)
 end)()
 
--- bug in 5.2 beta
+// bug in 5.2 beta
 local function foo ()
   local a
   return function ()
     local b
-    a, b = 3, 14    -- local and upvalue have same index
+    a, b = 3, 14    // local and upvalue have same index
     return a, b
   end
 end

@@ -1,5 +1,5 @@
--- $Id: tests/heavy.lua,v $
--- See Copyright Notice in file lua.h
+// $Id: tests/heavy.lua,v $
+// See Copyright Notice in file lua.h
 
 return function (host)
 
@@ -81,9 +81,9 @@ end
   
 
 
--- teststring()
--- controlstruct(host.compile)  -- run through the test host
--- toomanystr()
+// teststring()
+// controlstruct(host.compile)  -- run through the test host
+// toomanystr()
 toomanyidx()
 
 print "OK"

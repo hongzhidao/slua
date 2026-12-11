@@ -1,5 +1,5 @@
--- $Id: tests/gc.lua $
--- See Copyright Notice in file lua.h
+// $Id: tests/gc.lua $
+// See Copyright Notice in file lua.h
 
 return function (host)
 local load = host.compile
@@ -12,7 +12,7 @@ collectgarbage()
 
 local oldmode = collectgarbage("incremental")
 
--- changing modes should return previous mode
+// changing modes should return previous mode
 assert(collectgarbage("generational") == "incremental")
 assert(collectgarbage("generational") == "generational")
 assert(collectgarbage("incremental") == "generational")
@@ -26,7 +26,7 @@ local function gcinfo ()
 end
 
 
--- test weird parameters to 'collectgarbage'
+// test weird parameters to 'collectgarbage'
 ;(function ()
   collectgarbage("incremental")
   local opause = collectgarbage("param", "pause", 100)
@@ -41,16 +41,16 @@ end
       collectgarbage("step", t[j])
     end
   end
-  -- restore original parameters
+  // restore original parameters
   collectgarbage("param", "pause", opause)
   collectgarbage("param", "stepmul", ostepmul)
   collectgarbage()
 end)()
 
 
---
--- test the "size" of basic GC steps (whatever they mean...)
---
+//
+// test the "size" of basic GC steps (whatever they mean...)
+//
 ;(function ()  print("steps")
 
   local function dosteps (siz)
@@ -60,11 +60,11 @@ end)()
     for i=1,100 do a[i] = {{}}; b = {} end
     local x = gcinfo()
     local i = 0
-    repeat   -- do steps until it completes a collection cycle
+    repeat   // do steps until it completes a collection cycle
       i = i+1
     until collectgarbage("step", siz)
     assert(gcinfo() < x)
-    return i    -- number of steps
+    return i    // number of steps
   end
 
 
@@ -80,28 +80,28 @@ end)()
 local roots = {["while"] = 234}
 
 
---
--- tests for GC activation when creating different kinds of objects
---
+//
+// tests for GC activation when creating different kinds of objects
+//
 local function capture(value) return function () return value end end
 local function GC1 ()
   local u
-  local b     -- (above 'u' it in the stack)
+  local b     // (above 'u' it in the stack)
   local finish = false
   u = setmetatable({}, {__gc = function () finish = true end})
   b = {34}
   repeat u = {} until finish
-  assert(b[1] == 34)   -- 'u' was collected, but 'b' was not
+  assert(b[1] == 34)   // 'u' was collected, but 'b' was not
 
   finish = false; local i = 1
   u = setmetatable({}, {__gc = function () finish = true end})
   repeat i = i + 1; u = tostring(i) .. tostring(i) until finish
-  assert(b[1] == 34)   -- 'u' was collected, but 'b' was not
+  assert(b[1] == 34)   // 'u' was collected, but 'b' was not
 
   finish = false
   u = setmetatable({}, {__gc = function () finish = true end})
   repeat u = capture() until finish
-  assert(b[1] == 34)   -- 'u' was collected, but 'b' was not
+  assert(b[1] == 34)   // 'u' was collected, but 'b' was not
 end
 
 local function GC2 ()
@@ -110,17 +110,17 @@ local function GC2 ()
   u = {setmetatable({}, {__gc = function () finish = true end})}
   local b = {34}
   repeat u = {{}} until finish
-  assert(b[1] == 34)   -- 'u' was collected, but 'b' was not
+  assert(b[1] == 34)   // 'u' was collected, but 'b' was not
 
   finish = false; local i = 1
   u = {setmetatable({}, {__gc = function () finish = true end})}
   repeat i = i + 1; u = {tostring(i) .. tostring(i)} until finish
-  assert(b[1] == 34)   -- 'u' was collected, but 'b' was not
+  assert(b[1] == 34)   // 'u' was collected, but 'b' was not
 
   finish = false
   u = {setmetatable({}, {__gc = function () finish = true end})}
   repeat u = {capture()} until finish
-  assert(b[1] == 34)   -- 'u' was collected, but 'b' was not
+  assert(b[1] == 34)   // 'u' was collected, but 'b' was not
 end
 
 local function GC()  GC1(); GC2() end
@@ -160,7 +160,7 @@ local function GC()  GC1(); GC2() end
 end)()
 
 
--- collection of functions without locals, globals, etc.
+// collection of functions without locals, globals, etc.
 ;(function () local f = function () end end)()
 
 
@@ -205,7 +205,7 @@ end)()
 
 
 local function checkpace ()
-  -- test the pace of the collector
+  // test the pace of the collector
   collectgarbage(); collectgarbage()
   local x = gcinfo()
   collectgarbage"stop"
@@ -226,11 +226,11 @@ if not _port then checkpace() end
 print("clearing tables")
 local lim = 15
 local a = {}
--- fill a with `collectable' indices
+// fill a with `collectable' indices
 for i=1,lim do a[{}] = i end
 b = {}
 for k,v in pairs(a) do b[k]=v end
--- remove all indices and collect them
+// remove all indices and collect them
 for n in pairs(b) do
   a[n] = nil
   assert(type(n) == 'table' and next(n) == nil)
@@ -245,9 +245,9 @@ for i=1,lim do assert(a[i] == i) end
 
 print('weak tables')
 a = {}; setmetatable(a, {__mode = 'k'});
--- fill a with some `collectable' indices
+// fill a with some `collectable' indices
 for i=1,lim do a[{}] = i end
--- and some non-collectable ones
+// and some non-collectable ones
 for i=1,lim do a[i] = i end
 local s
 for i=1,lim do s=string.rep('@', i); a[s] = s..'#' end
@@ -259,12 +259,12 @@ assert(i == 2*lim)
 a = {}; setmetatable(a, {__mode = 'v'});
 a[1] = string.rep('b', 21)
 collectgarbage()
-assert(a[1])   -- strings are *values*
+assert(a[1])   // strings are *values*
 a[1] = nil
--- fill a with some `collectable' values (in both parts of the table)
+// fill a with some `collectable' values (in both parts of the table)
 for i=1,lim do a[i] = {} end
 for i=1,lim do a[i..'x'] = {} end
--- and some non-collectable ones
+// and some non-collectable ones
 local function addself(t, key) t[key] = key end
 for i=1,lim do addself(a, {}) end
 for i=1,lim do a[i+lim]=i..'x' end
@@ -275,10 +275,10 @@ assert(i == 2*lim)
 
 a = {}; setmetatable(a, {__mode = 'kv'});
 local x, y, z = {}, {}, {}
--- keep only some items
+// keep only some items
 a[1], a[2], a[3] = x, y, z
 a[string.rep('$', 11)] = string.rep('$', 11)
--- fill a with some `collectable' values
+// fill a with some `collectable' values
 for i=4,lim do a[i] = {} end
 for i=1,lim do a[{}] = i end
 for i=1,lim do addself(a, {}) end
@@ -296,30 +296,30 @@ x,y,z=nil
 collectgarbage()
 assert(next(a) == string.rep('$', 11))
 
-;(function ()   -- invalid mode
+;(function ()   // invalid mode
   local a = setmetatable({}, {__mode = 34})
   collectgarbage()
 end)()
 
 
-local function checkweaktable ()   -- bug since 5.3: all-weak tables are not being revisited
+local function checkweaktable ()   // bug since 5.3: all-weak tables are not being revisited
   T.gcstate("propagate")
   local t = setmetatable({}, {__mode = "kv"})
-  T.gcstate("enteratomic")   -- 't' was visited
+  T.gcstate("enteratomic")   // 't' was visited
   setmetatable(t, {__mode = "kv"})
-  T.gcstate("pause")  -- its new metatable is not being visited
+  T.gcstate("pause")  // its new metatable is not being visited
   assert(getmetatable(t).__mode == "kv")
 end
 if T then checkweaktable() end
 
 
--- 'bug' in 5.1
+// 'bug' in 5.1
 a = {}
 local t = {x = 10}
 local C = setmetatable({key = t}, {__mode = 'v'})
 local C1 = setmetatable({[t] = 1}, {__mode = 'k'})
-a.x = t  -- this should not prevent 't' from being removed from
-         -- weak table 'C' by the time 'a' is finalized
+a.x = t  // this should not prevent 't' from being removed from
+         // weak table 'C' by the time 'a' is finalized
 
 setmetatable(a, {__gc = function (u)
                           assert(C.key == nil)
@@ -333,7 +333,7 @@ assert(next(C) == nil and next(C1) == nil)
 C, C1 = nil
 
 
--- ephemerons
+// ephemerons
 local mt = {__mode = 'k'}
 a = {{10},{20},{30},{40}}; setmetatable(a, mt)
 x = nil
@@ -367,19 +367,19 @@ while n do t = a[a[K][k]][n]; n = t[1]; k = t.k; i = i + 1 end
 assert(i == 100)
 K = nil
 GC()
--- assert(next(a) == nil)
+// assert(next(a) == nil)
 
 
--- testing errors during GC
+// testing errors during GC
 local function checkfinalizererrors ()
-  collectgarbage("stop")   -- stop collection
+  collectgarbage("stop")   // stop collection
   local u = {}
   local s = {}; setmetatable(s, {__mode = 'k'})
   setmetatable(u, {__gc = function (o)
     local i = s[o]
     s[i] = true
-    assert(not s[i - 1])   -- check proper finalization order
-    if i == 8 then error("@expected@") end   -- error during GC
+    assert(not s[i - 1])   // check proper finalization order
+    if i == 8 then error("@expected@") end   // error during GC
   end})
 
   for i = 6, 10 do
@@ -407,13 +407,13 @@ if T then checkfinalizererrors() end
 print '+'
 
 
--- testing userdata
+// testing userdata
 local function checkuserdata ()
   local function newproxy(u)
     return T.setmetatable(T.newuserdata(0), getmetatable(u))
   end
 
-  collectgarbage("stop")   -- stop collection
+  collectgarbage("stop")   // stop collection
   local u = newproxy(nil)
   T.setmetatable(u, {__gc = true})
   local s = 0
@@ -429,7 +429,7 @@ local function checkuserdata ()
     local u = u
     getmetatable(u).__gc = function (o)
       assert(a[o] == 10-s)
-      assert(a[10-s] == nil) -- udata already removed from weak table
+      assert(a[10-s] == nil) // udata already removed from weak table
       assert(getmetatable(o) == getmetatable(u))
     assert(getmetatable(o).a[o] == 10-s)
       s=s+1
@@ -440,7 +440,7 @@ local function checkuserdata ()
   collectgarbage()
   assert(s==11)
   collectgarbage()
-  assert(next(a) == nil)  -- finalized keys are removed in two cycles
+  assert(next(a) == nil)  // finalized keys are removed in two cycles
 end
 if not T then
   (Message or print)('\n >>> testC not active: skipping userdata GC tests <<<\n')
@@ -450,9 +450,9 @@ else
 end
 
 
--- __gc x weak tables
+// __gc x weak tables
 local u = setmetatable({}, {__gc = true})
--- __gc metamethod should be collected before running
+// __gc metamethod should be collected before running
 setmetatable(getmetatable(u), {__mode = "v"})
 local called = false
 getmetatable(u).__gc = function () called = true end
@@ -471,31 +471,31 @@ u, m = nil
 collectgarbage()
 assert(m==10)
 
-;(function ()   -- tests for string keys in weak tables
+;(function ()   // tests for string keys in weak tables
   collectgarbage(); collectgarbage()
   local a = setmetatable({}, {__mode = "kv"})
-  -- Concatenation makes a VM-owned key (string.rep may use external storage).
-  a["a" .. string.rep("a", 2^22 - 1)] = 25   -- long string key -> number value
-  a[string.rep("b", 2^22)] = {}   -- long string key -> collectable value
-  a[{}] = 14                     -- collectable key
+  // Concatenation makes a VM-owned key (string.rep may use external storage).
+  a["a" .. string.rep("a", 2^22 - 1)] = 25   // long string key -> number value
+  a[string.rep("b", 2^22)] = {}   // long string key -> collectable value
+  a[{}] = 14                     // collectable key
   collectgarbage()
-  local k, v = next(a)   -- string key with number value preserved
+  local k, v = next(a)   // string key with number value preserved
   assert(k == string.rep("a", 2^22) and v == 25)
-  assert(next(a, k) == nil)  -- everything else cleared
+  assert(next(a, k) == nil)  // everything else cleared
   assert(a[string.rep("b", 2^22)] == nil)
-  collectgarbage()  -- release temporary strings before measuring the live key
+  collectgarbage()  // release temporary strings before measuring the live key
   local withkey = collectgarbage("count")
-  a[k] = nil        -- erase this last entry
+  a[k] = nil        // erase this last entry
   k = nil
   collectgarbage()
   assert(next(a) == nil)
-  -- make sure will not try to compare with dead key
+  // make sure will not try to compare with dead key
   assert(a[string.rep("b", 100)] == nil)
-  assert(withkey - collectgarbage("count") >= 2^12 - 1)  -- 4 MiB key collected
+  assert(withkey - collectgarbage("count") >= 2^12 - 1)  // 4 MiB key collected
 end)()
 
 
--- errors during collection
+// errors during collection
 if T then
   warn("@store")
   u = setmetatable({}, {__gc = function () error "@expected error" end})
@@ -520,10 +520,10 @@ if not _soft then checklonglist() end
 ;(function ()
   collectgarbage()
   collectgarbage"stop"
-  collectgarbage("step")   -- steps should not unblock the collector
+  collectgarbage("step")   // steps should not unblock the collector
   local x = gcinfo()
   repeat
-    for i=1,1000 do a = {} end   -- no collection during the loop
+    for i=1,1000 do a = {} end   // no collection during the loop
   until gcinfo() > 2 * x
   collectgarbage"restart"
   a = false
@@ -531,18 +531,18 @@ end)()
 
 
 local function checkuserdatawrite ()
-  -- test barrier in sweep phase (backing userdata to gray)
-  local u = T.newuserdata(0, 1)   -- create a userdata
+  // test barrier in sweep phase (backing userdata to gray)
+  local u = T.newuserdata(0, 1)   // create a userdata
   collectgarbage()
   collectgarbage"stop"
-  local a = {}     -- avoid 'u' as first element in 'allgc'
+  local a = {}     // avoid 'u' as first element in 'allgc'
   T.gcstate"enteratomic"
   T.gcstate"sweepallgc"
   local x = {}
-  assert(T.gccolor(u) == "black")   -- userdata is "old" (black)
-  assert(T.gccolor(x) == "white")   -- table is "new" (white)
-  T.setuservalue(u, x)          -- trigger barrier
-  assert(T.gccolor(u) == "gray")   -- userdata changed back to gray
+  assert(T.gccolor(u) == "black")   // userdata is "old" (black)
+  assert(T.gccolor(x) == "white")   // table is "new" (white)
+  T.setuservalue(u, x)          // trigger barrier
+  assert(T.gccolor(u) == "gray")   // userdata changed back to gray
   collectgarbage"restart"
 
   print"+"
@@ -555,8 +555,8 @@ local function checkbarrier ()
   collectgarbage("stop")
   local x = T.newuserdata(0)
   local y = T.newuserdata(0)
-  T.setmetatable(y, {__gc = nop})   -- bless the new udata before...
-  T.setmetatable(x, {__gc = nop})   -- ...the old one
+  T.setmetatable(y, {__gc = nop})   // bless the new udata before...
+  T.setmetatable(x, {__gc = nop})   // ...the old one
   assert(T.gccolor(y) == "white")
   T.checkmemory()
   collectgarbage("restart")
@@ -571,9 +571,9 @@ local function checknewindexbarrier ()
   local a = setmetatable({}, {__newindex = sup})
   T.gcstate("enteratomic")
   assert(T.gccolor(sup) == "black")
-  a.x = {}   -- should not break the invariant
+  a.x = {}   // should not break the invariant
   assert(not (T.gccolor(sup) == "black" and T.gccolor(sup.x) == "white"))
-  T.gcstate("pause")  -- complete the GC cycle
+  T.gcstate("pause")  // complete the GC cycle
   sup.x.y = 10
   collectgarbage("restart")
 end
@@ -590,33 +590,33 @@ local function checkemergency ()
   T.totalmem(0)
   collectgarbage()
   local t = T.totalmem("table")
-  local a = {{}, {}, {}}   -- create 4 new tables
+  local a = {{}, {}, {}}   // create 4 new tables
   assert(T.totalmem("table") == t + 4)
   t = T.totalmem("function")
-  a = function () end   -- create 1 new closure
+  a = function () end   // create 1 new closure
   assert(T.totalmem("function") == t + 1)
 end
 if T then checkemergency() end
 
 
--- create an object to be collected when state is closed
+// create an object to be collected when state is closed
 ;(function ()
   local setmetatable,assert,type,print,getmetatable =
         setmetatable,assert,type,print,getmetatable
   local tt = {}
   tt.__gc = function (o)
     assert(getmetatable(o) == tt)
-    -- create new objects during GC
+    // create new objects during GC
     local a = 'xuxu'..(10+3)..'joao', {}
-    ___Glob = o  -- resurrect object!
-    setmetatable({}, tt)  -- creates a new one with same metatable
+    ___Glob = o  // resurrect object!
+    setmetatable({}, tt)  // creates a new one with same metatable
     print(">>> closing state " .. "<<<\n")
   end
   local u = setmetatable({}, tt)
-  ___Glob = {u}   -- avoid object being collected before program end
+  ___Glob = {u}   // avoid object being collected before program end
 end)()
 
--- create several objects to raise errors when collected while closing state
+// create several objects to raise errors when collected while closing state
 local function checkclosingstate ()
   local error, assert, find, warn = error, assert, string.find, warn
   local n = 0
@@ -628,24 +628,24 @@ local function checkclosingstate ()
       _WARN = false
     elseif n == 2 then
       assert(find(_WARN, "@expected warning"))
-      lastmsg = _WARN    -- get message from previous error (first 'o')
+      lastmsg = _WARN    // get message from previous error (first 'o')
     else
-      assert(lastmsg == _WARN)  -- subsequent error messages are equal
+      assert(lastmsg == _WARN)  // subsequent error messages are equal
     end
     warn("@store"); _WARN = false
     error"@expected warning"
   end}
   for i = 10, 1, -1 do
-    -- create object and preserve it until the end
+    // create object and preserve it until the end
     table.insert(___Glob, setmetatable({i}, mt))
   end
 end
 if T then checkclosingstate() end
 
--- just to make sure
+// just to make sure
 assert(collectgarbage'isrunning')
 
-;(function ()    -- check that the collector is not reentrant in incremental mode
+;(function ()    // check that the collector is not reentrant in incremental mode
   local res = true
   setmetatable({}, {__gc = function ()
     res = collectgarbage()
@@ -673,29 +673,29 @@ local function checkfinalizerstack ()
     if n > 0 then loop(n - 1) end
   end
 
-  -- should not try to call finalizer without a CallInfo available
+  // should not try to call finalizer without a CallInfo available
   initobj()
-  loop(20)   -- ensure stack space
-  T.resetCI()   -- remove extra CallInfos
-  T.alloccount(0)   -- cannot allocate more CallInfos
+  loop(20)   // ensure stack space
+  T.resetCI()   // remove extra CallInfos
+  T.alloccount(0)   // cannot allocate more CallInfos
   obj = nil
-  collectgarbage()   -- will not call finalizer
+  collectgarbage()   // will not call finalizer
   T.alloccount()
   assert(X == false)
-  collectgarbage()   -- now will call finalizer (it was still pending)
+  collectgarbage()   // now will call finalizer (it was still pending)
   assert(X == true)
 
-  -- should not try to call finalizer without stack space available
+  // should not try to call finalizer without stack space available
   initobj()
-  loop(5)     -- ensure enough CallInfos
-  -- Leave space for alloccount's C frame, but not for a finalizer.
+  loop(5)     // ensure enough CallInfos
+  // Leave space for alloccount's C frame, but not for a finalizer.
   T.reallocstack(21)
-  T.alloccount(0)   -- cannot reallocate stack
+  T.alloccount(0)   // cannot reallocate stack
   obj = nil
-  collectgarbage()   -- will not call finalizer
+  collectgarbage()   // will not call finalizer
   T.alloccount()
   assert(X == false)
-  collectgarbage()   -- now will call finalizer (it was still pending)
+  collectgarbage()   // now will call finalizer (it was still pending)
   assert(X == true)
 end
 if T then checkfinalizerstack() end

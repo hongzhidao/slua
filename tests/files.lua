@@ -1,5 +1,5 @@
--- $Id: tests/files.lua $
--- See Copyright Notice in file lua.h
+// $Id: tests/files.lua $
+// See Copyright Notice in file lua.h
 
 return function (host)
 local loadfile = host.compilefile
@@ -17,7 +17,7 @@ end
 
 
 local file = host.tmpdir .. "/fixture"
--- Host-written fixtures exercise the script loader and its arguments.
+// Host-written fixtures exercise the script loader and its arguments.
 local function checkfile (text, expected)
   assert(host.writefile(file, text))
   assert(assert(loadfile(file))() == expected)
@@ -33,7 +33,7 @@ assert(assert(loadfile(file, "t"))()({a=42}) == 42)
 local function checkcommands ()
   print("testing luaL_execresult")
   local tests = {
-    -- command,   what,  code
+    // command,   what,  code
     {"ls > /dev/null", "ok"},
     {"not-to-be-found-command", "exit"},
     {"exit 3", "exit", 3},
@@ -49,8 +49,8 @@ local function checkcommands ()
     if v[2] == "ok" then
       assert(x and y == 'exit' and z == 0)
     else
-      assert(not x and y == v[2])   -- correct status and 'what'
-      -- correct code if known (but always different from 0)
+      assert(not x and y == v[2])   // correct status and 'what'
+      // correct code if known (but always different from 0)
       assert((v[3] == nil and z > 0) or v[3] == z)
     end
   end
@@ -86,7 +86,7 @@ local function checkDateTable (t)
 end
 
 
-;(function ()   -- testing mktime returning -1
+;(function ()   // testing mktime returning -1
   local t = os.date("*t", -1)
   assert(os.time(t) == -1)
 end)()
@@ -94,7 +94,7 @@ end)()
 
 checkDateTable(os.time())
 if not _port then
-  -- assume that time_t can represent these values
+  // assume that time_t can represent these values
   checkDateTable(0)
   checkDateTable(1)
   checkDateTable(1000)
@@ -112,17 +112,17 @@ checkerr("invalid conversion specifier", pcall(os.date, "%Ea"))
 checkerr("not an integer", pcall(os.time, {year=1000, month=1, day=1, hour='x'}))
 checkerr("not an integer", pcall(os.time, {year=1000, month=1, day=1, hour=1.5}))
 
-checkerr("missing", pcall(os.time, {hour = 12}))   -- missing date
+checkerr("missing", pcall(os.time, {hour = 12}))   // missing date
 
 
-if string.packsize("i") == 4 then   -- 4-byte ints
+if string.packsize("i") == 4 then   // 4-byte ints
   checkerr("field 'year' is out-of-bound", pcall(os.time,
               {year = -(1 << 31) + 1899, month = 1, day = 1}))
 
   checkerr("field 'year' is out-of-bound", pcall(os.time,
               {year = -(1 << 31), month = 1, day = 1}))
 
-  if math.maxinteger > 2^31 then   -- larger lua_integer?
+  if math.maxinteger > 2^31 then   // larger lua_integer?
     checkerr("field 'year' is out-of-bound", pcall(os.time,
                 {year = (1 << 31) + 1900, month = 1, day = 1}))
   end
@@ -130,11 +130,11 @@ end
 
 
 local function checkdates ()
-  -- test Posix-specific modifiers
+  // test Posix-specific modifiers
   assert(type(os.date("%Ex")) == 'string')
   assert(type(os.date("%Oy")) == 'string')
 
-  -- test large dates (assume at least 4-byte ints and time_t)
+  // test large dates (assume at least 4-byte ints and time_t)
   local t0 = os.time{year = 1970, month = 1, day = 0}
   local t1 = os.time{year = 1970, month = 1, day = 0, sec = (1 << 31) - 1}
   assert(t1 - t0 == (1 << 31) - 1)
@@ -142,30 +142,30 @@ local function checkdates ()
   t1 = os.time{year = 1970, month = 1, day = 1, sec = -(1 << 31)}
   assert(t1 - t0 == -(1 << 31))
 
-  -- test out-of-range dates (at least for Unix)
-  if maxint >= 2^62 then  -- cannot do these tests in Small Lua
-    -- no arith overflows
+  // test out-of-range dates (at least for Unix)
+  if maxint >= 2^62 then  // cannot do these tests in Small Lua
+    // no arith overflows
     checkerr("out-of-bound", pcall(os.time, {year = -maxint, month = 1, day = 1}))
-    if string.packsize("i") == 4 then   -- 4-byte ints
+    if string.packsize("i") == 4 then   // 4-byte ints
       if testerr("out-of-bound", pcall(os.date, "%Y", 2^40)) then
-        -- time_t has 4 bytes and therefore cannot represent year 4000
+        // time_t has 4 bytes and therefore cannot represent year 4000
         print("  4-byte time_t")
         checkerr("cannot be represented", pcall(os.time, {year=4000, month=1, day=1}))
       else
-        -- time_t has 8 bytes; an int year cannot represent a huge time
+        // time_t has 8 bytes; an int year cannot represent a huge time
         print("  8-byte time_t")
         checkerr("cannot be represented", pcall(os.date, "%Y", 2^60))
 
-        -- this is the maximum year
+        // this is the maximum year
         assert(tonumber(os.time
           {year=(1 << 31) + 1899, month=12, day=31, hour=23, min=59, sec=59}))
 
-        -- this is too much
+        // this is too much
         checkerr("represented", pcall(os.time,
           {year=(1 << 31) + 1899, month=12, day=31, hour=23, min=59, sec=60}))
       end
 
-      -- internal 'int' fields cannot hold these values
+      // internal 'int' fields cannot hold these values
       checkerr("field 'day' is out-of-bound", pcall(os.time,
                   {year = 0, month = 1, day = 2^32}))
 
@@ -175,12 +175,12 @@ local function checkdates ()
       checkerr("field 'year' is out-of-bound", pcall(os.time,
                   {year = (1 << 31) + 1900, month = 1, day = 1}))
 
-    else    -- 8-byte ints
-      -- assume time_t has 8 bytes too
+    else    // 8-byte ints
+      // assume time_t has 8 bytes too
       print("  8-byte time_t")
       assert(tonumber(os.date("%Y", 2^60)))
 
-      -- but still cannot represent a huge year
+      // but still cannot represent a huge year
       checkerr("cannot be represented", pcall(os.time, {year=2^60, month=1, day=1}))
     end
   end
@@ -197,17 +197,17 @@ if not _port then checkdates() end
   end
   D.isdst = nil
   local t1 = os.time(D)
-  assert(t == t1)   -- if isdst is absent uses correct default
+  assert(t == t1)   // if isdst is absent uses correct default
 end)()
 
 local D = os.date("*t")
 t = os.time(D)
 D.year = D.year-1;
 local t1 = os.time(D)
--- allow for leap years
+// allow for leap years
 assert(math.abs(os.difftime(t,t1)/(24*3600) - 365) < 2)
 
--- should not take more than 1 second to execute these two lines
+// should not take more than 1 second to execute these two lines
 t = os.time()
 t1 = os.time(os.date("*t"))
 local diff = os.difftime(t1,t)
@@ -219,7 +219,7 @@ local t1 = os.time{year=2000, month=10, day=1, hour=23, min=12}
 local t2 = os.time{year=2000, month=10, day=1, hour=23, min=10, sec=19}
 assert(os.difftime(t1,t2) == 60*2-19)
 
--- since 5.3.3, 'os.time' normalizes table fields
+// since 5.3.3, 'os.time' normalizes table fields
 t1 = {year = 2005, month = 1, day = 1, hour = 1, min = 0, sec = -3602}
 os.time(t1)
 assert(t1.day == 31 and t1.month == 12 and t1.year == 2004 and

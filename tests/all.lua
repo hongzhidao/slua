@@ -1,6 +1,6 @@
 #!./runsuite.sh ../lua
--- $Id: tests/all.lua $
--- See Copyright Notice in file lua.h
+// $Id: tests/all.lua $
+// See Copyright Notice in file lua.h
 
 return function (host)
 local version = "Lua 5.5"
@@ -16,24 +16,24 @@ warn("@on")
 local usertests = _U
 
 if usertests then
-  _soft = true   -- avoid tests that take too long
-  _port = true   -- avoid non-portable tests
-  _nomsg = true  -- avoid messages about tests not performed
+  _soft = true   // avoid tests that take too long
+  _port = true   // avoid non-portable tests
+  _nomsg = true  // avoid messages about tests not performed
 end
 
 
 if usertests then T = false end
 
---[=[
+/*
   example of a long [comment],
   [[spanning several [lines]]]
 
-]=]
+*/
 
 print("\n\tStarting Tests")
 
 ;(function ()
-  -- set random seed
+  // set random seed
   local random_x, random_y = math.randomseed()
   print(string.format("random seeds: %d, %d", random_x, random_y))
 end)()
@@ -52,9 +52,9 @@ local walltime = os.time()
 local collectgarbage = collectgarbage
 local showmem
 
-;(function ()   -- (
+;(function ()   // (
 
--- track messages for tests not performed
+// track messages for tests not performed
 local msgs = {}
 Message = function (m)
   if not _nomsg then
@@ -68,11 +68,11 @@ assert(host.setlocale"C")
 local T,print,format,assert,type,unpack,floor =
       T,print,string.format,assert,type,table.unpack,math.floor
 
--- use K for 1000 and M for 1000000 (not 2^10 -- 2^20)
+// use K for 1000 and M for 1000000 (not 2^10 -- 2^20)
 local function F (m)
   local function round (m)
     m = m + 0.04999
-    return format("%.1f", m)      -- keep one decimal digit
+    return format("%.1f", m)      // keep one decimal digit
   end
   if m < 1000 then return m
   else
@@ -95,7 +95,7 @@ if not T then
     print(format("    ---- total memory: %s, max memory: %s ----\n",
           F(m), F(max)))
   end
-  Cstacklevel = function () return 0 end   -- no info about stack level
+  Cstacklevel = function () return 0 end   // no info about stack level
 else
   showmem = function ()
     T.checkmemory()
@@ -112,16 +112,16 @@ else
 
   Cstacklevel = function ()
     local _, _, ncalls = T.stacklevel()
-    return ncalls    -- number of C calls
+    return ncalls    // number of C calls
   end
 end
 
 
 local Cstack = Cstacklevel()
 
---
--- Compile each test file and pass it the host fixtures.
---
+//
+// Compile each test file and pass it the host fixtures.
+//
 local function report (n) print("\n***** FILE '"..n.."'*****") end
 local loadfile = host.compilefile
 local dofile = function (n, input, helper)
@@ -137,7 +137,7 @@ end
 
 dofile('main.lua', host)
 
--- trace GC cycles
+// trace GC cycles
 local tracegc = assert(loadfile('tracegc.lua'))()
 tracegc.start()
 
@@ -195,14 +195,14 @@ print(string.format("%d-bit integers, %d-bit floats",
 assert(Cstack == Cstacklevel(),
   "should be at the same C-stack level it was when started the tests")
 
-end)()   --)
+end)()   //)
 
 local print, format, clock, time, difftime,
       assert, warn =
       print, string.format, host.clock, os.time, os.difftime,
       assert, warn
 
--- file with time of last performed test
+// file with time of last performed test
 local fname = T and "time-debug.txt" or "time.txt"
 local lasttime
 
@@ -224,10 +224,10 @@ print(format("\n\ntotal time: %.2fs (wall time: %gs)\n", clocktime, walltime))
 
 local diff, tolerance
 if not usertests then
-  lasttime = lasttime or clocktime    -- if no last time, ignore difference
-  -- check whether current test time differs more than 5% from last time
+  lasttime = lasttime or clocktime    // if no last time, ignore difference
+  // check whether current test time differs more than 5% from last time
   diff = (clocktime - lasttime) / lasttime
-  tolerance = 0.05    -- 5%
+  tolerance = 0.05    // 5%
   if (diff >= tolerance or diff <= -tolerance) then
     warn(format("#time difference from previous test: %+.1f%%",
                   diff * 100))

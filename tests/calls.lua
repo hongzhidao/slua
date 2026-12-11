@@ -1,12 +1,12 @@
--- $Id: tests/calls.lua $
--- See Copyright Notice in file lua.h
+// $Id: tests/calls.lua $
+// See Copyright Notice in file lua.h
 
 return function (host)
 local load = host.compile
 
 print("testing functions and calls")
 
--- get the opportunity to test 'type' too ;)
+// get the opportunity to test 'type' too ;)
 
 assert(type(1<2) == 'boolean')
 assert(type(true) == 'boolean' and type(false) == 'boolean')
@@ -22,7 +22,7 @@ assert(type(f) == 'function')
 assert(not pcall(type))
 
 
--- A bare function declaration is recursive and shadows the previous binding.
+// A bare function declaration is recursive and shadows the previous binding.
 local fact = false
 ;(function ()
   local res = 1
@@ -38,7 +38,7 @@ local function previousfact () return fact end
 function fact () return 1 end
 assert(previousfact() == false and fact() == 1)
 
--- testing declarations
+// testing declarations
 local a = {i = 10}
 local self = 20
 function a:x (x) return x+self.i end
@@ -72,14 +72,14 @@ print('+')
 local t
 function f(a,b,c) local d = 'a'; t={a,b,c,d} end
 
-f(      -- this line change must be valid
+f(      // this line change must be valid
   1,2)
 assert(t[1] == 1 and t[2] == 2 and t[3] == nil and t[4] == 'a')
-f(1,2,   -- this one too
+f(1,2,   // this one too
       3,4)
 assert(t[1] == 1 and t[2] == 2 and t[3] == 3 and t[4] == 'a')
 
-t = nil   -- delete 't'
+t = nil   // delete 't'
 
 fat = function(x)
   if x <= 1 then return 1
@@ -125,7 +125,7 @@ a = {}
 function a:deep (n) if n>0 then return self:deep(n-1) else return 101 end end
 assert(a:deep(30000) == 101)
 
-;(function ()   -- fixed parameters in tail calls
+;(function ()   // fixed parameters in tail calls
   local function foo (x, y, z) return x, y, z end
 
   local function foo1 (x) return foo(10, x, x + 1) end
@@ -133,7 +133,7 @@ assert(a:deep(30000) == 101)
   local a, b, c = foo1(-2)
   assert(a == 10 and b == -2 and c == -1)
 
-  -- tail calls x metamethods
+  // tail calls x metamethods
   local t = setmetatable({}, {__call = foo})
   local function foo2 (x) return t(10, x) end
   a, b, c = foo2(100)
@@ -151,7 +151,7 @@ assert(a:deep(30000) == 101)
 end)()
 
 
-;(function ()   -- C-stack overflow while handling C-stack overflow
+;(function ()   // C-stack overflow while handling C-stack overflow
   local function loop ()
     assert(pcall(loop))
   end
@@ -162,8 +162,8 @@ end)()
 
 
 
-;(function ()   -- tail calls x chain of __call
-  local n = 10000   -- depth
+;(function ()   // tail calls x chain of __call
+  local n = 10000   // depth
 
   local function foo ()
     if n == 0 then return 1023
@@ -171,12 +171,12 @@ end)()
     end
   end
 
-  -- build a chain of __call metamethods ending in function 'foo'
+  // build a chain of __call metamethods ending in function 'foo'
   for i = 1, 15 do
     foo = setmetatable({}, {__call = foo})
   end
 
-  collectgarbage()  -- shrink the stack before the tail call
+  collectgarbage()  // shrink the stack before the tail call
   assert((function () return foo() end)() == 1023)
 end)()
 
@@ -208,13 +208,13 @@ print('+')
 end)()
 
 
-;(function ()   -- extraargs in tail calls (bug in 5.5.1)
+;(function ()   // extraargs in tail calls (bug in 5.5.1)
   if not T then return end
   local function f1 ()
     return (T.extraargs())
   end
 
-  -- tail-call f1, with no extra args
+  // tail-call f1, with no extra args
   local f2 = setmetatable({}, {__call = function () return f1() end})
   assert(f2() == 0)
 
@@ -224,19 +224,19 @@ end)()
   assert(f5() == 2)
 end)()
 
-;(function ()    -- testing chains too long
+;(function ()    // testing chains too long
   local a = {}
-  for i = 1, 16 do    -- one too many
+  for i = 1, 16 do    // one too many
     a = setmetatable({}, {__call = a})
   end
   local status, msg = pcall(a)
   assert(not status and string.find(msg, "too long"))
 
-  setmetatable(a, {__call = a})   -- infinite chain
+  setmetatable(a, {__call = a})   // infinite chain
   local status, msg = pcall(a)
   assert(not status and string.find(msg, "too long"))
 
-  -- again, with a tail call
+  // again, with a tail call
   local status, msg = pcall(function () return a() end)
   assert(not status and string.find(msg, "too long"))
 end)()
@@ -246,9 +246,9 @@ a = nil
 assert(a == 23 and (function (x) return x*2 end)(20) == 40)
 
 
--- testing closures
+// testing closures
 
--- fixed-point operator
+// fixed-point operator
 local Z = function (le)
       local function a (f)
         return le(function (x) return f(f)(x) end)
@@ -257,7 +257,7 @@ local Z = function (le)
     end
 
 
--- non-recursive factorial
+// non-recursive factorial
 
 local F = function (f)
       return function (n)
@@ -282,7 +282,7 @@ assert(f(9, 16) == 10+11+12+13+10+9+16+10)
 
 print('+')
 
--- testing multiple returns
+// testing multiple returns
 
 local function unlpack (t, i)
   i = i or 1
@@ -319,20 +319,20 @@ a = ret2{ unlpack{1,2,3}, unlpack{3,2,1}, unlpack{"a", "b"}}
 assert(a[1] == 1 and a[2] == 3 and a[3] == "a" and a[4] == "b")
 
 
--- Selecting from multiple results, including an empty result list.
+// Selecting from multiple results, including an empty result list.
 assert(select('#', select(1)) == 0)
 local selected = pack(select(-2, 3, 5, 7))
 assert(selected.n == 2 and selected[1] == 5 and selected[2] == 7)
 
--- testing calls with 'incorrect' arguments
+// testing calls with 'incorrect' arguments
 rawget({}, "x", 1)
 rawset({}, "x", 1, 2)
 assert(math.sin(1,2) == math.sin(1))
 table.sort({10,9,8,4,19,23,0,0}, function (a,b) return a<b end, "extra arg")
 
 
--- test for generic load
-local x = "-- a comment\0\0\0\n  x = 10 + \n23; \
+// test for generic load
+local x = "// a comment\0\0\0\n  x = 10 + \n23; \
      local a = function () x = 'hi' end; \
      return '\0'"
 local function cannotload (msg, a,b)
@@ -341,7 +341,7 @@ end
 
 a = assert(load(x, "modname", "t"))
 assert(a() == "\0" and assert(load("return x"))() == 33)
--- cannot read text in binary mode
+// cannot read text in binary mode
 cannotload("attempt to load a text chunk", load(x, "modname", "b"))
 
 cannotload("unexpected symbol", load("*a = 123"))
@@ -350,7 +350,7 @@ assert(load("")() == nil)
 cannotload("unknown global '_ENV'", load("return _ENV"))
 assert(assert(load("return function(ctx, n) return ctx.XX + n end"))()({XX = 13}, 4) == 17)
 
--- test generic load with nested functions
+// test generic load with nested functions
 x = [[
   return function (x)
     return function (y)
@@ -363,7 +363,7 @@ x = [[
 a = assert(load(x, "read", "t"))
 assert(a()(2)(3)(10) == 15)
 
--- test for setting closure upvalues
+// test for setting closure upvalues
 local a, b
 x = function (x)
   if x == "set" then a = 10+b; b = b+1 else
@@ -375,16 +375,16 @@ if T then
 assert(T.upvalue(x, 1, "hi") == "a")
 assert(x() == "hi")
 assert(T.upvalue(x, 2, 13) == "b")
-assert(not T.upvalue(x, 3, 10))   -- only 2 upvalues
+assert(not T.upvalue(x, 3, 10))   // only 2 upvalues
 x("set")
 assert(x() == 23)
 x("set")
 assert(x() == 24)
 end
 
--- test for a compiled function with many upvalues
+// test for a compiled function with many upvalues
 ;(function ()
-  local nup = 200    -- maximum number of local variables
+  local nup = 200    // maximum number of local variables
   local prog = {"local a1"}
   for i = 2, nup do prog[#prog + 1] = ", a" .. i end
   prog[#prog + 1] = " = 1"
@@ -398,7 +398,7 @@ end
   assert(f() == sum)
 end)()
 
--- test for long method names
+// test for long method names
 ;(function ()
   local t = {x = 1}
   function t:_012345678901234567890123456789012345678901234567890123456789 ()
@@ -408,13 +408,13 @@ end)()
 end)()
 
 
--- test for bug in parameter adjustment
+// test for bug in parameter adjustment
 assert((function () return nil end)(4) == nil)
 assert((function () local a; return a end)(4) == nil)
 assert((function (a) return a end)() == nil)
 
 
-;(function ()   -- test limit of multiple returns (254 values)
+;(function ()   // test limit of multiple returns (254 values)
   local code = "return 10" .. string.rep(",10", 253)
   local res = {assert(load(code))()}
   assert(#res == 254 and res[254] == 10)

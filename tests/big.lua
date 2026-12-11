@@ -1,5 +1,5 @@
--- $Id: tests/big.lua $
--- See Copyright Notice in file lua.h
+// $Id: tests/big.lua $
+// See Copyright Notice in file lua.h
 
 return function (host)
 local load = host.compile
@@ -28,7 +28,7 @@ f(env)
 assert(env.X[lim] == lim - 1 and env.X[lim + 1] == lim)
 for k in pairs(env) do env[k] = nil end
 
--- accesses larger than K (in RK) through metamethods
+// accesses larger than K (in RK) through metamethods
 local accesses, values = {}, {}
 setmetatable(env, {
   __index = function (t, n) accesses[#accesses + 1] = 'g'; return values[n] end,
@@ -40,13 +40,13 @@ assert(f(env) == 0 and table.concat(accesses) == 'sg')
 
 assert(X[lim] == lim - 1 and X[lim + 1] == lim)
 
--- errors in accesses larger than K (in RK)
+// errors in accesses larger than K (in RK)
 getmetatable(env).__index = function () end
 getmetatable(env).__newindex = function () end
 local e, m = pcall(f, env)
 assert(not e and string.find(m, "field 'X'"))
 
--- errors in metamethods 
+// errors in metamethods
 getmetatable(env).__newindex = function () error("hi") end
 local e, m = xpcall(f, debug.traceback, env)
 assert(not e and string.find(m, "'newindex'"))
@@ -57,24 +57,24 @@ local function checklargeconcat ()
 
 print "testing string length overflow"
 
-local repstrings = 192          -- number of strings to be concatenated
-local ssize = math.ceil(2.0^32 / repstrings) + 1   -- size of each string
+local repstrings = 192          // number of strings to be concatenated
+local ssize = math.ceil(2.0^32 / repstrings) + 1   // size of each string
 
-assert(repstrings * ssize > 2.0^32)  -- it should be larger than maximum size
+assert(repstrings * ssize > 2.0^32)  // it should be larger than maximum size
 
-local longs = string.rep("\0", ssize)   -- create one long string
+local longs = string.rep("\0", ssize)   // create one long string
 
--- create function to concatenate 'repstrings' copies of its argument
+// create function to concatenate 'repstrings' copies of its argument
 local rep = assert(load(
   "return function(a) return " .. string.rep("a", repstrings, "..") .. " end"))()
 
-local a, b = pcall(rep, longs)   -- call that function
+local a, b = pcall(rep, longs)   // call that function
 
--- it should fail without creating string (result would be too large)
+// it should fail without creating string (result would be too large)
 assert(not a and string.find(b, "overflow"))
 
 end
-if 2^32 == 0 then checklargeconcat() end   -- small integers
+if 2^32 == 0 then checklargeconcat() end   // small integers
 
 print'OK'
 

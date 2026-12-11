@@ -1,5 +1,5 @@
--- $Id: tests/literals.lua $
--- See Copyright Notice in file lua.h
+// $Id: tests/literals.lua $
+// See Copyright Notice in file lua.h
 
 return function (host)
 local setlocale, load = host.setlocale, host.compile
@@ -8,18 +8,25 @@ print('testing scanner')
 
 local function dostring (x) return assert(load(x), "")() end
 
+assert(dostring("return 7 // 3") == 7)
+assert(dostring("return 7--3") == 10)
+assert(dostring("return 1 /* \0 /* **/ + 2") == 3)
+assert(not load("ret/**/urn 1"))
+local f, msg = load("\n/*\r\nunterminated*", "=comment")
+assert(not f and string.find(msg, "comment:3: unfinished long comment (starting at line 2) near <eof>", 1, true))
+
 dostring("x \v\f = \t\r 'a\0a' \v\f\f")
 assert(x == 'a\0a' and string.len(x) == 3)
 x = false
 
--- escape sequences
+// escape sequences
 assert('\n\"\'\\' == [[
 
 "'\]])
 
 assert(string.find("\a\b\f\n\r\t\v", "^%c%c%c%c%c%c%c$"))
 
--- assume ASCII just for tests:
+// assume ASCII just for tests:
 assert("\09912" == 'c12')
 assert("\99ab" == 'cab')
 assert("\099" == '\99')
@@ -28,7 +35,7 @@ assert('\0\0\0alo' == '\0' .. '\0\0' .. 'alo')
 
 assert(010 .. 020 .. -030 == "1020-30")
 
--- hexadecimal escapes
+// hexadecimal escapes
 assert("\x00\x05\x10\x1f\x3C\xfF\xe8" == "\0\5\16\31\60\255\232")
 
 local function lexstring (x, y, n)
@@ -53,30 +60,30 @@ assert("abc\z
        " == 'abcdefghi')
 
 
--- UTF-8 sequences
+// UTF-8 sequences
 assert("\u{0}\u{00000000}\x00\0" == string.char(0, 0, 0, 0))
 
--- limits for 1-byte sequences
+// limits for 1-byte sequences
 assert("\u{0}\u{7F}" == "\x00\x7F")
 
--- limits for 2-byte sequences
+// limits for 2-byte sequences
 assert("\u{80}\u{7FF}" == "\xC2\x80\xDF\xBF")
 
--- limits for 3-byte sequences
+// limits for 3-byte sequences
 assert("\u{800}\u{FFFF}" ==   "\xE0\xA0\x80\xEF\xBF\xBF")
 
--- limits for 4-byte sequences
+// limits for 4-byte sequences
 assert("\u{10000}\u{1FFFFF}" == "\xF0\x90\x80\x80\xF7\xBF\xBF\xBF")
 
--- limits for 5-byte sequences
+// limits for 5-byte sequences
 assert("\u{200000}\u{3FFFFFF}" == "\xF8\x88\x80\x80\x80\xFB\xBF\xBF\xBF\xBF")
 
--- limits for 6-byte sequences
+// limits for 6-byte sequences
 assert("\u{4000000}\u{7FFFFFFF}" ==
        "\xFC\x84\x80\x80\x80\x80\xFD\xBF\xBF\xBF\xBF\xBF")
 
 
--- Error in escape sequences
+// Error in escape sequences
 local function lexerror (s, err)
   local st, msg = load('return ' .. s, '')
   if err ~= '<eof>' then err = err .. "'" end
@@ -101,16 +108,16 @@ lexerror([["\999"]], [[\999"]])
 lexerror([["xyz\300"]], [[\300"]])
 lexerror([["   \256"]], [[\256"]])
 
--- errors in UTF-8 sequences
-lexerror([["abc\u{100000000}"]], [[abc\u{100000000]])   -- too large
-lexerror([["abc\u11r"]], [[abc\u1]])    -- missing '{'
-lexerror([["abc\u"]], [[abc\u"]])    -- missing '{'
-lexerror([["abc\u{11r"]], [[abc\u{11r]])    -- missing '}'
-lexerror([["abc\u{11"]], [[abc\u{11"]])    -- missing '}'
-lexerror([["abc\u{11]], [[abc\u{11]])    -- missing '}'
-lexerror([["abc\u{r"]], [[abc\u{r]])     -- no digits
+// errors in UTF-8 sequences
+lexerror([["abc\u{100000000}"]], [[abc\u{100000000]])   // too large
+lexerror([["abc\u11r"]], [[abc\u1]])    // missing '{'
+lexerror([["abc\u"]], [[abc\u"]])    // missing '{'
+lexerror([["abc\u{11r"]], [[abc\u{11r]])    // missing '}'
+lexerror([["abc\u{11"]], [[abc\u{11"]])    // missing '}'
+lexerror([["abc\u{11]], [[abc\u{11]])    // missing '}'
+lexerror([["abc\u{r"]], [[abc\u{r]])     // no digits
 
--- unfinished strings
+// unfinished strings
 lexerror("[=[alo]]", "<eof>")
 lexerror("[=[alo]=", "<eof>")
 lexerror("[=[alo]", "<eof>")
@@ -119,7 +126,7 @@ lexerror("'alo \\z  \n\n", "<eof>")
 lexerror("'alo \\z", "<eof>")
 lexerror([['alo \98]], "<eof>")
 
--- valid characters in variable names
+// valid characters in variable names
 local s
 for i = 0, 255 do
   s = string.char(i)
@@ -129,7 +136,7 @@ for i = 0, 255 do
 end
 
 
--- long variable names
+// long variable names
 
 local var1 = string.rep('a', 15000) .. '1'
 local var2 = string.rep('a', 15000) .. '2'
@@ -142,7 +149,7 @@ local f = dostring(prog)
 assert(f() == -1)
 print('+')
 
--- escapes --
+// escapes --
 assert("\n\t" == [[
 
 	]])
@@ -150,7 +157,7 @@ assert([[
 
  $debug]] == "\n $debug")
 assert([[ [ ]] ~= [[ ] ]])
--- long strings --
+// long strings --
 local b = "001234567890123456789012345678901234567891234567890123456789012345678901234567890012345678901234567890123456789012345678912345678901234567890123456789012345678900123456789012345678901234567890123456789123456789012345678901234567890123456789001234567890123456789012345678901234567891234567890123456789012345678901234567890012345678901234567890123456789012345678912345678901234567890123456789012345678900123456789012345678901234567890123456789123456789012345678901234567890123456789001234567890123456789012345678901234567891234567890123456789012345678901234567890012345678901234567890123456789012345678912345678901234567890123456789012345678900123456789012345678901234567890123456789123456789012345678901234567890123456789001234567890123456789012345678901234567891234567890123456789012345678901234567890012345678901234567890123456789012345678912345678901234567890123456789012345678900123456789012345678901234567890123456789123456789012345678901234567890123456789"
 assert(string.len(b) == 960)
 prog = [=[
@@ -167,7 +174,7 @@ a1 = [==[temp = [[an arbitrary value]]; ]==]
 assert(compile(a1))()
 assert(temp == 'an arbitrary value')
 temp = false
--- long strings --
+// long strings //
 local b = "001234567890123456789012345678901234567891234567890123456789012345678901234567890012345678901234567890123456789012345678912345678901234567890123456789012345678900123456789012345678901234567890123456789123456789012345678901234567890123456789001234567890123456789012345678901234567891234567890123456789012345678901234567890012345678901234567890123456789012345678912345678901234567890123456789012345678900123456789012345678901234567890123456789123456789012345678901234567890123456789001234567890123456789012345678901234567891234567890123456789012345678901234567890012345678901234567890123456789012345678912345678901234567890123456789012345678900123456789012345678901234567890123456789123456789012345678901234567890123456789001234567890123456789012345678901234567891234567890123456789012345678901234567890012345678901234567890123456789012345678912345678901234567890123456789012345678900123456789012345678901234567890123456789123456789012345678901234567890123456789"
 assert(string.len(b) == 960)
 print('+')
@@ -210,9 +217,9 @@ x = false
 
 
 
-;(function ()  -- reuse of long strings
+;(function ()  // reuse of long strings
 
-  -- get the address of a string
+  // get the address of a string
   local function getadd (s) return string.format("%p", s) end
 
   local s1 = "01234567890123456789012345678901234567890123456789"
@@ -234,12 +241,12 @@ x = false
 end)()
 
 
--- testing line ends
+// testing line ends
 prog = [[
-local a = 1        -- a comment
-local b = 2
-
-
+local a = 1        // a comment
+local /* a block comment
+         spanning lines
+      */ b = 2
 x = [=[
 hi
 ]=]
@@ -258,7 +265,7 @@ end
 x, y = false, false
 
 
--- testing comments and strings with long brackets
+// testing comments and strings with long brackets
 local a = [==[]=]==]
 assert(a == "]=")
 
@@ -272,14 +279,14 @@ a = [=[]]]]]]]]]=]
 assert(a == "]]]]]]]]")
 
 
---[===[
+/*
 x y z [==[ blu foo
 ]==
 ]
 ]=]==]
-error error]=]===]
+error error]=*/
 
--- generate all strings of four of these chars
+// generate all strings of four of these chars
 local x = {"=", "[", "]", "\n"}
 local len = 4
 local function gen (c, n)
@@ -294,7 +301,7 @@ end
 gen("", len)
 
 
--- testing decimal point locale
+// testing decimal point locale
 local bad, err
 if setlocale("pt_BR") or setlocale("ptb") then
   assert(tonumber("3,4") == 3.4 and tonumber"3.4" == 3.4)
@@ -322,12 +329,12 @@ else
 end
 
 
--- testing %q x line ends
+// testing %q x line ends
 local s = "a string with \r and \n and \r\n and \n\r"
 local c = string.format("return %q", s)
 assert(assert(load(c))() == s)
 
--- testing errors
+// testing errors
 assert(not load"a = 'non-ending string")
 assert(not load"a = 'non-ending string\n'")
 assert(not load"a = '\\345'")

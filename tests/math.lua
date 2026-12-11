@@ -1,5 +1,5 @@
--- $Id: tests/math.lua $
--- See Copyright Notice in file lua.h
+// $Id: tests/math.lua $
+// See Copyright Notice in file lua.h
 
 return function (host)
 local load = host.compile
@@ -20,7 +20,7 @@ assert((1 << intbits) == 0)
 assert(minint == 1 << (intbits - 1))
 assert(maxint == minint - 1)
 
--- number of bits in the mantissa of a floating-point number
+// number of bits in the mantissa of a floating-point number
 local floatbits = 24
 ;(function ()
   local p = 2.0^floatbits
@@ -31,7 +31,7 @@ local floatbits = 24
 end)()
 
 
--- maximum exponent for a floating-point number
+// maximum exponent for a floating-point number
 local maxexp = 0
 ;(function ()
   local p = 2.0
@@ -68,25 +68,25 @@ end
 
 local msgf2i = "number.* has no integer representation"
 
--- float equality
+// float equality
 local function eq (a,b,limit)
   if not limit then
     if floatbits >= 50 then limit = 1E-11
     else limit = 1E-5
     end
   end
-  -- a == b needed for +inf/-inf
+  // a == b needed for +inf/-inf
   return a == b or math.abs(a-b) <= limit
 end
 
 
--- equality with types
+// equality with types
 local function eqT (a,b)
   return a == b and math.type(a) == math.type(b)
 end
 
 
--- basic float notation
+// basic float notation
 assert(0e12 == 0 and .0 == 0 and 0. == 0 and .2e2 == 20 and 2.E-1 == 0.2)
 
 ;(function ()
@@ -96,12 +96,12 @@ end)()
 
 ;(function ()
   local x = -1
-  local mz = 0/x   -- minus zero
+  local mz = 0/x   // minus zero
   local t = {[0] = 10, 20, 30, 40, 50}
   assert(t[mz] == t[0] and t[-0] == t[0])
 end)()
 
-;(function ()   -- tests for 'modf'
+;(function ()   // tests for 'modf'
   local a,b = math.modf(3.5)
   assert(a == 3.0 and b == 0.5)
   a,b = math.modf(-2.5)
@@ -110,13 +110,13 @@ end)()
   assert(a == -3e23 and b == 0.0)
   a,b = math.modf(3e35)
   assert(a == 3e35 and b == 0.0)
-  a,b = math.modf(-1/0)   -- -inf
+  a,b = math.modf(-1/0)   // -inf
   assert(a == -1/0 and b == 0.0)
-  a,b = math.modf(1/0)   -- inf
+  a,b = math.modf(1/0)   // inf
   assert(a == 1/0 and b == 0.0)
-  a,b = math.modf(0/0)   -- NaN
+  a,b = math.modf(0/0)   // NaN
   assert(isNaN(a) and isNaN(b))
-  a,b = math.modf(3)  -- integer argument
+  a,b = math.modf(3)  // integer argument
   assert(eqT(a, 3) and eqT(b, 0.0))
   a,b = math.modf(minint)
   assert(eqT(a, minint) and eqT(b, 0.0))
@@ -126,7 +126,7 @@ assert(math.huge > 10e30)
 assert(-math.huge < -10e30)
 
 
--- integer arithmetic
+// integer arithmetic
 assert(minint < minint + 1)
 assert(maxint - 1 < maxint)
 assert(0 - minint == minint)
@@ -134,13 +134,13 @@ assert(minint * minint == 0)
 assert(maxint * maxint * maxint == maxint)
 
 
--- testing floor division and conversions
+// testing floor division and conversions
 
 local x, y
 for _, i in pairs{-16, -15, -3, -2, -1, 0, 1, 2, 3, 15} do
   for _, j in pairs{-16, -15, -3, -2, -1, 1, 2, 3, 15} do
-    for _, ti in pairs{0, 0.0} do     -- try 'i' as integer and as float
-      for _, tj in pairs{0, 0.0} do   -- try 'j' as integer and as float
+    for _, ti in pairs{0, 0.0} do     // try 'i' as integer and as float
+      for _, tj in pairs{0, 0.0} do   // try 'j' as integer and as float
         x = i + ti
         y = j + tj
         assert(x\y == math.floor(x/y))
@@ -154,7 +154,7 @@ assert(-1 \ 0.0 == -1/0)
 assert(eqT(3.5 \ 1.5, 2.0))
 assert(eqT(3.5 \ -1.5, -3.0))
 
-;(function ()   -- tests for different kinds of opcodes
+;(function ()   // tests for different kinds of opcodes
   local x, y 
   x = 1; assert(x \ 0.0 == 1/0)
   x = 1.0; assert(x \ 0 == 1/0)
@@ -180,13 +180,13 @@ assert(minint \ -2 == 2^(intbits - 2))
 assert(maxint \ -1 == -maxint)
 
 
--- negative exponents
+// negative exponents
 do
   assert(2^-3 == 1 / 2^3)
   assert(eq((-3)^-3, 1 / (-3)^3))
-  for i = -3, 3 do    -- variables avoid constant folding
+  for i = -3, 3 do    // variables avoid constant folding
       for j = -3, 3 do
-        -- domain errors (0^(-n)) are not portable
+        // domain errors (0^(-n)) are not portable
         if not _port or i ~= 0 or j > 0 then
           assert(eq(i^j, 1 / i^(-j)))
        end
@@ -194,14 +194,14 @@ do
   end
 end
 
--- comparison between floats and integers (border cases)
+// comparison between floats and integers (border cases)
 if floatbits < intbits then
   assert(2.0^floatbits == (1 << floatbits))
   assert(2.0^floatbits - 1.0 == (1 << floatbits) - 1.0)
   assert(2.0^floatbits - 1.0 ~= (1 << floatbits))
-  -- float is rounded, int is not
+  // float is rounded, int is not
   assert(2.0^floatbits + 1.0 ~= (1 << floatbits) + 1)
-else   -- floats can express all integers with full accuracy
+else   // floats can express all integers with full accuracy
   assert(maxint == maxint + 0.0)
   assert(maxint - 1 == maxint - 1.0)
   assert(minint + 1 == minint + 1.0)
@@ -212,7 +212,7 @@ assert(minint + 0.0 == minint)
 assert(minint + 0.0 == -2.0^(intbits - 1))
 
 
--- order between floats and integers
+// order between floats and integers
 assert(1 < 1.1); assert(not (1 < 0.9))
 assert(1 <= 1.1); assert(not (1 <= 0.9))
 assert(-1 < -0.9); assert(not (-1 < -1.1))
@@ -299,7 +299,7 @@ end
 end)()
 
 
--- avoiding errors at compile time
+// avoiding errors at compile time
 local function checkcompt (msg, code)
   checkerror(msg, pcall(assert(load(code))))
 end
@@ -311,28 +311,28 @@ checkcompt(msgf2i, string.format("return 1 | 2.0^%d", intbits - 1))
 checkcompt(msgf2i, "return 2.3 ~ 0.0")
 
 
--- testing overflow errors when converting from float to integer (runtime)
+// testing overflow errors when converting from float to integer (runtime)
 local function f2i (x) return x | x end
-checkerror(msgf2i, pcall(f2i, math.huge))     -- +inf
-checkerror(msgf2i, pcall(f2i, -math.huge))    -- -inf
-checkerror(msgf2i, pcall(f2i, 0/0))           -- NaN
+checkerror(msgf2i, pcall(f2i, math.huge))     // +inf
+checkerror(msgf2i, pcall(f2i, -math.huge))    // -inf
+checkerror(msgf2i, pcall(f2i, 0/0))           // NaN
 
 local mf
 if floatbits < intbits then
-  -- conversion tests when float cannot represent all integers
+  // conversion tests when float cannot represent all integers
   assert(maxint + 1.0 == maxint + 0.0)
   assert(minint - 1.0 == minint + 0.0)
   checkerror(msgf2i, pcall(f2i, maxint + 0.0))
   assert(f2i(2.0^(intbits - 2)) == 1 << (intbits - 2))
   assert(f2i(-2.0^(intbits - 2)) == -(1 << (intbits - 2)))
   assert((2.0^(floatbits - 1) + 1.0) \ 1 == (1 << (floatbits - 1)) + 1)
-  -- maximum integer representable as a float
+  // maximum integer representable as a float
   mf = maxint - (1 << (floatbits - intbits)) + 1
-  assert(f2i(mf + 0.0) == mf)  -- OK up to here
+  assert(f2i(mf + 0.0) == mf)  // OK up to here
   mf = mf + 1
-  assert(f2i(mf + 0.0) ~= mf)   -- no more representable
+  assert(f2i(mf + 0.0) ~= mf)   // no more representable
 else
-  -- conversion tests when float can represent all integers
+  // conversion tests when float can represent all integers
   assert(maxint + 1.0 > maxint)
   assert(minint - 1.0 < minint)
   assert(f2i(maxint + 0.0) == maxint)
@@ -340,11 +340,11 @@ else
   checkerror("no integer rep", pcall(f2i, minint - 1.0))
 end
 
--- 'minint' should be representable as a float no matter the precision
+// 'minint' should be representable as a float no matter the precision
 assert(f2i(minint + 0.0) == minint)
 
 
--- testing numeric strings
+// testing numeric strings
 
 assert(not pcall(function () return "2" + 1 end))
 assert(tonumber("2 ") + 1 == 3)
@@ -352,13 +352,13 @@ assert(tonumber(" -2 ") + 1 == -1)
 assert(tonumber(" -0xa ") + 1 == -9)
 
 
--- Literal integer Overflows (new behavior in 5.3.3)
+// Literal integer Overflows (new behavior in 5.3.3)
 ;(function ()
-  -- no overflows
+  // no overflows
   assert(eqT(tonumber(tostring(maxint)), maxint))
   assert(eqT(tonumber(tostring(minint)), minint))
 
-  -- add 1 to last digit as a string (it cannot be 9...)
+  // add 1 to last digit as a string (it cannot be 9...)
   local function incd (n)
     local s = string.format("%d", n)
     s = string.gsub(s, "%d$", function (d)
@@ -368,18 +368,18 @@ assert(tonumber(" -0xa ") + 1 == -9)
     return s
   end
 
-  -- 'tonumber' with overflow by 1
+  // 'tonumber' with overflow by 1
   assert(eqT(tonumber(incd(maxint)), maxint + 1.0))
   assert(eqT(tonumber(incd(minint)), minint - 1.0))
 
-  -- large numbers
+  // large numbers
   assert(eqT(tonumber("1"..string.rep("0", 30)), 1e30))
   assert(eqT(tonumber("-1"..string.rep("0", 30)), -1e30))
 
-  -- hexa format still wraps around
+  // hexa format still wraps around
   assert(eqT(tonumber("0x1"..string.rep("0", 30)), 0))
 
-  -- lexer in the limits
+  // lexer in the limits
   assert(minint == load("return " .. minint)())
   assert(eqT(maxint, load("return " .. maxint)()))
 
@@ -388,15 +388,15 @@ assert(tonumber(" -0xa ") + 1 == -9)
 end)()
 
 
--- testing 'tonumber'
+// testing 'tonumber'
 
--- 'tonumber' with numbers
+// 'tonumber' with numbers
 assert(tonumber(3.4) == 3.4)
 assert(eqT(tonumber(3), 3))
 assert(eqT(tonumber(maxint), maxint) and eqT(tonumber(minint), minint))
 assert(tonumber(1/0) == 1/0)
 
--- 'tonumber' with strings
+// 'tonumber' with strings
 assert(tonumber("0") == 0)
 assert(not tonumber(""))
 assert(not tonumber("  "))
@@ -416,7 +416,7 @@ assert(tonumber("0xffffffffffff") == (1 << (4*12)) - 1)
 assert(tonumber("0x"..string.rep("f", (intbits\4))) == -1)
 assert(tonumber("-0x"..string.rep("f", (intbits\4))) == 1)
 
--- testing 'tonumber' with base
+// testing 'tonumber' with base
 assert(tonumber('  001010  ', 2) == 10)
 assert(tonumber('  001010  ', 10) == 001010)
 assert(tonumber('  -1010  ', 2) == -10)
@@ -432,12 +432,12 @@ assert(tonumber('-0ffffffFFFF', 16) - 1 == -(1 << 40))
 local i2, i10
 for i = 2,36 do
   i2 = i * i
-  i10 = i2 * i2 * i2 * i2 * i2      -- i^10
+  i10 = i2 * i2 * i2 * i2 * i2      // i^10
   assert(tonumber('\t10000000000\t', i) == i10)
 end
 
 if not _soft then
-  -- tests with very long numerals
+  // tests with very long numerals
   assert(tonumber("0x"..string.rep("f", 13)..".0") == 2.0^(4*13) - 1)
   assert(tonumber("0x"..string.rep("f", 150)..".0") == 2.0^(4*150) - 1)
   assert(tonumber("0x"..string.rep("f", 300)..".0") == 2.0^(4*300) - 1)
@@ -453,7 +453,7 @@ if not _soft then
   assert(tonumber('0x.' .. string.rep('0', 1000) .. '74p4004') == 0x7.4)
 end
 
--- testing 'tonumber' for invalid formats
+// testing 'tonumber' for invalid formats
 
 local function checkinvalid (s, base)
   local results = table.pack(tonumber(s, base))
@@ -485,23 +485,23 @@ checkinvalid('e  1')
 checkinvalid(' 3.4.5 ')
 
 
--- testing 'tonumber' for invalid hexadecimal formats
+// testing 'tonumber' for invalid hexadecimal formats
 
 assert(not tonumber('0x'))
 assert(not tonumber('x'))
 assert(not tonumber('x3'))
-assert(not tonumber('0x3.3.3'))   -- two decimal points
+assert(not tonumber('0x3.3.3'))   // two decimal points
 assert(not tonumber('00x2'))
 assert(not tonumber('0x 2'))
 assert(not tonumber('0 x2'))
 assert(not tonumber('23x'))
 assert(not tonumber('- 0xaa'))
-assert(not tonumber('-0xaaP '))   -- no exponent
+assert(not tonumber('-0xaaP '))   // no exponent
 assert(not tonumber('0x0.51p'))
 assert(not tonumber('0x5p+-2'))
 
 
--- testing hexadecimal numerals
+// testing hexadecimal numerals
 
 assert(0x10 == 16 and 0xfff == 2^12 - 1 and 0XFB == 251)
 assert(0x0p12 == 0 and 0x.0p-3 == 0)
@@ -510,11 +510,11 @@ assert(tonumber('+0x2') == 2)
 assert(tonumber('-0xaA') == -170)
 assert(tonumber('-0xffFFFfff') == -(1 << 32) + 1)
 
--- possible confusion with decimal exponent
+// possible confusion with decimal exponent
 assert(0E+1 == 0 and 0xE+1 == 15 and 0xe-1 == 13)
 
 
--- floating hexas
+// floating hexas
 
 assert(tonumber('  0x2.5  ') == 0x25/16)
 assert(tonumber('  -0x2.5  ') == -0x25/16)
@@ -526,8 +526,8 @@ assert(0x4P-2 == 1)
 assert(0x1.1 == tonumber('0x1.') + tonumber('+0x.1'))
 assert(0Xabcdef.0 == 0x.ABCDEFp+24)
 
--- bug in internal implementation of hexadecimal floats:
--- Overflows when computing exponent
+// bug in internal implementation of hexadecimal floats:
+// Overflows when computing exponent
 assert(0x1p99999999999999999999999999999999999999 == math.huge)
 assert(tonumber("-0x1p99999999999999999999999999999999999999") == -math.huge)
 assert(0x1p-99999999999999999999999999999999999999 == 0)
@@ -548,7 +548,7 @@ assert(0.123456 > 0.123455)
 
 assert(tonumber('+1.23E18') == 1.23*10.0^18)
 
--- testing order operators
+// testing order operators
 assert(not(1<1) and (1<2) and not(2<1))
 assert(not('a'<'a') and ('a'<'b') and not('b'<'a'))
 assert((1<=1) and (1<=2) and not(2<=1))
@@ -559,7 +559,7 @@ assert((1>=1) and not(1>=2) and (2>=1))
 assert(('a'>='a') and not('a'>='b') and ('b'>='a'))
 assert(1.3 < 1.4 and 1.3 <= 1.4 and not (1.3 < 1.3) and 1.3 <= 1.3)
 
--- testing mod operator
+// testing mod operator
 assert(eqT(-4 % 3, 2))
 assert(eqT(4 % -3, -2))
 assert(eqT(-4.0 % 3, 2.0))
@@ -579,7 +579,7 @@ assert(eqT(-10.0 % -2, 0.0))
 assert(math.pi - math.pi % 1 == 3)
 assert(math.pi - math.pi % 0.001 == 3.141)
 
-;(function ()   -- very small numbers
+;(function ()   // very small numbers
   local i, j = 0, 20000
   local m
   while i < j do
@@ -590,8 +590,8 @@ assert(math.pi - math.pi % 0.001 == 3.141)
       j = m
     end
   end
-  -- 'i' is the smallest possible ten-exponent
-  local b = 10^-(i - (i \ 10))   -- a very small number
+  // 'i' is the smallest possible ten-exponent
+  local b = 10^-(i - (i \ 10))   // a very small number
   assert(b > 0 and b * b == 0)
   local delta = b / 1000
   assert(eq((2.1 * b) % (2 * b), (0.1 * b), delta))
@@ -601,7 +601,7 @@ assert(math.pi - math.pi % 0.001 == 3.141)
 end)()
 
 
--- basic consistency between integer modulo and float modulo
+// basic consistency between integer modulo and float modulo
 for i = -10, 10 do
   for j = -10, 10 do
     if j ~= 0 then
@@ -618,7 +618,7 @@ for i = 0, 10 do
   end
 end
 
-;(function ()    -- precision of module for large numbers
+;(function ()    // precision of module for large numbers
   local i = 10
   while (1 << i) > 0 do
     assert((1 << i) % 3 == i % 2 + 1)
@@ -642,10 +642,10 @@ assert(minint % -1 == 0)
 assert(minint % -2 == 0)
 assert(maxint % -2 == -1)
 
--- non-portable tests because Windows C library cannot compute 
--- fmod(1, huge) correctly
+// non-portable tests because Windows C library cannot compute
+// fmod(1, huge) correctly
 local function checkNaN ()
-  local function anan (x) assert(isNaN(x)) end   -- assert Not a Number
+  local function anan (x) assert(isNaN(x)) end   // assert Not a Number
   anan(0.0 % 0)
   anan(1.3 % 0)
   anan(math.huge % 1)
@@ -661,7 +661,7 @@ end
 if not _port then checkNaN() end
 
 
--- testing unsigned comparisons
+// testing unsigned comparisons
 assert(math.ult(3, 4))
 assert(not math.ult(4, 4))
 assert(math.ult(-2, -1))
@@ -706,15 +706,15 @@ end
 assert(tonumber(' 1.3e-2 ') == 1.3e-2)
 assert(tonumber(' -1.00000000000001 ') == -1.00000000000001)
 
--- testing constant limits
--- 2^23 = 8388608
+// testing constant limits
+// 2^23 = 8388608
 assert(8388609 + -8388609 == 0)
 assert(8388608 + -8388608 == 0)
 assert(8388607 + -8388607 == 0)
 
 
 
-do   -- testing floor & ceil
+do   // testing floor & ceil
   assert(eqT(math.floor(3.4), 3))
   assert(eqT(math.ceil(3.4), 4))
   assert(eqT(math.floor(-3.4), -4))
@@ -754,11 +754,11 @@ do   -- testing floor & ceil
   assert(math.tointeger("34.0") == 34)
   assert(not math.tointeger("34.3"))
   assert(not math.tointeger({}))
-  assert(not math.tointeger(0/0))    -- NaN
+  assert(not math.tointeger(0/0))    // NaN
 end
 
 
--- testing fmod for integers
+// testing fmod for integers
 local mi, mf
 for i = -6, 6 do
   for j = -6, 6 do
@@ -781,7 +781,7 @@ assert(eqT(math.fmod(maxint - 1, maxint), maxint - 1))
 checkerror("zero", pcall(math.fmod, 3, 0))
 
 
-do    -- testing max/min
+do    // testing max/min
   checkerror("value expected", pcall(math.max))
   checkerror("value expected", pcall(math.min))
   assert(eqT(math.max(3), 3))
@@ -828,24 +828,24 @@ end
   a[1] = 1
   assert(not pcall(rawset, a, NaN, 1))
   assert(a[NaN] == nil)
-  -- strings with same binary representation as 0.0 (might create problems
-  -- for constant manipulation in the pre-compiler)
+  // strings with same binary representation as 0.0 (might create problems
+  // for constant manipulation in the pre-compiler)
   local a1, a2, a3, a4, a5 = 0, 0, "\0\0\0\0\0\0\0\0", 0, "\0\0\0\0\0\0\0\0"
   assert(a1 == a2 and a2 == a4 and a1 ~= a3)
   assert(a3 == a5)
 
-  -- Bug since 5.4: Results differ for constant 0 versus variable 0;
-  -- (mz - 0) should be -0.0, but it resulted in +0.0
+  // Bug since 5.4: Results differ for constant 0 versus variable 0;
+  // (mz - 0) should be -0.0, but it resulted in +0.0
   local zi = 0
   assert(1/(mz - 0) == 1/(mz - zi))
 end)()
 
 
---
--- [[==================================================================
+//
+// [[==================================================================
       print("testing 'math.random'")
--- -===================================================================
---
+// -===================================================================
+//
 
 local random, max, min = math.random, math.max, math.min
 
@@ -857,27 +857,27 @@ local function countsnear (counts, expected, tol)
 end
 
 
--- low-level!! For the current implementation of random in Lua,
--- the first call after seed 1007 should return 0x7a7040a5a323c9d6
+// low-level!! For the current implementation of random in Lua,
+// the first call after seed 1007 should return 0x7a7040a5a323c9d6
 ;(function ()
-  -- all computations should work with 32-bit integers
-  local h = 0x7a7040a5   -- higher half
-  local l = 0xa323c9d6   -- lower half
+  // all computations should work with 32-bit integers
+  local h = 0x7a7040a5   // higher half
+  local l = 0xa323c9d6   // lower half
 
   math.randomseed(1007)
-  -- get the low 'intbits' of the 64-bit expected result
+  // get the low 'intbits' of the 64-bit expected result
   local res = (h << 32 | l) & ~(~0 << intbits)
   assert(random(0) == res)
 
   math.randomseed(1007, 0)
-  -- using higher bits to generate random floats; (the '% 2^32' converts
-  -- 32-bit integers to floats as unsigned)
+  // using higher bits to generate random floats; (the '% 2^32' converts
+  // 32-bit integers to floats as unsigned)
   local res
   if floatbits <= 32 then
-    -- get all bits from the higher half
+    // get all bits from the higher half
     res = (h >> (32 - floatbits)) % 2^32
   else
-    -- get 32 bits from the higher half and the rest from the lower half
+    // get 32 bits from the higher half and the rest from the lower half
     res = (h % 2^32) * 2^(floatbits - 32) + ((l >> (64 - floatbits)) % 2^32)
   end
   local rand = random()
@@ -886,25 +886,25 @@ end
 end)()
 
 ;(function ()
-  -- testing return of 'randomseed'
+  // testing return of 'randomseed'
   local x, y = math.randomseed()
   local res = math.random(0)
-  x, y = math.randomseed(x, y)    -- should repeat the state
+  x, y = math.randomseed(x, y)    // should repeat the state
   assert(math.random(0) == res)
-  math.randomseed(x, y)    -- again should repeat the state
+  math.randomseed(x, y)    // again should repeat the state
   assert(math.random(0) == res)
-  -- keep the random seed for following tests
+  // keep the random seed for following tests
   print(string.format("random seeds: %d, %d", x, y))
 end)()
 
-;(function ()   -- test random for floats
-  local randbits = math.min(floatbits, 64)   -- at most 64 random bits
-  local mult = 2^randbits      -- to make random float into an integral
-  local counts = {}    -- counts for bits
+;(function ()   // test random for floats
+  local randbits = math.min(floatbits, 64)   // at most 64 random bits
+  local mult = 2^randbits      // to make random float into an integral
+  local counts = {}    // counts for bits
   for i = 1, randbits do counts[i] = 0 end
   local up = -math.huge
   local low = math.huge
-  local rounds = 100 * randbits   -- 100 times for each bit
+  local rounds = 100 * randbits   // 100 times for each bit
   local totalrounds = 0
   local expected, t, bit
   repeat
@@ -913,14 +913,14 @@ end)()
       assert(0 <= t and t < 1)
       up = max(up, t)
       low = min(low, t)
-      assert(t * mult % 1 == 0)    -- no extra bits
-      bit = i % randbits     -- bit to be tested
-      if (t * 2^bit) % 1 >= 0.5 then    -- is bit set?
-        counts[bit + 1] = counts[bit + 1] + 1   -- increment its count
+      assert(t * mult % 1 == 0)    // no extra bits
+      bit = i % randbits     // bit to be tested
+      if (t * 2^bit) % 1 >= 0.5 then    // is bit set?
+        counts[bit + 1] = counts[bit + 1] + 1   // increment its count
       end
     end
     totalrounds = totalrounds + rounds
-    expected = totalrounds / randbits / 2   -- each bit set near 50%
+    expected = totalrounds / randbits / 2   // each bit set near 50%
   until eq(up, 1, 0.001) and eq(low, 0, 0.001)
         and countsnear(counts, expected, 0.10)
   print(string.format("float random range in %d calls: [%f, %f]",
@@ -928,12 +928,12 @@ end)()
 end)()
 
 
-;(function ()   -- test random for full integers
+;(function ()   // test random for full integers
   local up = 0
   local low = 0
-  local counts = {}    -- counts for bits
+  local counts = {}    // counts for bits
   for i = 1, intbits do counts[i] = 0 end
-  local rounds = 100 * intbits   -- 100 times for each bit
+  local rounds = 100 * intbits   // 100 times for each bit
   local totalrounds = 0
   local lim = maxint >> 10
   local expected, t, bit
@@ -942,12 +942,12 @@ end)()
       t = random(0)
       up = max(up, t)
       low = min(low, t)
-      bit = i % intbits     -- bit to be tested
-      -- increment its count if it is set
+      bit = i % intbits     // bit to be tested
+      // increment its count if it is set
       counts[bit + 1] = counts[bit + 1] + ((t >> bit) & 1)
     end
     totalrounds = totalrounds + rounds
-    expected = totalrounds / intbits / 2   -- each bit set near 50%
+    expected = totalrounds / intbits / 2   // each bit set near 50%
   until maxint - up < lim and low - minint < lim
         and countsnear(counts, expected, 0.10)
   print(string.format(
@@ -957,7 +957,7 @@ end)()
 end)()
 
 ;(function ()
-  -- test distribution for a dice
+  // test distribution for a dice
   local count = {0, 0, 0, 0, 0, 0}
   local rep = 200
   local totalrep = 0
@@ -972,17 +972,17 @@ end)()
 end)()
 
 ;(function ()
-  local function aux (x1, x2)     -- test random for small intervals
-    local mark = {}; local count = 0   -- to check that all values appeared
+  local function aux (x1, x2)     // test random for small intervals
+    local mark = {}; local count = 0   // to check that all values appeared
     local t
     repeat
       t = random(x1, x2)
       assert(x1 <= t and t <= x2)
-      if not mark[t] then  -- new value
+      if not mark[t] then  // new value
         mark[t] = true
         count = count + 1
       end
-    until count == x2 - x1 + 1   -- all values appeared
+    until count == x2 - x1 + 1   // all values appeared
   end
 
   aux(-10,0)
@@ -993,25 +993,25 @@ end)()
   aux(1, 32)
   aux(1, 33)
   aux(-10, 10)
-  aux(-10,-10)   -- unit set
-  aux(minint, minint)   -- unit set
-  aux(maxint, maxint)   -- unit set
+  aux(-10,-10)   // unit set
+  aux(minint, minint)   // unit set
+  aux(maxint, maxint)   // unit set
   aux(minint, minint + 9)
   aux(maxint - 3, maxint)
 end)()
 
 ;(function ()
-  local function aux(p1, p2)       -- test random for large intervals
+  local function aux(p1, p2)       // test random for large intervals
     local max = minint
     local min = maxint
     local n = 100
-    local mark = {}; local count = 0   -- to count how many different values
+    local mark = {}; local count = 0   // to count how many different values
     local diff = (p2 - p1) >> 4
     local t
     repeat
       for _ = 1, n do
         t = random(p1, p2)
-        if not mark[t] then  -- new value
+        if not mark[t] then  // new value
           assert(p1 <= t and t <= p2)
           max = math.max(max, t)
           min = math.min(min, t)
@@ -1033,36 +1033,36 @@ end)()
 end)()
 
 
-assert(not pcall(random, 1, 2, 3))    -- too many arguments
+assert(not pcall(random, 1, 2, 3))    // too many arguments
 
--- empty interval
+// empty interval
 assert(not pcall(random, minint + 1, minint))
 assert(not pcall(random, maxint, maxint - 1))
 assert(not pcall(random, maxint, minint))
 
--- ]]==================================================================
+// ]]==================================================================
 
 
---
--- [[==================================================================
+//
+// [[==================================================================
     print("testing precision of 'tostring'")
--- -===================================================================
---
+// -===================================================================
+//
 
--- number of decimal digits supported by float precision
+// number of decimal digits supported by float precision
 local decdig = math.floor(floatbits * math.log(2, 10))
 print(string.format("  %d-digit float numbers with full precision",
                     decdig))
--- number of decimal digits supported by integer precision
+// number of decimal digits supported by integer precision
 local Idecdig = math.floor(math.log(maxint, 10))
 print(string.format("  %d-digit integer numbers with full precision",
                     Idecdig))
 
 ;(function ()
-  -- Any number should print so that reading it back gives itself:
-  -- tonumber(tostring(x)) == x
+  // Any number should print so that reading it back gives itself:
+  // tonumber(tostring(x)) == x
 
-  -- Mersenne fractions
+  // Mersenne fractions
   local p = 1.0
   local x
   for i = 1, maxexp do
@@ -1071,20 +1071,20 @@ print(string.format("  %d-digit integer numbers with full precision",
     assert(x == tonumber(tostring(x)))
   end
 
-  -- some random numbers in [0,1)
+  // some random numbers in [0,1)
   for i = 1, 100 do
     x = math.random()
     assert(x == tonumber(tostring(x)))
   end
 
-  -- different numbers should print differently.
-  -- check pairs of floats with minimum detectable difference
+  // different numbers should print differently.
+  // check pairs of floats with minimum detectable difference
   local p = floatbits - 1
   local diff, y, fy
   for i = 1, maxexp - 1 do
     for _, i in ipairs{-i, i} do
       x = 2^i
-      diff = 2^(i - p)   -- least significant bit for 'x'
+      diff = 2^(i - p)   // least significant bit for 'x'
       y = x + diff
       fy = tostring(y)
       assert(x ~= y and tostring(x) ~= fy)
@@ -1093,40 +1093,40 @@ print(string.format("  %d-digit integer numbers with full precision",
   end
 
 
-  -- "reasonable" numerals should be printed like themselves
+  // "reasonable" numerals should be printed like themselves
 
-  -- create random float numerals with 5 digits, with a decimal point
-  -- inserted in all places. (With more than 5, things like "0.00001"
-  -- reformats like "1e-5".)
+  // create random float numerals with 5 digits, with a decimal point
+  // inserted in all places. (With more than 5, things like "0.00001"
+  // reformats like "1e-5".)
   for i = 1, 1000 do
-    -- random numeral with 5 digits
+    // random numeral with 5 digits
     x = string.format("%.5d", math.random(0, 99999))
     for i = 2, #x do
-      -- insert decimal point at position 'i'
+      // insert decimal point at position 'i'
       y = string.sub(x, 1, i - 1) .. "." .. string.sub(x, i, -1)
-      y = string.gsub(y, "^0*(%d.-%d)0*$", "%1")   -- trim extra zeros
+      y = string.gsub(y, "^0*(%d.-%d)0*$", "%1")   // trim extra zeros
       assert(y == tostring(tonumber(y)))
     end
   end
 
-  -- all-random floats
-  local Fsz = string.packsize("n")   -- size of floats in bytes
+  // all-random floats
+  local Fsz = string.packsize("n")   // size of floats in bytes
 
   local s, n
   for i = 1, 400 do
-    s = string.pack("j", math.random(0))   -- a random string of bits
-    while #s < Fsz do   -- make 's' long enough
+    s = string.pack("j", math.random(0))   // a random string of bits
+    while #s < Fsz do   // make 's' long enough
       s = s .. string.pack("j", math.random(0))
     end
-    n = string.unpack("n", s)   -- read 's' as a float
+    n = string.unpack("n", s)   // read 's' as a float
     s = tostring(n)
-    if string.find(s, "^%-?%d") then   -- avoid NaN, inf, -inf
+    if string.find(s, "^%-?%d") then   // avoid NaN, inf, -inf
       assert(tonumber(s) == n)
     end
   end
 
 end)()
--- ]]==================================================================
+// ]]==================================================================
 
 
 print('OK')

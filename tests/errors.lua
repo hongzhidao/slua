@@ -1,5 +1,5 @@
--- $Id: tests/errors.lua $
--- See Copyright Notice in file lua.h
+// $Id: tests/errors.lua $
+// See Copyright Notice in file lua.h
 
 return function (host)
 local load = host.compile
@@ -39,14 +39,14 @@ local function checksyntax (prog, extra, token, line)
 end
 
 
--- test error message with no extra info
+// test error message with no extra info
 assert(doit("error('hi', 0)") == 'hi')
 
--- test nil error message
+// test nil error message
 assert(doit("error()") == "<no error object>")
 
 
--- test common errors/errors that crashed in the past
+// test common errors/errors that crashed in the past
 assert(doit("table.unpack({}, 1, n=2^30)"))
 assert(doit("a=math.sin()"))
 assert(not doit("tostring(1)") and doit("tostring()"))
@@ -72,17 +72,17 @@ assert(assert(load("local goto = 42; return goto"))() == 42)
 local function checkCerrors ()
   print "testing memory error message"
   local storage = {}
-  for i = 1, 10000 do storage[i] = true end   -- preallocate array
+  for i = 1, 10000 do storage[i] = true end   // preallocate array
   collectgarbage()
   T.totalmem(T.totalmem() + 10000)
-  -- force a memory error (by a small margin)
+  // force a memory error (by a small margin)
   local st, msg = pcall(function()
     for i = 1, 100000 do storage[i] = tostring(i) end
   end)
   T.totalmem(0)
   assert(not st and msg == "not enough" .. " memory")
 
-  -- stack space for luaL_traceback (bug in 5.4.6)
+  // stack space for luaL_traceback (bug in 5.4.6)
   local res = T.testC[[
     # push 16 elements on the stack
     pushnum 1; pushnum 1; pushnum 1; pushnum 1; pushnum 1;
@@ -95,28 +95,28 @@ local function checkCerrors ()
   ]]
   assert(string.find(res, "xuxu.-stack traceback:.-errors%.lua:"))
 
-  ;(function ()   -- tests for error messages about extra arguments from __call
+  ;(function ()   // tests for error messages about extra arguments from __call
     local function createobj (n)
-      -- function that raises an error on its n-th argument
+      // function that raises an error on its n-th argument
       local code = string.format("argerror %d 'msg'", n)
       local func = T.makeCfunc(code)
-      -- create a chain of 2 __call objects
+      // create a chain of 2 __call objects
       local M = setmetatable({}, {__call = func})
       M = setmetatable({}, {__call = M})
-      -- put it as a method for a new object
+      // put it as a method for a new object
       return {foo = M}
     end
 
-  a = createobj(1)   -- error in first (extra) argument
+  a = createobj(1)   // error in first (extra) argument
   checkmessage("a:foo()", "bad extra argument #1")
 
-  a = createobj(2)   -- error in second (extra) argument
+  a = createobj(2)   // error in second (extra) argument
   checkmessage("a:foo()", "bad extra argument #2")
 
-  a = createobj(3)   -- error in self (after two extra arguments)
+  a = createobj(3)   // error in self (after two extra arguments)
   checkmessage("a:foo()", "bad self")
 
-  a = createobj(4)  -- error in first regular argument (after self)
+  a = createobj(4)  // error in first regular argument (after self)
   checkmessage("a:foo()", "bad argument #1")
   end)()
 end
@@ -125,7 +125,7 @@ end
 if T then checkCerrors()
 else (Message or print)('\n >>> testC not active: skipping tests for messages in C <<<\n') end
 
--- tests for better error messages
+// tests for better error messages
 
 checkmessage("a = {} + 1", "arithmetic")
 checkmessage("a = {} | 1", "bitwise operation")
@@ -141,12 +141,12 @@ checkmessage("aaa=(1)..{}", "a table value")
 
 assert(not load("return ..."))
 
--- bug in 5.4.6
+// bug in 5.4.6
 checkmessage("a = {_ENV = {}}; print(a._ENV.x + 1)", "field 'x'")
 
 aaa, bbbb = false, false
 
--- calls
+// calls
 checkmessage("local a; a(13)", "local 'a'")
 checkmessage([[
   local a = setmetatable({}, {__add = 34})
@@ -157,7 +157,7 @@ checkmessage([[
   a = a > a
 ]], "metamethod 'lt'")
 
--- tail calls
+// tail calls
 checkmessage("local a={}; return a.bbbb(3)", "field 'bbbb'")
 checkmessage("aaa={}; (function () local aaa=1 end)();; return aaa:bbbb(3)", "method 'bbbb'")
 
@@ -172,7 +172,7 @@ checkmessage("local aaa={bbb={}}; aaa.bbb:ddd(9)", "method 'ddd'")
 checkmessage("local a,b,c; (function () a = b+1.1 end)()", "upvalue 'b'")
 assert(not doit"local aaa={bbb={ddd=next}}; aaa.bbb:ddd(nil)")
 
--- upvalues being indexed do not go to the stack
+// upvalues being indexed do not go to the stack
 checkmessage("local a,b,cc; (function () a = cc[1] end)()", "upvalue 'cc'")
 checkmessage("local a,b,cc; (function () a.x = 1 end)()", "upvalue 'a'")
 
@@ -183,7 +183,7 @@ checkmessage("aaa={}; x=3.3/aaa", "global 'aaa'")
 checkmessage("aaa=2; BB=nil;x=aaa*BB", "global 'BB'")
 checkmessage("aaa={}; x=-aaa", "global 'aaa'")
 
--- short circuit
+// short circuit
 checkmessage("aaa=1; local aaa,bbbb=2,3; aaa = math.sin(1) and bbbb(3)",
        "local 'bbbb'")
 checkmessage("aaa=1; local aaa,bbbb=2,3; aaa = bbbb(1) or aaa(3)",
@@ -198,7 +198,7 @@ checkmessage("print(print < print)", "two function values")
 checkmessage("print('10' < 10)", "string with number")
 checkmessage("print(10 < '23')", "number with string")
 
--- float->integer conversions
+// float->integer conversions
 checkmessage("local a = 2.0^100; x = a << 2", "local a")
 checkmessage("local a = 1 >> 2.0^100", "has no integer representation")
 checkmessage("local a = 10.1 << 2.0^100", "has no integer representation")
@@ -218,14 +218,14 @@ checkmessage("aaa = 24 \\ 0", "divide by zero")
 checkmessage("aaa = 1 % 0", "'n%0'")
 
 
--- type error for an object which is neither in an upvalue nor a register.
--- The following code will try to index the value 10 that is stored in
--- the metatable, without moving it to a register.
+// type error for an object which is neither in an upvalue nor a register.
+// The following code will try to index the value 10 that is stored in
+// the metatable, without moving it to a register.
 checkmessage("local a = setmetatable({}, {__index = 10}).x",
              "attempt to index a number value")
 
 
--- numeric for loops
+// numeric for loops
 checkmessage("for i = {}, 10 do end", "table")
 checkmessage("for i = {}, 10 do end", "initial value")
 checkmessage("for i = 1, 'x', 10 do end", "string")
@@ -234,7 +234,7 @@ checkmessage("for i = 1, {} do end", "limit")
 checkmessage("for i = 1, 10, print do end", "step")
 checkmessage("for i = 1, 10, print do end", "function")
 
-;(function ()   -- named objects (field '__name')
+;(function ()   // named objects (field '__name')
   XX = setmetatable({}, {__name = "My Type"})
   assert(string.find(tostring(XX), "^My Type"))
   checkmessage("return XX + 1", "on a My Type value")
@@ -242,8 +242,8 @@ checkmessage("for i = 1, 10, print do end", "function")
   checkmessage("return {} < XX", "table with My Type")
   XX = false
 
-  local function checktypename ()   -- extra tests for 'luaL_tolstring'
-    -- bug in 5.4.3; 'luaL_tolstring' with negative indices
+  local function checktypename ()   // extra tests for 'luaL_tolstring'
+    // bug in 5.4.3; 'luaL_tolstring' with negative indices
     local x = setmetatable({}, {__name="TABLE"})
     assert(T.testC("Ltolstring -1; return 1", x) == tostring(x))
 
@@ -260,11 +260,11 @@ checkmessage("for i = 1, 10, print do end", "function")
   if T then checktypename() end
 end)()
 
--- global functions
+// global functions
 checkmessage("(math.sin or print){}", "math.sin")
 checkmessage("(collectgarbage or print){}", "collectgarbage")
 
--- tests for field accesses after RK limit
+// tests for field accesses after RK limit
 local t = {}
 for i = 1, 1000 do
   t[i] = "aaa = " .. i .. ".25"
@@ -274,13 +274,13 @@ t = nil
 checkmessage(s.."; aaa = bbb + 1", "global 'bbb'")
 checkmessage("local _ENV={};"..s.."; aaa = bbb + 1", "global 'bbb'")
 checkmessage(s.."; local t = {}; aaa = t.bbb + 1", "field 'bbb'")
--- cannot use 'self' opcode
+// cannot use 'self' opcode
 checkmessage(s.."; local t = {}; t:bbb()", "field 'bbb'")
 
 checkmessage([[aaa=9
 repeat until 3==3
 local x=math.sin(math.cos(3))
-if math.sin(1) == x then return math.sin(1) end   -- tail call
+if math.sin(1) == x then return math.sin(1) end   // tail call
 local a,b = 1, {
   {x='a'..'b'..'c', y='b', z=x},
   {1,2,3,4,5} or 3+3<=3+3,
@@ -290,7 +290,7 @@ local a,b = 1, {
 
 checkmessage([[
 local x,y = {},1
-if math.sin(1) == 0 then return 3 end    -- return
+if math.sin(1) == 0 then return 3 end    // return
 x.a()]], "field 'a'")
 
 checkmessage([[
@@ -301,7 +301,7 @@ while 1 do
   insert(prefix, a)
 end]], "global 'insert'")
 
-checkmessage([[  -- tail call
+checkmessage([[  // tail call
   return math.sin("a")
 ]], "sin")
 
@@ -332,24 +332,24 @@ checkmessage("string.gsub('s', 's', setmetatable)", "'setmetatable'")
 aaa = false
 
 
--- testing size of 'source' info; size of buffer for that info is
--- LUA_IDSIZE, declared as 60 in luaconf. Get one position for '\0'.
+// testing size of 'source' info; size of buffer for that info is
+// LUA_IDSIZE, declared as 60 in luaconf. Get one position for '\0'.
 local idsize = 60 - 1
 local function checksize (source)
-  -- syntax error
+  // syntax error
   local _, msg = load("x", source)
-  msg = string.match(msg, "^([^:]*):")   -- get source (1st part before ':')
+  msg = string.match(msg, "^([^:]*):")   // get source (1st part before ':')
   assert(string.len(msg) <= idsize)
 end
 
-for i = 60 - 10, 60 + 10 do   -- check border cases around 60
-  checksize("@" .. string.rep("x", i))   -- file names
-  checksize(string.rep("x", i - 10))     -- string sources
-  checksize("=" .. string.rep("x", i))   -- exact sources
+for i = 60 - 10, 60 + 10 do   // check border cases around 60
+  checksize("@" .. string.rep("x", i))   // file names
+  checksize(string.rep("x", i - 10))     // string sources
+  checksize("=" .. string.rep("x", i))   // exact sources
 end
 
 
--- testing line error
+// testing line error
 
 local function lineerror (s, l, w)
   local err,msg = pcall(load(s))
@@ -370,7 +370,7 @@ lineerror("a\n=\n-\n\nprint\n;", 3, "arithmetic")
 
 lineerror([[
 a
-(     -- <<
+(     // <<
 23)
 ]], 2, "call")
 
@@ -379,7 +379,7 @@ local a = {x = 13}
 a
 .
 x
-(     -- <<
+(     // <<
 23
 )
 ]], 5, "call")
@@ -431,7 +431,7 @@ end
 ]], 2, "index")
 
 
--- bug in 5.4.0
+// bug in 5.4.0
 lineerror([[
   local a = 0
   local b = 1
@@ -439,9 +439,9 @@ lineerror([[
 ]], 3, "perform")
 
 ;(function ()
-  -- Force a negative estimate for base line. Error in the field access
-  -- (after GETGLOBAL), with first absolute line information
-  -- (forced by too many lines) in instruction 0.
+  // Force a negative estimate for base line. Error in the field access
+  // (after GETGLOBAL), with first absolute line information
+  // (forced by too many lines) in instruction 0.
   local s = string.format("%s return __A.x", string.rep("\n", 300))
   lineerror(s, 301, "index")
 end)()
@@ -454,7 +454,7 @@ local function stxlineerror (s, l, w)
 end
 
 stxlineerror("while true do\n (function () break end)()\nend", 2, "break outside loop")
-stxlineerror("local x\nreturn {missing_name\n-- comment\n}", 2, "unknown global")
+stxlineerror("local x\nreturn {missing_name\n// comment\n}", 2, "unknown global")
 
 stxlineerror([[
 local x
@@ -464,25 +464,25 @@ x = no_such_name
 assert(not load("local <close> a"))
 
 local function checkstackerrors ()
-  -- several tests that exhaust the Lua stack
+  // several tests that exhaust the Lua stack
   collectgarbage()
   print"testing stack overflow"
   local C = 0
-  -- get line where stack overflow will happen
+  // get line where stack overflow will happen
   local l = tonumber(string.match(debug.traceback(), ':(%d+):')) + 1
-  local function auxy () C=C+1; auxy() end     -- produce a stack overflow
+  local function auxy () C=C+1; auxy() end     // produce a stack overflow
   YY = function ()
-    collectgarbage("stop")   -- avoid running finalizers without stack space
+    collectgarbage("stop")   // avoid running finalizers without stack space
     auxy()
     collectgarbage("restart")
   end
 
   local function checkstackmessage (m)
     print("(expected stack overflow after " .. C .. " calls)")
-    C = 0    -- prepare next count
+    C = 0    // prepare next count
     return (string.find(m, "stack overflow"))
   end
-  -- repeated stack overflows (to check stack recovery)
+  // repeated stack overflows (to check stack recovery)
   assert(checkstackmessage(doit('YY()')))
   assert(checkstackmessage(doit('YY()')))
   assert(checkstackmessage(doit('YY()')))
@@ -490,11 +490,11 @@ local function checkstackerrors ()
   YY = nil
 
 
-  -- error lines in stack overflow
+  // error lines in stack overflow
   local l1
   local function g(x)
     l1 = tonumber(string.match(debug.traceback(nil, x), ':(%d+):')) + 2
-    collectgarbage("stop")   -- avoid running finalizers without stack space
+    collectgarbage("stop")   // avoid running finalizers without stack space
     auxy()
     collectgarbage("restart")
   end
@@ -514,7 +514,7 @@ local function checkstackerrors ()
   assert(i > 15)
 
 
-  -- error in error handling
+  // error in error handling
   local res, msg = xpcall(error, error)
   assert(not res and msg == 'error in error handling')
   print('+')
@@ -549,29 +549,29 @@ end
 if not _soft then checkstackerrors() end
 
 
-;(function ()  -- errors in error handle that not necessarily go forever
-  local function err (n)   -- function to be used as message handler
-    -- generate an error unless n is zero, so that there is a limited
-    -- loop of errors
-    if type(n) ~= "number" then   -- some other error?
-      return n   -- report it
+;(function ()  // errors in error handle that not necessarily go forever
+  local function err (n)   // function to be used as message handler
+    // generate an error unless n is zero, so that there is a limited
+    // loop of errors
+    if type(n) ~= "number" then   // some other error?
+      return n   // report it
     elseif n == 0 then
-      return "END"   -- that will be the final message
-    else error(n - 1)   -- does the loop
+      return "END"   // that will be the final message
+    else error(n - 1)   // does the loop
     end
   end
 
   local res, msg = xpcall(error, err, 170)
   assert(not res and msg == "END")
 
-  -- too many levels
+  // too many levels
   local res, msg = xpcall(error, err, 300)
   assert(not res and msg == "C stack overflow")
 end)()
 
 
 ;(function ()
-  -- non string messages
+  // non string messages
   local t = {}
   local res, msg = pcall(function () error(t) end)
   assert(not res and msg == t)
@@ -583,28 +583,28 @@ end)()
   res, msg = xpcall(f, function (r) return {msg=r.msg..'y'} end)
   assert(msg.msg == 'xy')
 
-  -- 'assert' with extra arguments
+  // 'assert' with extra arguments
   res, msg = pcall(assert, false, "X", t)
   assert(not res and msg == "X")
  
-  -- 'assert' with no message
+  // 'assert' with no message
   res, msg = pcall(function () assert(false) end)
   local line = string.match(msg, "%w+%.lua:(%d+): assertion failed!$")
   assert(tonumber(line) == tonumber(string.match(debug.traceback(), ':(%d+):')) - 2)
 
-  -- 'assert' with non-string messages
+  // 'assert' with non-string messages
   res, msg = pcall(assert, false, t)
   assert(not res and msg == t)
 
   res, msg = pcall(assert, nil, nil)
   assert(not res and type(msg) == "string")
 
-  -- 'assert' without arguments
+  // 'assert' without arguments
   res, msg = pcall(assert)
   assert(not res and string.find(msg, "value expected"))
 end)()
 
--- xpcall with arguments
+// xpcall with arguments
 local a, b, c = xpcall(string.find, error, "alo", "al")
 assert(a and b == 1 and c == 2)
 a, b, c = xpcall(string.find, function (x) return {} end, true, "al")
@@ -619,10 +619,10 @@ checksyntax("'aa'", "", "'aa'", 1)
 checksyntax("while << do end", "", "<<", 1)
 checksyntax("for >> do end", "", ">>", 1)
 
--- test invalid non-printable char in a chunk
+// test invalid non-printable char in a chunk
 checksyntax("a\1a = 1", "", "<\\1>", 1)
 
--- test 255 as first char in a chunk
+// test 255 as first char in a chunk
 checksyntax("\255a = 1", "", "<\\255>", 1)
 
 assert(load('return function(compile) I = compile("a=9+"); aaa=3 end'))()(load)
@@ -638,29 +638,29 @@ for i=1,lim do
 end
 
 
--- testing syntax limits
+// testing syntax limits
 
 local function testrep (init, rep, close, repc, finalresult)
   local function gencode (n)
     return init .. string.rep(rep, n) .. close .. string.rep(repc, n)
   end
-  local res, msg = load(gencode(100))   -- 100 levels is OK
+  local res, msg = load(gencode(100))   // 100 levels is OK
   assert(res)
   if (finalresult) then
     assert(res() == finalresult)
   end
-  local res, msg = load(gencode(500))   -- 500 levels not ok
+  local res, msg = load(gencode(500))   // 500 levels not ok
   assert(not res and (string.find(msg, "too many") or
                       string.find(msg, "overflow")))
 end
 
-testrep("local a", ",a", ";", "")    -- local variables
-testrep("local a", ",a", "= 1", ",1")    -- local variables initialized
-testrep("local a", ",a", "= f()", "")    -- local variables initialized
-testrep("local a; a", ",a", "= 1", ",1")    -- multiple assignment
-testrep("local a; a=", "{", "0", "}")   -- constructors
-testrep("return ", "(", "2", ")", 2)  -- parentheses
--- nested calls  (a(a(a(a(...)))))
+testrep("local a", ",a", ";", "")    // local variables
+testrep("local a", ",a", "= 1", ",1")    // local variables initialized
+testrep("local a", ",a", "= f()", "")    // local variables initialized
+testrep("local a; a", ",a", "= 1", ",1")    // multiple assignment
+testrep("local a; a=", "{", "0", "}")   // constructors
+testrep("return ", "(", "2", ")", 2)  // parentheses
+// nested calls  (a(a(a(a(...)))))
 testrep("local function a (x) return x end; return ", "a(", "2.2", ")", 2.2)
 testrep("", "do ", "", " end")
 testrep("", "while a do ", "", " end")
@@ -673,9 +673,9 @@ local _, regerr = load("a = f(x" .. string.rep(",x", 260) .. ")")
 assert(string.find(regerr, "too many registers"))
 
 
--- testing other limits
+// testing other limits
 
--- upvalues
+// upvalues
 local lim = 127
 local  s = "local function fooA ()\n  local "
 for j = 1,lim do
@@ -698,7 +698,7 @@ local a,b = load(s)
 assert(c > 255 and string.find(b, "too many upvalues") and
        string.find(b, "line 5"))
 
--- local variables
+// local variables
 s = "\nfunction foo ()\n  local "
 for j = 1,200 do
   s = s.."a"..j..", "

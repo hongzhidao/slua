@@ -1,8 +1,8 @@
 # testing special comment on first line
--- $Id: tests/main.lua $
--- See Copyright Notice in file lua.h
+// $Id: tests/main.lua $
+// See Copyright Notice in file lua.h
 
--- most (all?) tests here assume a reasonable "Unix-like" shell
+// most (all?) tests here assume a reasonable "Unix-like" shell
 return function (host)
 if _port then return end
 
@@ -24,7 +24,7 @@ local function getoutput ()
 end
 
 local function checkprogout (s)
-  -- expected result must end with new line
+  // expected result must end with new line
   assert(string.sub(s, -1) == "\n")
   local t = getoutput()
   for line in string.gmatch(s, ".-\n") do
@@ -45,7 +45,7 @@ local function quote (s)
 end
 
 local function command (p, file, output)
-  -- The 'lua' in each command template stands for the interpreter path.
+  // The 'lua' in each command template stands for the interpreter path.
   p = string.gsub(p, 'lua', '%%s', 1)
   return string.format(p, quote(progname), file and quote(file), output and quote(output))
 end
@@ -57,7 +57,7 @@ end
 local function NoRun (msg, p, file)
   local s = command(p, file) .. ' >' .. quote(out) .. ' 2>&1'
   assert(not host.run(s))
-  assert(string.find(getoutput(), msg, 1, true))  -- check error message
+  assert(string.find(getoutput(), msg, 1, true))  // check error message
 end
 
 print(string.format("(temporary program file used in these tests: %s)", prog))
@@ -75,7 +75,7 @@ prepfile("error('must not run')\nmisspelled = 1")
 NoRun(":2: unknown global 'misspelled'", 'lua %s', prog)
 
 
--- testing BOM
+// testing BOM
 prepfile("\xEF\xBB\xBF")
 RUN('lua %s > %s', prog, out)
 checkout("")
@@ -88,7 +88,7 @@ prepfile("\xEF\xBB\xBF# comment!!\nprint(3)")
 RUN('lua %s > %s', prog, out)
 checkout("3\n")
 
--- bad BOMs
+// bad BOMs
 prepfile("\xEF", true)
 NoRun("unexpected symbol", 'lua %s', prog)
 
@@ -104,22 +104,22 @@ NoRun("unexpected symbol", 'lua %s', prog)
 
 print("testing warnings")
 
--- no warnings by default
+// no warnings by default
 prepfile("warn[[XXX]]")
 RUN('lua %s 2> %s', prog, out)
 checkout("")
 
 prepfile[[
 warn("@on")
-warn("@allow")               -- unknown control, ignored
-warn("@off", "XXX", "@off")  -- these are not control messages
-warn("@off")                 -- this one is
-warn("@on", "YYY", "@on")    -- not control, but warn is off
-warn("@off")                 -- keep it off
-warn("@on")                  -- restart warnings
-warn("", "@on")              -- again, no control, real warning
-warn("@on")                  -- keep it "started"
-warn("Z", "Z", "Z")          -- common warning
+warn("@allow")               // unknown control, ignored
+warn("@off", "XXX", "@off")  // these are not control messages
+warn("@off")                 // this one is
+warn("@on", "YYY", "@on")    // not control, but warn is off
+warn("@off")                 // keep it off
+warn("@on")                  // restart warnings
+warn("", "@on")              // again, no control, real warning
+warn("@on")                  // keep it "started"
+warn("Z", "Z", "Z")          // common warning
 ]]
 RUN('lua %s 2> %s', prog, out)
 checkout[[
@@ -131,32 +131,32 @@ Lua warning: ZZZ
 prepfile[[
 warn("@on")
 warn("@allow")
--- create two objects to be finalized when closing state
--- the errors in the finalizers must generate warnings
+// create two objects to be finalized when closing state
+// the errors in the finalizers must generate warnings
 local u1 = setmetatable({}, {__gc = function () error("XYZ") end})
 local u2 = setmetatable({}, {__gc = function () error("ZYX") end})
 ]]
 RUN('lua %s 2> %s', prog, out)
 checkprogout("ZYX)\nXYZ)\n")
 
--- bug since 5.2: finalizer called when closing a state could
--- subvert finalization order
+// bug since 5.2: finalizer called when closing a state could
+// subvert finalization order
 prepfile[[
--- ensure tables will be collected only at the end of the program
+// ensure tables will be collected only at the end of the program
 collectgarbage"stop"
 
 print("creating 1")
--- this finalizer should be called last
+// this finalizer should be called last
 setmetatable({}, {__gc = function () print(1) end})
 
 print("creating 2")
 setmetatable({}, {__gc = function ()
   print("2")
   print("creating 3")
-  -- this finalizer should not be called, as object will be
-  -- created after 'lua_close' has been called
+  // this finalizer should not be called, as object will be
+  // created after 'lua_close' has been called
   setmetatable({}, {__gc = function () print(3) end})
-  print(collectgarbage() or false)    -- cannot call collector here
+  print(collectgarbage() or false)    // cannot call collector here
 end})
 ]]
 RUN('lua %s > %s', prog, out)
@@ -170,7 +170,7 @@ false
 ]]
 
 
--- test for error objects
+// test for error objects
 prepfile[[
 local m = {x=0}
 setmetatable(m, {__tostring = function(x)
@@ -187,18 +187,18 @@ NoRun("error object is a table value", [[lua %s]], prog)
 prepfile[[#comment in 1st line without \n at the end]]
 RUN('lua %s', prog)
 
--- A first-line comment does not make a binary chunk valid source.
+// A first-line comment does not make a binary chunk valid source.
 prepfile("#comment\n\27Lua", true)
 NoRun("unexpected symbol", 'lua %s', prog)
 
 prepfile("local x <close> = nil")
 NoRun("<", 'lua %s', prog)
 
-if T then   -- test library?
+if T then   // test library?
   print("testing 'not enough memory' to create a state")
   NoRun("not enough memory", "env MEMLIMIT=100 lua %s", prog)
 
-  -- testing 'warn'
+  // testing 'warn'
   warn("@store")
   warn("@123", "456", "789")
   assert(_WARN == "@123456789"); _WARN = false
@@ -211,12 +211,12 @@ if T then   -- test library?
 end
 
 ;(function ()
-  -- 'warn' must get at least one argument
+  // 'warn' must get at least one argument
   local st, msg = pcall(warn)
   assert(string.find(msg, "string expected"))
 
-  -- 'warn' does not leave unfinished warning in case of errors
-  -- (message would appear in next warning)
+  // 'warn' does not leave unfinished warning in case of errors
+  // (message would appear in next warning)
   st, msg = pcall(warn, "SHOULD NOT APPEAR", {})
   assert(string.find(msg, "string expected"))
 end)()

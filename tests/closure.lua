@@ -1,9 +1,9 @@
--- $Id: tests/closure.lua $
--- See Copyright Notice in file lua.h
+// $Id: tests/closure.lua $
+// See Copyright Notice in file lua.h
 
 print "testing closures"
 
-;(function ()  -- bug in 5.4.7
+;(function ()  // bug in 5.4.7
   local _ENV = {assert = assert}
   _ENV[true] = 10
   local function aux () return _ENV[1 < 2] end
@@ -31,12 +31,12 @@ local function f(x)
 end
 
 local a = f(10)
--- force a GC in this level
-local x = {[1] = {}}   -- to detect a GC
+// force a GC in this level
+local x = {[1] = {}}   // to detect a GC
 setmetatable(x, {__mode = 'kv'})
 local garbage
-while x[1] do   -- repeat until GC
-  garbage = A..A..A..A  -- create garbage
+while x[1] do   // repeat until GC
+  garbage = A..A..A..A  // create garbage
   A = A+1
 end
 assert(a[1]() == 20+A)
@@ -51,7 +51,7 @@ assert(getmetatable(x).__mode == 'kv')
 assert(B.g == 19)
 
 
--- testing equality
+// testing equality
 a = {}
 
 for i = 1, 5 do  a[i] = function (x) return i + a[x] end  end
@@ -66,7 +66,7 @@ assert(a[3] ~= a[4] and a[4] ~= a[5])
 end)()
 
 
--- testing closures with 'for' control variable
+// testing closures with 'for' control variable
 a = {}
 for i=1,10 do
   a[i] = function () return i end
@@ -96,7 +96,7 @@ r,s = a[2].get()
 assert(r == 2 and s == "a")
 
 
--- testing closures with 'for' control variable x break
+// testing closures with 'for' control variable x break
 local f
 for i=1,3 do
   f = function () return i end
@@ -114,7 +114,7 @@ assert(({f()})[1] == 1)
 assert(({f()})[2] == "a")
 
 
--- testing closure x break x return x errors
+// testing closure x break x return x errors
 
 local b
 function f(x)
@@ -151,7 +151,7 @@ b('set', 10); assert(b('get') == 14)
 
 
 local y, w
--- testing multi-level closure
+// testing multi-level closure
 function f(x)
   return function (y)
     return function (z) return w+x+y+z end
@@ -163,7 +163,7 @@ w = 1.345
 assert(y(20)(30) == 60+w)
 
 
--- testing closures x break
+// testing closures x break
 ;(function ()
   local X, Y
   local a = math.sin(0)
@@ -171,21 +171,21 @@ assert(y(20)(30) == 60+w)
   local b
   while a do
     b = 10
-    X = function () return b end   -- closure with upvalue
+    X = function () return b end   // closure with upvalue
     if a then break end
   end
   
   ;(function ()
     local b = 20
-    Y = function () return b end   -- closure with upvalue
+    Y = function () return b end   // closure with upvalue
   end)()
 
-  -- upvalues must be different
+  // upvalues must be different
   assert(X() == 10 and Y() == 20)
 end)()
 
   
--- testing closures x repeat-until
+// testing closures x repeat-until
 
 local a = {}
 local i = 1
@@ -200,7 +200,7 @@ until i > 10 or a[i]() ~= x
 assert(i == 11 and a[1]() == 1 and a[3]() == 3 and i == 4)
 
 
--- testing closures created in 'then' and 'else' parts of 'if's
+// testing closures created in 'then' and 'else' parts of 'if's
 a = {}
 local function cell(y)
   return function (x) local t = y; y = x; return t end
@@ -222,7 +222,7 @@ end
 print'+'
 
 
--- test for correctly closing upvalues in tail calls
+// test for correctly closing upvalues in tail calls
 local function t ()
   local function c(a,b) assert(a=="test" and b=="OK") end
   local function v(f) c("test", f() ~= 1 and "FAILED" or "OK") end

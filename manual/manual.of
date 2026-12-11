@@ -228,20 +228,20 @@ is in context at the point of the declaration. Inside this
 shadow, any outer declaration for that name is void.
 See the next example:
 @verbatim{
-x = 10                -- the host has registered x
+x = 10                // the host has registered x
 local function outer ()
-  local x = x         -- new 'x', with value 10
-  print(x)            --> 10
+  local x = x         // new 'x', with value 10
+  print(x)            // => 10
   x = x+1
   local function inner ()
-    local x = x+1     -- another 'x'
-    print(x)          --> 12
+    local x = x+1     // another 'x'
+    print(x)          // => 12
   end
   inner()
-  print(x)            --> 11
+  print(x)            // => 11
 end
 outer()
-print(x)              --> 10  (the global one)
+print(x)              // => 10  (the global one)
 }
 
 Notice that, in a declaration like @T{local x = x},
@@ -1106,13 +1106,13 @@ Examples of valid float constants are
 0x0.1E  0xA23p-4   0X1.921FB54442D18P+1
 }
 
-A @def{comment} starts with a double hyphen (@T{--})
-anywhere outside a string.
-If the text immediately after @T{--} is not an opening long bracket,
-the comment is a @def{short comment},
-which runs until the end of the line.
-Otherwise, it is a @def{long comment},
-which runs until the corresponding closing long bracket.
+A @def{comment} can start anywhere outside a string or another comment.
+A @def{line comment} starts with @T{//} and runs to the end of the line
+or the end of the source.
+A @def{block comment} starts with @T{/*} and ends at the first @T{*/}.
+Block comments may span several lines and do not nest.
+Two consecutive minus signs are separate operators:
+@T{a--b} means @T{a - (-b)}.
 
 }
 
@@ -1707,14 +1707,14 @@ that is,
 the second operand is evaluated only if necessary.
 Here are some examples:
 @verbatim{
-10 or 20            --> 10
-10 or error()       --> 10
-nil or "a"          --> "a"
-nil and 10          --> nil
-false and error()   --> false
-false and nil       --> false
-false or nil        --> nil
-10 and 20           --> 20
+10 or 20            // => 10
+10 or error()       // => 10
+nil or "a"          // => "a"
+nil and 10          // => nil
+false and error()   // => false
+false and nil       // => false
+false or nil        // => nil
+10 and 20           // => 20
 }
 
 }
@@ -1840,12 +1840,12 @@ is equivalent to
 local function build ()
   local t = {}
   t[f(1)] = g
-  t[1] = "x"         -- 1st exp
-  t[2] = "y"         -- 2nd exp
-  t.x = 1            -- t["x"] = 1
-  t[3] = f(x)        -- 3rd exp
+  t[1] = "x"         // 1st exp
+  t[2] = "y"         // 2nd exp
+  t.x = 1            // t["x"] = 1
+  t[3] = f(x)        // 3rd exp
   t[30] = 23
-  t[4] = 45          -- 4th exp
+  t[4] = 45          // 4th exp
   return t
 end
 a = build()
@@ -1919,11 +1919,11 @@ the returns of the called function,
 without any intervening action.
 So, none of the following examples are tail calls:
 @verbatim{
-return (f(x))        -- results adjusted to 1
-return 2 * f(x)      -- result multiplied by 2
-return x, f(x)       -- additional results
-f(x); return         -- results discarded
-return x or f(x)     -- results adjusted to 1
+return (f(x))        // results adjusted to 1
+return 2 * f(x)      // result multiplied by 2
+return x, f(x)       // additional results
+f(x); return         // results discarded
+return x or f(x)     // results adjusted to 1
 }
 
 }
@@ -2095,23 +2095,23 @@ In all cases, when the construction needs
 @Q{the n-th result} and there is no such result,
 it uses @nil.
 @verbatim{
-print(x, f())      -- prints x and all results from f().
-print(x, (f()))    -- prints x and the first result from f().
-print(f(), x)      -- prints the first result from f() and x.
-print(1 + f())     -- prints 1 added to the first result from f().
-x,y,z = w, f()     -- x gets w, y gets the first result from f(),
-                   -- z gets the second result from f().
-x,y,z = f()        -- x gets the first result from f(),
-                   -- y gets the second result from f(),
-                   -- z gets the third result from f().
-x,y,z = f(), g()   -- x gets the first result from f(),
-                   -- y gets the first result from g(),
-                   -- z gets the second result from g().
-x,y,z = (f())      -- x gets the first result from f(), y and z get nil.
-return f()         -- returns all results from f().
-return x,y,f()     -- returns x, y, and all results from f().
-{f()}              -- creates a list with all results from f().
-{f(), 5}           -- creates a list with the first result from f() and 5.
+print(x, f())      // prints x and all results from f().
+print(x, (f()))    // prints x and the first result from f().
+print(f(), x)      // prints the first result from f() and x.
+print(1 + f())     // prints 1 added to the first result from f().
+x,y,z = w, f()     // x gets w, y gets the first result from f(),
+                   // z gets the second result from f().
+x,y,z = f()        // x gets the first result from f(),
+                   // y gets the second result from f(),
+                   // z gets the third result from f().
+x,y,z = f(), g()   // x gets the first result from f(),
+                   // y gets the first result from g(),
+                   // z gets the second result from g().
+x,y,z = (f())      // x gets the first result from f(), y and z get nil.
+return f()         // returns all results from f().
+return x,y,f()     // returns x, y, and all results from f().
+{f()}              // creates a list with all results from f().
+{f(), 5}           // creates a list with the first result from f() and 5.
 }
 
 }
@@ -6257,20 +6257,20 @@ then there is no replacement
 Here are some examples:
 @verbatim{
 local x = string.gsub("hello world", "(%w+)", "%1 %1")
--- x="hello hello world world"
+// x="hello hello world world"
 
 x = string.gsub("hello world", "%w+", "%0 %0", 1)
--- x="hello hello world"
+// x="hello hello world"
 
 x = string.gsub("hello world from Lua", "(%w+)%s*(%w+)", "%2 %1")
--- x="world hello Lua from"
+// x="world hello Lua from"
 
 x = string.gsub("4 + 5", "%d+", function (s) return tonumber(s) * 2 end)
--- x="8 + 10"
+// x="8 + 10"
 
 local t = {name="lua", version="5.5"}
 x = string.gsub("$name-$version.tar.gz", "%$(%w+)", t)
--- x="lua-5.5.tar.gz"
+// x="lua-5.5.tar.gz"
 }
 
 }
@@ -6597,9 +6597,9 @@ As an example,
 consider the results of the following code:
 @verbatim{
 > string.gsub("abc", "()a*()", print);
---> 1   2
---> 3   3
---> 4   4
+// => 1   2
+// => 3   3
+// => 4   4
 }
 The second and third results come from Lua matching an empty
 string after @Char{b} and another one after @Char{c}.

@@ -1,5 +1,5 @@
--- $Id: tests/constructs.lua $
--- See Copyright Notice in file lua.h
+// $Id: tests/constructs.lua $
+// See Copyright Notice in file lua.h
 
 return function (host)
 local load = host.compile
@@ -12,18 +12,18 @@ local function checkload (s, msg)
   assert(string.find(select(2, load(s)), msg))
 end
 
--- testing semicollons
+// testing semicollons
 local a
 do ;;; end
 ; do ; a = 3; assert(a == 3) end;
 ;
 
 
--- invalid operations should not raise errors when not executed
+// invalid operations should not raise errors when not executed
 if false then a = 3 \ 0; a = 0 % 0 end
 
 
--- testing priorities
+// testing priorities
 
 assert(2^3^2 == 2^(3^2));
 assert(2^3*4 == (2^3)*4);
@@ -46,7 +46,7 @@ assert(-3+4*5\2^3^2\9+4%10/3 == (-3)+(((4*5)\(2^(3^2)))\9)+((4%10)/3))
 assert(not ((true or false) and nil))
 assert(      true or false  and nil)
 
--- old bug
+// old bug
 assert((((1 or false) and true) or false) == true)
 assert((((nil and true) or false) and true) == false)
 
@@ -62,11 +62,11 @@ assert((x>y) and x or y == 2);
 
 assert(1234567890 == tonumber('1234567890') and 1234567890+1 == 1234567891)
 
-;(function ()   -- testing operators with different kinds of constants
-  -- operands to consider:
-  --  * fit in register
-  --  * constant doesn't fit in register
-  --  * floats with integral values
+;(function ()   // testing operators with different kinds of constants
+  // operands to consider:
+  //  * fit in register
+  //  * constant doesn't fit in register
+  //  * floats with integral values
   local operand = {3, 100, 5.0, -10, -5.0, 10000, -10000}
   local operator = {"+", "-", "*", "/", "\\", "%", "^",
                     "&", "|", "^", "<<", ">>",
@@ -100,17 +100,17 @@ assert(1234567890 == tonumber('1234567890') and 1234567890+1 == 1234567891)
 end)()
 
 
--- silly loops
+// silly loops
 repeat until 1; repeat until true;
 while false do end; while nil do end;
 
-;(function ()  -- test old bug (first name could not be an `upvalue')
+;(function ()  // test old bug (first name could not be an `upvalue')
  local a; local function f(x) x={a=1}; x={x=1}; x={G=1} end
 end)()
 
 
-;(function ()   -- bug since 5.4.0
-  -- create code with a table using more than 256 constants
+;(function ()   // bug since 5.4.0
+  // create code with a table using more than 256 constants
   local code = {"local x = {"}
   for i = 1, 257 do
     code[#code + 1] = i .. ".1,"
@@ -118,8 +118,8 @@ end)()
   code[#code + 1] = "};"
   code = table.concat(code)
 
-  -- add "ret" to the end of that code and checks that
-  -- it produces the expected value "val"
+  // add "ret" to the end of that code and checks that
+  // it produces the expected value "val"
   local function check (ret, val)
     local code = code .. ret
     code = load(code)
@@ -239,7 +239,7 @@ assert(a==1 and b==nil)
 
 print'+';
 
--- Local declarations no longer accept attributes.
+// Local declarations no longer accept attributes.
 assert(not load("local x <const> = 10"))
 assert(not load("local <const> x = 10"))
 assert(not load("local x <close> = nil"))
@@ -251,7 +251,7 @@ return function ( a , b , c , d , e )
   return x
 end , { a = 1 , b = 2 >= 1 , } or { 1 };
 ]]
-f = string.gsub(f, "%s+", "\n");   -- force a SETLINE between opcodes
+f = string.gsub(f, "%s+", "\n");   // force a SETLINE between opcodes
 f,a = load(f)();
 assert(a.a == 1 and a.b)
 
@@ -267,7 +267,7 @@ end;
 assert(f(2,1) == true and g(2,1) == 1 and h(2,1) == 1)
 assert(f(1,2,'a') == 'a' and g(1,2,'a') == 1 and h(1,2,'a') == 1)
 assert(f(1,2,'a')
-~=          -- force SETLINE before nil
+~=          // force SETLINE before nil
 nil, "")
 assert(f(1,2,'a') == 'a' and g(1,2,'a') == 1 and h(1,2,'a') == 1)
 assert(f(1,2,nil,1,'x') == 'x' and g(1,2,nil,1,'x') == 1 and
@@ -283,7 +283,7 @@ x = 2<1 or (2>1 and 'a'); assert(x=='a')
 
 
 ;(function ()
-  local a; if nil then a=1; else a=2; end;    -- this nil comes as PUSHNIL 2
+  local a; if nil then a=1; else a=2; end;    // this nil comes as PUSHNIL 2
   assert(a==2)
 end)()
 
@@ -295,13 +295,13 @@ end
 a,b = F(1)~=nil; assert(a == true and b == nil);
 a,b = F(nil)==nil; assert(a == true and b == nil)
 
-----------------------------------------------------------------
-------------------------------------------------------------------
+//--------------------------------------------------------------
+//----------------------------------------------------------------
 
--- sometimes will be 0, sometimes will not...
+// sometimes will be 0, sometimes will not...
 GLOB1 = math.random(0, 1)
 
--- basic expressions with their respective values
+// basic expressions with their respective values
 local basiccases = {
   {"nil", nil},
   {"false", false},
@@ -313,7 +313,7 @@ local basiccases = {
 local prog
 
 if GLOB1 == 0 then
-  basiccases[2][1] = "F"   -- local false value
+  basiccases[2][1] = "F"   // local false value
 
   prog = [[
     local F = false
@@ -321,7 +321,7 @@ if GLOB1 == 0 then
     return %s
 ]]
 else
-  basiccases[4][1] = "k10"   -- local numeric value
+  basiccases[4][1] = "k10"   // local numeric value
 
   prog = [[
     local k10 = 10
@@ -333,7 +333,7 @@ end
 print('testing short-circuit optimizations (' .. GLOB1 .. ')')
 
 
--- operators with their respective values
+// operators with their respective values
 local binops = {
   {" and ", function (a,b) if not a then return a else return b end end},
   {" or ", function (a,b) if a then return a else return b end end},
@@ -341,8 +341,8 @@ local binops = {
 
 local cases = {}
 
--- creates all combinations of '(cases[i] op cases[n-i])' plus
--- 'not(cases[i] op cases[n-i])' (syntax + value)
+// creates all combinations of '(cases[i] op cases[n-i])' plus
+// 'not(cases[i] op cases[n-i])' (syntax + value)
 local function createcases (n)
   local res = {}
   local t
@@ -363,7 +363,7 @@ local function createcases (n)
   return res
 end
 
--- do not do too many combinations for soft tests
+// do not do too many combinations for soft tests
 local level = _soft and 3 or 4
 
 cases[1] = basiccases
@@ -384,9 +384,9 @@ for n = 1, level do
 end
 IX = nil
 GLOB1 = nil
-------------------------------------------------------------------
+//----------------------------------------------------------------
 
--- testing some syntax errors (chosen through 'gcov')
+// testing some syntax errors (chosen through 'gcov')
 checkload("for x do", "expected")
 checkload("x:call", "expected")
 

@@ -295,6 +295,26 @@ static size_t skip_sep (ParseState *ps) {
 }
 
 
+static l_noret unfinishedlong (ParseState *ps, const char *what, int line) {
+  const char *msg = lua_value_pushfstring(ps->L,
+                    "unfinished long %s (starting at line %d)", what, line);
+  tokenerror(ps, msg, TK_EOS);
+}
+
+
+static void skip_block_comment (ParseState *ps) {
+  int line = ps->linenumber;
+  for (;;) {
+    if (check_next1(ps, '*')) {
+      if (check_next1(ps, '/')) return;
+    }
+    else if (currIsNewline(ps)) inclinenumber(ps);
+    else if (ps->current == EOZ) unfinishedlong(ps, "comment", line);
+    else nextchar(ps);
+  }
+}
+
+
 static void read_long_string (ParseState *ps, SemInfo *seminfo, size_t sep) {
   int line = ps->linenumber;  /* initial line (for error message) */
   save_and_next(ps);  /* skip 2nd '[' */
@@ -303,10 +323,7 @@ static void read_long_string (ParseState *ps, SemInfo *seminfo, size_t sep) {
   for (;;) {
     switch (ps->current) {
       case EOZ: {  /* error */
-        const char *what = (seminfo ? "string" : "comment");
-        const char *msg = lua_value_pushfstring(ps->L,
-                     "unfinished long %s (starting at line %d)", what, line);
-        tokenerror(ps, msg, TK_EOS);
+        unfinishedlong(ps, "string", line);
         break;  /* to avoid warnings */
       }
       case ']': {
@@ -319,17 +336,14 @@ static void read_long_string (ParseState *ps, SemInfo *seminfo, size_t sep) {
       case '\n': case '\r': {
         save(ps, '\n');
         inclinenumber(ps);
-        if (!seminfo) ps->bufflen = 0;  /* avoid wasting space */
         break;
       }
       default: {
-        if (seminfo) save_and_next(ps);
-        else nextchar(ps);
+        save_and_next(ps);
       }
     }
   } endloop:
-  if (seminfo)
-    seminfo->ts = internstring(ps, ps->buff + sep, ps->bufflen - 2 * sep);
+  seminfo->ts = internstring(ps, ps->buff + sep, ps->bufflen - 2 * sep);
 }
 
 
@@ -475,23 +489,15 @@ static int readtoken (ParseState *ps, SemInfo *seminfo) {
         nextchar(ps);
         break;
       }
-      case '-': {  /* '-' or '--' (comment) */
+      case '/': {  /* division or comment */
         nextchar(ps);
-        if (ps->current != '-') return '-';
-        /* else is a comment */
-        nextchar(ps);
-        if (ps->current == '[') {  /* long comment? */
-          size_t sep = skip_sep(ps);
-          ps->bufflen = 0;  /* 'skip_sep' may dirty the buffer */
-          if (sep >= 2) {
-            read_long_string(ps, NULL, sep);  /* skip long comment */
-            ps->bufflen = 0;  /* previous call may dirty the buffer */
-            break;
-          }
+        if (check_next1(ps, '/')) {
+          while (!currIsNewline(ps) && ps->current != EOZ)
+            nextchar(ps);
         }
-        /* else short comment */
-        while (!currIsNewline(ps) && ps->current != EOZ)
-          nextchar(ps);  /* skip until end of line (or end of file) */
+        else if (check_next1(ps, '*'))
+          skip_block_comment(ps);
+        else return '/';
         break;
       }
       case '[': {  /* long string or simply '[' */

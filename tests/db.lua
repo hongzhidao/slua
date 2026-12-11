@@ -1,5 +1,5 @@
--- $Id: tests/db.lua $
--- See Copyright Notice in file lua.h
+// $Id: tests/db.lua $
+// See Copyright Notice in file lua.h
 
 return function (host)
 local load = host.compile
@@ -10,7 +10,7 @@ for _, n in ipairs{0, 1, 127, 128, 255, 256, 1000, 10000} do
   assert(string.find(assert(load(string.rep("\n", n) .. "return (debug.traceback())", "=line test"))(), "line test:" .. (n + 1) .. ":", 1, true))
 end
 
--- testing traceback
+// testing traceback
 
 assert(debug.traceback(print) == print)
 assert(debug.traceback(print, 4) == print)
@@ -24,7 +24,7 @@ assert(string.find(debug.traceback(), "^stack traceback:\n"))
 assert(not collectgarbage("isrunning"))
 collectgarbage("restart")
 
-;(function ()  -- C-function names in traceback
+;(function ()  // C-function names in traceback
   local call = pcall
   pcall = false
   traceback_test = {call = call}
@@ -55,14 +55,14 @@ end)()
 
   local function checkdeep (total, start)
     local s = deep(total, start)
-    s = string.gsub(s, "\n\t%(%.%.%.tail calls%.%.%.%)", "")  -- count frames only
+    s = string.gsub(s, "\n\t%(%.%.%.tail calls%.%.%.%)", "")  // count frames only
     local rest = string.match(s, "^message\nstack traceback:\n(.*)$")
     local cl = countlines(rest)
-    -- at most 10 lines in first part, 11 in second, plus '...'
+    // at most 10 lines in first part, 11 in second, plus '...'
     assert(cl <= 10 + 11 + 1)
     local brk = string.find(rest, "%.%.%.\t%(skip")
     local rest1, rest2
-    if brk then   -- does message have '...'?
+    if brk then   // does message have '...'?
       rest1 = string.sub(rest, 1, brk)
       rest2 = string.sub(rest, brk, #rest)
       assert(countlines(rest1) == 10 and countlines(rest2) == 11)
