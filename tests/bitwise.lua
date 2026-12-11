@@ -1,7 +1,8 @@
 -- $Id: tests/bitwise.lua $
 -- See Copyright Notice in file lua.h
 
-local load = (...).compile
+return function (host)
+local load = host.compile
 
 print("testing bitwise operations")
 
@@ -85,46 +86,20 @@ function bit.bnot (a)
 end
 
 
---
--- in all vararg functions, avoid creating 'arg' table when there are
--- only 2 (or less) parameters, as 2 parameters is the common case
---
-
-function bit.band (x, y, z, ...)
-  if not z then
-    return ((x or -1) & (y or -1)) & 0xFFFFFFFF
-  else
-    local arg = {...}
-    local res = x & y & z
-    for i = 1, #arg do res = res & arg[i] end
-    return res & 0xFFFFFFFF
-  end
+function bit.band (x, y, z, w)
+  return ((x or -1) & (y or -1) & (z or -1) & (w or -1)) & 0xFFFFFFFF
 end
 
-function bit.bor (x, y, z, ...)
-  if not z then
-    return ((x or 0) | (y or 0)) & 0xFFFFFFFF
-  else
-    local arg = {...}
-    local res = x | y | z
-    for i = 1, #arg do res = res | arg[i] end
-    return res & 0xFFFFFFFF
-  end
+function bit.bor (x, y, z, w)
+  return ((x or 0) | (y or 0) | (z or 0) | (w or 0)) & 0xFFFFFFFF
 end
 
-function bit.bxor (x, y, z, ...)
-  if not z then
-    return ((x or 0) ~ (y or 0)) & 0xFFFFFFFF
-  else
-    local arg = {...}
-    local res = x ~ y ~ z
-    for i = 1, #arg do res = res ~ arg[i] end
-    return res & 0xFFFFFFFF
-  end
+function bit.bxor (x, y, z, w)
+  return ((x or 0) ~ (y or 0) ~ (z or 0) ~ (w or 0)) & 0xFFFFFFFF
 end
 
-function bit.btest (...)
-  return bit.band(...) ~= 0
+function bit.btest (x, y, z, w)
+  return bit.band(x, y, z, w) ~= 0
 end
 
 function bit.lshift (a, b)
@@ -335,4 +310,4 @@ if 2.0^50 < 2.0^50 + 1.0 and 2.0^50 < (-1 >> 1) then
 end
 
 print'OK'
-
+end

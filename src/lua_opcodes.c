@@ -103,9 +103,6 @@ LUAI_DDEF const lu_byte lua_opcodes_opmodes[NUM_OPCODES] = {
  ,opmode(0, 0, 0, 0, 0, iABx)		/* OP_TFORLOOP */
  ,opmode(0, 0, 1, 0, 0, ivABC)		/* OP_SETLIST */
  ,opmode(0, 0, 0, 0, 1, iABx)		/* OP_CLOSURE */
- ,opmode(0, 1, 0, 0, 1, iABC)		/* OP_VARARG */
- ,opmode(0, 0, 0, 0, 1, iABC)		/* OP_GETVARG */
- ,opmode(0, 0, 0, 0, 0, iABC)		/* OP_VARARGPREP */
  ,opmode(0, 0, 0, 0, 0, iAx)		/* OP_EXTRAARG */
 };
 
@@ -114,19 +111,12 @@ LUAI_DDEF const lu_byte lua_opcodes_opmodes[NUM_OPCODES] = {
 
 
 /*
-** Check whether instruction uses top. That happens for OP_VARARGPREP
-** and for instructions that use multiple values set by the previous
-** instruction.
+** Check whether the instruction uses multiple values set by its predecessor.
 */
 int lua_opcodes_isIT (Instruction i) {
   OpCode op = GET_OPCODE(i);
-  switch (op) {
-    case OP_SETLIST:
-      return GETARG_vB(i) == 0;
-    case OP_VARARGPREP:
-      return 1;
-    default:
-      return testITMode(GET_OPCODE(i)) && GETARG_B(i) == 0;
-  }
+  if (op == OP_SETLIST)
+    return GETARG_vB(i) == 0;
+  return testITMode(op) && GETARG_B(i) == 0;
 }
 

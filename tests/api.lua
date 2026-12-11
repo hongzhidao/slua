@@ -1,7 +1,8 @@
 -- $Id: tests/api.lua $
 -- See Copyright Notice in file lua.h
 
-local load = (...).compile
+return function (host)
+local load = host.compile
 
 if not T then
   (Message or print)('\n >>> testC not active: skipping API tests <<<\n')
@@ -17,8 +18,7 @@ local function tcheck (t1, t2)
 end
 
 
-local function checkerr (msg, f, ...)
-  local stat, err = pcall(f, ...)
+local function checkerr (msg, stat, err)
   assert(not stat and string.find(err, msg))
 end
 
@@ -225,8 +225,8 @@ assert(T.testC("arith _; arith +; arith %; return 1", b, a, c)[1] ==
                8 % (4 + (-3)*2))
 
 -- errors in arithmetic
-checkerr("divide by zero", T.testC, "arith \\", 10, 0)
-checkerr("%%0", T.testC, "arith %", 10, 0)
+checkerr("divide by zero", pcall(T.testC, "arith \\", 10, 0))
+checkerr("%%0", pcall(T.testC, "arith %", 10, 0))
 
 
 -- testing lessthan and lessequal
@@ -475,11 +475,11 @@ end
 if not _soft then
   print("testing stack overflow")
   collectgarbage("stop")
-  checkerr("XXXX", T.testC, "checkstack 1000023 XXXX")   -- too deep
+  checkerr("XXXX", pcall(T.testC, "checkstack 1000023 XXXX"))   -- too deep
   -- too deep (with no message)
-  checkerr("^stack overflow$", T.testC, "checkstack 1000023 ''")
+  checkerr("^stack overflow$", pcall(T.testC, "checkstack 1000023 ''"))
   local s = string.rep("pushnil;checkstack 1 XX;", 1000000)
-  checkerr("overflow", T.testC, s)
+  checkerr("overflow", pcall(T.testC, s))
   collectgarbage("restart")
   print'+'
 end
@@ -531,14 +531,13 @@ a = T.testC([[
 assert(type(a) == 'string' and XX == 150)
 XX = false
 
-local function check3(p, ...)
-  local arg = {...}
-  assert(#arg == 3)
+local function check3(p, arg)
+  assert(arg.n == 3)
   assert(string.find(arg[3], p))
 end
-check3(":1:", T.testC("loadstring 2 name t; return *", "x="))
-check3("%.", T.testC("loadfile 2; return *", "."))
-check3("xxxx", T.testC("loadfile 2; return *", "xxxx"))
+check3(":1:", table.pack(T.testC("loadstring 2 name t; return *", "x=")))
+check3("%.", table.pack(T.testC("loadfile 2; return *", ".")))
+check3("xxxx", table.pack(T.testC("loadfile 2; return *", "xxxx")))
 
 
 print"+"
@@ -707,9 +706,9 @@ end
 
 -- testing get/setuservalue
 -- bug in 5.1.2
-checkerr("got number", T.setuservalue, 3, {})
-checkerr("got nil", T.setuservalue, nil, {})
-checkerr("got light userdata", T.setuservalue, T.pushuserdata(1), {})
+checkerr("got number", pcall(T.setuservalue, 3, {}))
+checkerr("got nil", pcall(T.setuservalue, nil, {}))
+checkerr("got light userdata", pcall(T.setuservalue, T.pushuserdata(1), {}))
 
 -- testing multiple user values
 local b = T.newuserdata(0, 10)
@@ -732,7 +731,7 @@ for k, v in ipairs(t) do
   assert(v1 == v and p)
 end
 
-checkerr("got number", T.getuservalue, 4)
+checkerr("got number", pcall(T.getuservalue, 4))
 
 T.setuservalue(b, function () return 10 end, 10)
 collectgarbage()   -- function should not be collected
@@ -1016,7 +1015,7 @@ do   -- testing errors during GC
   end
   for i=2,20,2 do   -- mark the other half to count and to create more garbage
     T.setmetatable(a[i], {__gc = function (x)
-      assert(load("local t = ...; t.n = t.n + 1"))(count)
+      assert(load("return function(t) t.n = t.n + 1 end"))()(count)
     end})
   end
   a = nil
@@ -1311,3 +1310,4 @@ res1, res2, top = T.testC([[testudata -1 xuxu
 assert(not res1 and not res2 and top == 4)
 
 print'OK'
+end

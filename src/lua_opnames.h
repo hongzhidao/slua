@@ -95,9 +95,6 @@ static const char *const opnames[] = {
   "TFORLOOP",
   "SETLIST",
   "CLOSURE",
-  "VARARG",
-  "GETVARG",
-  "VARARGPREP",
   "EXTRAARG",
   NULL
 };

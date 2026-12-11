@@ -43,7 +43,7 @@ footer = "\n\n</body></html>\n\n"
 
 local seefmt = '(see %s)'
 
-if ... == 'port' then
+if arg and arg[1] == 'port' then
   seefmt = '(ver %s)'
   header = string.gsub(header, "by (.-)\n",
   "%1\n<p>Tradu&ccedil;&atilde;o: S&eacute;rgio Queiroz de Medeiros", 1)
@@ -58,7 +58,7 @@ end
 
 local function compose (f,g)
   assert(f and g)
-  return function (...) return g(f(...)) end
+  return function (s, att) return g(f(s, att)) end
 end
 
 local function concat (f, g)

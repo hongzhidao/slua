@@ -1,12 +1,11 @@
 -- $Id: tests/memerr.lua $
 -- See Copyright Notice in file lua.h
 
-local host = ...
+return function (host)
 local load, loadfile = host.compile, host.compilefile
 
 
-local function checkerr (msg, f, ...)
-  local stat, err = pcall(f, ...)
+local function checkerr (msg, stat, err)
   assert(not stat and string.find(err, msg))
 end
 
@@ -56,11 +55,11 @@ end
 -- Testing memory limits
 -- ===================================================================
 
-checkerr("block too big", T.newuserdata, math.maxinteger)
+checkerr("block too big", pcall(T.newuserdata, math.maxinteger))
 collectgarbage()
 local f = load"local a={}; for i=1,100000 do a[i]=i end"
 T.alloccount(10)
-checkerr(MEMERRMSG, f)
+checkerr(MEMERRMSG, pcall(f))
 T.alloccount()          -- remove limit
 
 
@@ -142,19 +141,6 @@ end)
 testamem("string creation", function ()
   return "XXX" .. "YYY"
 end)
-
-do  -- vararg tables
-  local function pack (...t) return t end
-  local b = testamem("vararg table", function ()
-    return pack(10, 20, 30, 40, "hello")
-  end)
-  assert(b.aloc == 3)   -- new table uses three memory blocks
-  -- table optimized away
-  local function sel (n, ...arg) return arg[n] + arg.n end
-  local b = testamem("optimized vararg table",
-        function () return sel(2.0, 20, 30) end)
-  assert(b.res == 32 and b.aloc == 0)   -- no memory needed for this case
-end
 
 -- testing to-be-closed variables
 testamem("to-be-closed variables", function()
@@ -330,5 +316,4 @@ end
 
 
 print "Ok"
-
-
+end

@@ -53,7 +53,7 @@ enum RESERVED {
   TK_IF, TK_IN, TK_LOCAL, TK_NIL, TK_NOT, TK_OR,
   TK_REPEAT, TK_RETURN, TK_THEN, TK_TRUE, TK_UNTIL, TK_WHILE,
   /* other terminal symbols */
-  TK_IDIV, TK_CONCAT, TK_DOTS, TK_EQ, TK_GE, TK_LE, TK_NE,
+  TK_IDIV, TK_CONCAT, TK_EQ, TK_GE, TK_LE, TK_NE,
   TK_SHL, TK_SHR,
   TK_EOS,
   TK_FLT, TK_INT, TK_NAME, TK_STRING
@@ -68,7 +68,7 @@ static const char *const tokennames[] = {
     "end", "false", "for", "function", "if",
     "in", "local", "nil", "not", "or", "repeat",
     "return", "then", "true", "until", "while",
-    "//", "..", "...", "==", ">=", "<=", "~=",
+    "//", "..", "==", ">=", "<=", "~=",
     "<<", ">>", "<eof>",
     "<number>", "<integer>", "<name>", "<string>"
 };
@@ -535,12 +535,12 @@ static int readtoken (ParseState *ps, SemInfo *seminfo) {
         read_string(ps, ps->current, seminfo);
         return TK_STRING;
       }
-      case '.': {  /* '.', '..', '...', or number */
+      case '.': {  /* '.', '..', or number */
         save_and_next(ps);
         if (check_next1(ps, '.')) {
-          if (check_next1(ps, '.'))
-            return TK_DOTS;   /* '...' */
-          else return TK_CONCAT;   /* '..' */
+          if (ps->current == '.')
+            tokenerror(ps, "unexpected '...'", 0);
+          return TK_CONCAT;
         }
         else if (!lisdigit(ps->current)) return '.';
         else return read_numeral(ps, seminfo);
@@ -606,8 +606,6 @@ static int peektoken (ParseState *ps) {
    smaller than 250, due to the bytecode format) */
 #define MAXVARS		200
 
-
-#define hasmultret(k)		((k) == VCALL || (k) == VVARARG)
 
 
 /* Interned names can be compared by address. */
@@ -857,9 +855,7 @@ static void init_var (FuncState *fs, expdesc *e, int vidx) {
 
 
 /*
-** Raises an error if variable described by 'e' is read only; moreover,
-** if 'e' is t[exp] where t is the vararg parameter, change it to index
-** a real table. (Virtual vararg tables cannot be changed.)
+** Raises an error if the variable described by 'e' is read only.
 */
 static void check_readonly (ParseState *ps, expdesc *e) {
   FuncState *fs = ps->fs;
@@ -869,7 +865,7 @@ static void check_readonly (ParseState *ps, expdesc *e) {
       varname = ps->actvar.arr[e->u.info].vd.name;
       break;
     }
-    case VLOCAL: case VVARGVAR: {
+    case VLOCAL: {
       Vardesc *vardesc = getlocalvardesc(fs, e->u.var.vidx);
       if (vardesc->vd.kind != VDKREG)  /* not a regular variable? */
         varname = vardesc->vd.name;
@@ -879,11 +875,6 @@ static void check_readonly (ParseState *ps, expdesc *e) {
       Upvaldesc *up = &fs->f->upvalues[e->u.info];
       if (up->kind != VDKREG)
         varname = up->name;
-      break;
-    }
-    case VVARGIND: {
-      needvatab(fs->f);  /* function will need a vararg table */
-      e->k = VINDEXED;
       break;
     }
     default:
@@ -983,11 +974,8 @@ static int searchvar (FuncState *fs, TString *n, expdesc *var) {
     if (eqstr(n, vd->vd.name)) {  /* found? */
       if (vd->vd.kind == RDKCTC)  /* compile-time constant? */
         init_exp(var, VCONST, fs->firstlocal + i);
-      else {  /* local variable */
+      else
         init_var(fs, var, i);
-        if (vd->vd.kind == RDKVAVAR)  /* vararg parameter? */
-          var->k = VVARGVAR;
-      }
       return 1;
     }
   }
@@ -1026,12 +1014,8 @@ static void marktobeclosed (FuncState *fs) {
 */
 static void singlevaraux (FuncState *fs, TString *n, expdesc *var, int base) {
   if (searchvar(fs, n, var)) {
-    if (!base) {
-      if (var->k == VVARGVAR)  /* vararg parameter? */
-        lua_code_vapar2local(fs, var);  /* change it to a regular local */
-      if (var->k == VLOCAL)
-        markupval(fs, var->u.var.vidx);  /* will be used as an upvalue */
-    }
+    if (!base && var->k == VLOCAL)
+      markupval(fs, var->u.var.vidx);
   }
   else {  /* not found at current level; try upvalues */
     int idx = searchupvalue(fs, n);  /* try existing upvalues */
@@ -1078,7 +1062,7 @@ static void adjust_assign (ParseState *ps, int nvars, int nexps, expdesc *e) {
   FuncState *fs = ps->fs;
   int needed = nvars - nexps;  /* extra values needed */
   lua_code_checkstack(fs, needed);
-  if (hasmultret(e->k)) {  /* last expression has multiple returns? */
+  if (e->k == VCALL) {  /* last expression has multiple returns? */
     int extra = needed + 1;  /* discount last expression itself */
     if (extra < 0)
       extra = 0;
@@ -1333,7 +1317,7 @@ static void closelistfield (FuncState *fs, ConsControl *cc) {
 
 static void lastlistfield (FuncState *fs, ConsControl *cc) {
   if (cc->tostore == 0) return;
-  if (hasmultret(cc->v.k)) {
+  if (cc->v.k == VCALL) {
     lua_code_setmultret(fs, &cc->v);
     lua_code_setlist(fs, cc->t->u.info, cc->na, LUA_MULTRET);
     cc->na--;  /* do not count last expression (unknown number of elements) */
@@ -1423,46 +1407,19 @@ static void constructor (ParseState *ps, expdesc *t) {
 /* }====================================================================== */
 
 
-static void setvararg (FuncState *fs) {
-  fs->f->flag |= PF_VAHID;  /* by default, use hidden vararg arguments */
-  lua_code_codeABC(fs, OP_VARARGPREP, 0, 0, 0);
-}
-
-
 static void parlist (ParseState *ps) {
-  /* parlist -> [ {NAME ','} (NAME | '...') ] */
+  /* parlist -> [ NAME {',' NAME} ] */
   FuncState *fs = ps->fs;
   Proto *f = fs->f;
   int nparams = 0;
-  int varargk = 0;
   if (ps->t.token != ')') {  /* is 'parlist' not empty? */
     do {
-      switch (ps->t.token) {
-        case TK_NAME: {
-          new_localvar(ps, str_checkname(ps));
-          nparams++;
-          break;
-        }
-        case TK_DOTS: {
-          varargk = 1;
-          nexttoken(ps);  /* skip '...' */
-          if (ps->t.token == TK_NAME)
-            new_varkind(ps, str_checkname(ps), RDKVAVAR);
-          else
-            new_localvarliteral(ps, "(vararg table)");
-          break;
-        }
-        default: lua_parse_syntaxerror(ps, "<name> or '...' expected");
-      }
-    } while (!varargk && testnext(ps, ','));
+      new_localvar(ps, str_checkname(ps));
+      nparams++;
+    } while (testnext(ps, ','));
   }
   adjustlocalvars(ps, nparams);
   f->numparams = cast_byte(fs->nactvar);
-  if (varargk) {
-    setvararg(fs);  /* declared vararg */
-    adjustlocalvars(ps, 1);  /* vararg parameter */
-  }
-  /* reserve registers for parameters (plus vararg parameter, if present) */
   lua_code_reserveregs(fs, fs->nactvar);
 }
 
@@ -1514,7 +1471,7 @@ static void funcargs (ParseState *ps, expdesc *f) {
         args.k = VVOID;
       else {
         explist(ps, &args);
-        if (hasmultret(args.k))
+        if (args.k == VCALL)
           lua_code_setmultret(fs, &args);
       }
       check_match(ps, ')', '(', line);
@@ -1536,7 +1493,7 @@ static void funcargs (ParseState *ps, expdesc *f) {
   }
   lua_assert(f->k == VNONRELOC);
   base = f->u.info;  /* base register for call */
-  if (hasmultret(args.k))
+  if (args.k == VCALL)
     nparams = LUA_MULTRET;  /* open call */
   else {
     if (args.k != VVOID)
@@ -1620,7 +1577,7 @@ static void suffixedexp (ParseState *ps, expdesc *v) {
 
 
 static void simpleexp (ParseState *ps, expdesc *v) {
-  /* simpleexp -> FLT | INT | STRING | NIL | TRUE | FALSE | ... |
+  /* simpleexp -> FLT | INT | STRING | NIL | TRUE | FALSE |
                   constructor | FUNCTION body | suffixedexp */
   switch (ps->t.token) {
     case TK_FLT: {
@@ -1647,13 +1604,6 @@ static void simpleexp (ParseState *ps, expdesc *v) {
     }
     case TK_FALSE: {
       init_exp(v, VFALSE, 0);
-      break;
-    }
-    case TK_DOTS: {  /* vararg */
-      FuncState *fs = ps->fs;
-      check_condition(ps, isvararg(fs->f),
-                      "cannot use '...' outside a vararg function");
-      init_exp(v, VVARARG, lua_code_codeABC(fs, OP_VARARG, 0, fs->f->numparams, 1));
       break;
     }
     case '{' /*}*/: {  /* constructor */
@@ -2260,9 +2210,9 @@ static void retstat (ParseState *ps) {
     nret = 0;  /* return no values */
   else {
     nret = explist(ps, &e);  /* optional return values */
-    if (hasmultret(e.k)) {
+    if (e.k == VCALL) {
       lua_code_setmultret(fs, &e);
-      if (e.k == VCALL && nret == 1 && !fs->bl->insidetbc) {  /* tail call? */
+      if (nret == 1 && !fs->bl->insidetbc) {  /* tail call? */
         SET_OPCODE(getinstruction(fs,&e), OP_TAILCALL);
         lua_assert(GETARG_A(getinstruction(fs,&e)) == lua_parse_nvarstack(fs));
       }
@@ -2351,11 +2301,10 @@ static void statement (ParseState *ps) {
 /* }====================================================================== */
 
 
-/* The main function is a vararg function with no enclosing scope. */
+/* The main function is a function without parameters or an enclosing scope. */
 static void mainfunc (ParseState *ps, FuncState *fs) {
   BlockCnt bl;
   open_func(ps, fs, &bl);
-  setvararg(fs);  /* main function is always vararg */
   nexttoken(ps);  /* read first token */
   statlist(ps);  /* parse main body */
   check(ps, TK_EOS);

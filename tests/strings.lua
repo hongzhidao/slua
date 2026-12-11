@@ -1,7 +1,7 @@
 -- $Id: tests/strings.lua $
 -- See Copyright Notice in file lua.h
 
-local host = ...
+return function (host)
 local setlocale, load = host.setlocale, host.compile
 
 -- ISO Latin encoding
@@ -13,8 +13,7 @@ local maxi <const> = math.maxinteger
 local mini <const> = math.mininteger
 
 
-local function checkerror (msg, f, ...)
-  local s, err = pcall(f, ...)
+local function checkerror (msg, s, err)
   assert(not s and string.find(err, msg))
 end
 
@@ -101,10 +100,10 @@ assert(string.char(string.byte("\xe4l\0óu", 1, -1)) == "\xe4l\0óu")
 assert(string.char(string.byte("\xe4l\0óu", 1, 0)) == "")
 assert(string.char(string.byte("\xe4l\0óu", -10, 100)) == "\xe4l\0óu")
 
-checkerror("out of range", string.char, 256)
-checkerror("out of range", string.char, -1)
-checkerror("out of range", string.char, math.maxinteger)
-checkerror("out of range", string.char, math.mininteger)
+checkerror("out of range", pcall(string.char, 256))
+checkerror("out of range", pcall(string.char, -1))
+checkerror("out of range", pcall(string.char, math.maxinteger))
+checkerror("out of range", pcall(string.char, math.mininteger))
 
 assert(string.upper("ab\0c") == "AB\0C")
 assert(string.lower("\0ABCc%$") == "\0abcc%$")
@@ -113,8 +112,8 @@ assert(string.rep('tés\00tê', 2) == 'tés\0têtés\000tê')
 assert(string.rep('', 10) == '')
 
 do
-  checkerror("too large", string.rep, 'aa', math.maxinteger);
-  checkerror("too large", string.rep, 'a', math.maxinteger, ',')
+  checkerror("too large", pcall(string.rep, 'aa', math.maxinteger));
+  checkerror("too large", pcall(string.rep, 'a', math.maxinteger, ','))
 end
 
 -- repetitions with separator
@@ -243,11 +242,11 @@ do
   checkQ(math.huge)
   checkQ(-math.huge)
   assert(string.format("%q", 0/0) == "(0/0)")   -- NaN
-  checkerror("no literal", string.format, "%q", {})
+  checkerror("no literal", pcall(string.format, "%q", {}))
 end
 
 assert(string.format("\0%s\0", "\0\0\1") == "\0\0\0\1\0")
-checkerror("contains zeros", string.format, "%10s", "\0")
+checkerror("contains zeros", pcall(string.format, "%10s", "\0"))
 
 -- format x tostring
 assert(string.format("%s %s", nil, true) == "nil true")
@@ -260,7 +259,7 @@ getmetatable(m).__tostring = nil   -- will use '__name' from now on
 assert(string.format("%.4s", m) == "hi: ")
 
 getmetatable(m).__tostring = function () return {} end
-checkerror("'__tostring' must return a string", tostring, m)
+checkerror("'__tostring' must return a string", pcall(tostring, m))
 
 
 assert(string.format("%x", 0.0) == "0")
@@ -374,7 +373,7 @@ assert(string.match(string.format("% .1g", 2^10), "^ 1e%+0+3$"))
 -- errors in format
 
 local function check (fmt, msg)
-  checkerror(msg, string.format, fmt, 10)
+  checkerror(msg, pcall(string.format, fmt, 10))
 end
 
 local aux = string.rep('0', 600)
@@ -398,10 +397,10 @@ check("%F", "invalid conversion")   -- useless and not in C89
 assert(load("return 1\n--comment without ending EOL")() == 1)
 
 
-checkerror("table expected", table.concat, 3)
-checkerror("at index " .. maxi, table.concat, {}, " ", maxi, maxi)
+checkerror("table expected", pcall(table.concat, 3))
+checkerror("at index " .. maxi, pcall(table.concat, {}, " ", maxi, maxi))
 -- '%' escapes following minus signal
-checkerror("at index %" .. mini, table.concat, {}, " ", mini, mini)
+checkerror("at index %" .. mini, pcall(table.concat, {}, " ", mini, mini))
 assert(table.concat{} == "")
 assert(table.concat({}, 'x') == "")
 assert(table.concat({'\0', '\0\1', '\0\1\2'}, '.\0.') == "\0.\0.\0\1.\0.\0\1\2")
@@ -539,12 +538,6 @@ else
   assert(e .. "x" == "x" and "x" .. e == "x")
   assert(e .. e == "" and #e == 0)
 
-  -- external string as the "n" key in vararg table
-  local n = T.externstr("n")
-  local n0 = T.externstr("n\0")
-  local function aux (...t) assert(t[n0] == nil); return t[n] end
-  assert(aux(10, 20, 30) == 3)
-
   -- external string as mode in weak table
   local t = setmetatable({}, {__mode = T.externstr("kv")})
   t[{}] = {}
@@ -554,4 +547,5 @@ else
 end
 
 print('OK')
+end
 

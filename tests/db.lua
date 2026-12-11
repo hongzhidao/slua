@@ -1,7 +1,8 @@
 -- $Id: tests/db.lua $
 -- See Copyright Notice in file lua.h
 
-local load = (...).compile
+return function (host)
+local load = host.compile
 
 
 print("testing stack tracebacks")
@@ -80,3 +81,4 @@ end)()
 
 
 print"OK"
+end

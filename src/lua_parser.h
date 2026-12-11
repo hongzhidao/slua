@@ -36,8 +36,6 @@ typedef enum {
                  info = result register */
   VLOCAL,  /* local variable; var.ridx = register index;
               var.vidx = relative index in 'actvar.arr'  */
-  VVARGVAR,  /* vararg parameter; var.ridx = register index;
-              var.vidx = relative index in 'actvar.arr'  */
   VGLOBAL,  /* host global; strval = name in the state's global table */
   VUPVAL,  /* upvalue variable; info = index of upvalue in 'upvalues' */
   VCONST,  /* compile-time <const> variable;
@@ -45,8 +43,6 @@ typedef enum {
   VINDEXED,  /* indexed variable;
                 ind.t = table register;
                  ind.idx = key's R index */
-  VVARGIND,  /* indexed vararg parameter;
-                ind.* as in VINDEXED */
   VINDEXUP,  /* indexed upvalue;
                 ind.idx = key's K index;
                 ind.* as in VINDEXED */
@@ -60,8 +56,7 @@ typedef enum {
             info = pc of corresponding jump instruction */
   VRELOC,  /* expression can put result in any register;
               info = instruction pc */
-  VCALL,  /* expression is a function call; info = instruction pc */
-  VVARARG  /* vararg expression; info = instruction pc */
+  VCALL  /* expression is a function call; info = instruction pc */
 } expkind;
 
 
@@ -93,9 +88,8 @@ typedef struct expdesc {
 /* kinds of variables */
 #define VDKREG		0   /* regular local */
 #define RDKCONST	1   /* local constant */
-#define RDKVAVAR	2   /* vararg parameter */
-#define RDKTOCLOSE	3   /* to-be-closed */
-#define RDKCTC		4   /* local compile-time constant */
+#define RDKTOCLOSE	2   /* to-be-closed */
+#define RDKCTC		3   /* local compile-time constant */
 
 /* variables that live in registers */
 #define varinreg(v)	((v)->vd.kind <= RDKTOCLOSE)

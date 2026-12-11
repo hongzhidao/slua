@@ -1,7 +1,8 @@
 -- $Id: tests/math.lua $
 -- See Copyright Notice in file lua.h
 
-local load = (...).compile
+return function (host)
+local load = host.compile
 
 print("testing numbers and math lib")
 
@@ -61,8 +62,7 @@ assert(math.type(0) == "integer" and math.type(0.0) == "float"
        and not math.type("10"))
 
 
-local function checkerror (msg, f, ...)
-  local s, err = pcall(f, ...)
+local function checkerror (msg, s, err)
   assert(not s and string.find(err, msg))
 end
 
@@ -299,7 +299,7 @@ end
 
 -- avoiding errors at compile time
 local function checkcompt (msg, code)
-  checkerror(msg, assert(load(code)))
+  checkerror(msg, pcall(assert(load(code))))
 end
 checkcompt("divide by zero", "return 2 // 0")
 checkcompt(msgf2i, "return 2.3 >> 0")
@@ -311,15 +311,15 @@ checkcompt(msgf2i, "return 2.3 ~ 0.0")
 
 -- testing overflow errors when converting from float to integer (runtime)
 local function f2i (x) return x | x end
-checkerror(msgf2i, f2i, math.huge)     -- +inf
-checkerror(msgf2i, f2i, -math.huge)    -- -inf
-checkerror(msgf2i, f2i, 0/0)           -- NaN
+checkerror(msgf2i, pcall(f2i, math.huge))     -- +inf
+checkerror(msgf2i, pcall(f2i, -math.huge))    -- -inf
+checkerror(msgf2i, pcall(f2i, 0/0))           -- NaN
 
 if floatbits < intbits then
   -- conversion tests when float cannot represent all integers
   assert(maxint + 1.0 == maxint + 0.0)
   assert(minint - 1.0 == minint + 0.0)
-  checkerror(msgf2i, f2i, maxint + 0.0)
+  checkerror(msgf2i, pcall(f2i, maxint + 0.0))
   assert(f2i(2.0^(intbits - 2)) == 1 << (intbits - 2))
   assert(f2i(-2.0^(intbits - 2)) == -(1 << (intbits - 2)))
   assert((2.0^(floatbits - 1) + 1.0) // 1 == (1 << (floatbits - 1)) + 1)
@@ -333,8 +333,8 @@ else
   assert(maxint + 1.0 > maxint)
   assert(minint - 1.0 < minint)
   assert(f2i(maxint + 0.0) == maxint)
-  checkerror("no integer rep", f2i, maxint + 1.0)
-  checkerror("no integer rep", f2i, minint - 1.0)
+  checkerror("no integer rep", pcall(f2i, maxint + 1.0))
+  checkerror("no integer rep", pcall(f2i, minint - 1.0))
 end
 
 -- 'minint' should be representable as a float no matter the precision
@@ -451,37 +451,34 @@ end
 
 -- testing 'tonumber' for invalid formats
 
-local function f (...)
-  if select('#', ...) == 1 then
-    return (...)
-  else
-    return "***"
-  end
+local function checkinvalid (s, base)
+  local results = table.pack(tonumber(s, base))
+  assert(results.n == 1 and results[1] == nil)
 end
 
-assert(not f(tonumber('fFfa', 15)))
-assert(not f(tonumber('099', 8)))
-assert(not f(tonumber('1\0', 2)))
-assert(not f(tonumber('', 8)))
-assert(not f(tonumber('  ', 9)))
-assert(not f(tonumber('  ', 9)))
-assert(not f(tonumber('0xf', 10)))
+checkinvalid('fFfa', 15)
+checkinvalid('099', 8)
+checkinvalid('1\0', 2)
+checkinvalid('', 8)
+checkinvalid('  ', 9)
+checkinvalid('  ', 9)
+checkinvalid('0xf', 10)
 
-assert(not f(tonumber('inf')))
-assert(not f(tonumber(' INF ')))
-assert(not f(tonumber('Nan')))
-assert(not f(tonumber('nan')))
+checkinvalid('inf')
+checkinvalid(' INF ')
+checkinvalid('Nan')
+checkinvalid('nan')
 
-assert(not f(tonumber('  ')))
-assert(not f(tonumber('')))
-assert(not f(tonumber('1  a')))
-assert(not f(tonumber('1  a', 2)))
-assert(not f(tonumber('1\0')))
-assert(not f(tonumber('1 \0')))
-assert(not f(tonumber('1\0 ')))
-assert(not f(tonumber('e1')))
-assert(not f(tonumber('e  1')))
-assert(not f(tonumber(' 3.4.5 ')))
+checkinvalid('  ')
+checkinvalid('')
+checkinvalid('1  a')
+checkinvalid('1  a', 2)
+checkinvalid('1\0')
+checkinvalid('1 \0')
+checkinvalid('1\0 ')
+checkinvalid('e1')
+checkinvalid('e  1')
+checkinvalid(' 3.4.5 ')
 
 
 -- testing 'tonumber' for invalid hexadecimal formats
@@ -731,8 +728,8 @@ do   -- testing floor & ceil
     assert(math.ceil(2^p) == 2^p)
     assert(math.ceil(2^p - 0.5) == 2^p)
   end
-  checkerror("number expected", math.floor, {})
-  checkerror("number expected", math.ceil, print)
+  checkerror("number expected", pcall(math.floor, {}))
+  checkerror("number expected", pcall(math.ceil, print))
   assert(eqT(math.tointeger(minint), minint))
   assert(eqT(math.tointeger(minint .. ""), minint))
   assert(eqT(math.tointeger(maxint), maxint))
@@ -773,12 +770,12 @@ assert(eqT(math.fmod(maxint, maxint), 0))
 assert(eqT(math.fmod(minint + 1, minint), minint + 1))
 assert(eqT(math.fmod(maxint - 1, maxint), maxint - 1))
 
-checkerror("zero", math.fmod, 3, 0)
+checkerror("zero", pcall(math.fmod, 3, 0))
 
 
 do    -- testing max/min
-  checkerror("value expected", math.max)
-  checkerror("value expected", math.min)
+  checkerror("value expected", pcall(math.max))
+  checkerror("value expected", pcall(math.min))
   assert(eqT(math.max(3), 3))
   assert(eqT(math.max(3, 5, 9, 1), 9))
   assert(math.max(maxint, 10e60) == 10e60)
@@ -1117,3 +1114,4 @@ end
 
 
 print('OK')
+end

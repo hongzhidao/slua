@@ -124,30 +124,15 @@ static const char *upvalname (const Proto *p, int uv) {
 }
 
 
-static const char *findvararg (CallInfo *ci, int n, StkId *pos) {
-  if (clLvalue(s2v(ci->func.p))->p->flag & PF_VAHID) {
-    int nextra = ci->u.l.nextraargs;
-    if (n >= -nextra) {  /* 'n' is negative */
-      *pos = ci->func.p - nextra - (n + 1);
-      return "(vararg)";  /* generic name for any vararg */
-    }
-  }
-  return NULL;  /* no such vararg */
-}
-
-
 const char *lua_debug_findlocal (lua_State *L, CallInfo *ci, int n, StkId *pos) {
   StkId base = ci->func.p + 1;
   const char *name = NULL;
-  if (isLua(ci)) {
-    if (n < 0)  /* access to vararg values? */
-      return findvararg(ci, n, pos);
-    else
-      name = lua_func_getlocalname(ci_func(ci)->p, cast_uint(n), currentpc(ci));
-  }
+  if (n <= 0) return NULL;
+  if (isLua(ci))
+    name = lua_func_getlocalname(ci_func(ci)->p, cast_uint(n), currentpc(ci));
   if (name == NULL) {  /* no 'standard' name? */
     StkId limit = (ci == L->ci) ? L->top.p : ci->next->func.p;
-    if (limit - base >= n && n > 0) {  /* is 'n' inside 'ci' stack? */
+    if (limit - base >= n) {  /* is 'n' inside 'ci' stack? */
       /* generic name for any valid slot */
       name = isLua(ci) ? "(temporary)" : "(C temporary)";
     }
@@ -241,14 +226,7 @@ static void collectvalidlines (lua_State *L, Closure *f) {
       int i;
       TValue v;
       setbtvalue(&v);  /* boolean 'true' to be the value of all indices */
-      if (!(isvararg(p)))  /* regular function? */
-        i = 0;  /* consider all instructions */
-      else {  /* vararg function */
-        lua_assert(GET_OPCODE(p->code[0]) == OP_VARARGPREP);
-        currentline = nextline(p, currentline, 0);
-        i = 1;  /* skip first instruction (OP_VARARGPREP) */
-      }
-      for (; i < p->sizelineinfo; i++) {  /* for each instruction */
+      for (i = 0; i < p->sizelineinfo; i++) {  /* for each instruction */
         currentline = nextline(p, currentline, i);  /* get its line */
         lua_table_setint(L, t, currentline, &v);  /* table[line] = true */
       }
@@ -285,7 +263,7 @@ static int auxgetinfo (lua_State *L, const char *what, lua_Debug *ar,
           ar->nparams = 0;
         }
         else {
-          ar->isvararg = (isvararg(f->l.p)) ? 1 : 0;
+          ar->isvararg = 0;
           ar->nparams = f->l.p->numparams;
         }
         break;
@@ -504,7 +482,7 @@ static const char *getobjname (const Proto *p, int lastpc, int reg,
         kname(p, k, name);
         return "field";
       }
-      case OP_GETTABLE: case OP_GETVARG: {
+      case OP_GETTABLE: {
         int k = GETARG_C(i);  /* key index */
         rname(p, lastpc, k, name);
         return "field";

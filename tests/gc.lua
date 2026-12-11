@@ -1,7 +1,8 @@
 -- $Id: tests/gc.lua $
 -- See Copyright Notice in file lua.h
 
-local load = (...).compile
+return function (host)
+local load = host.compile
 
 print('testing incremental garbage collection')
 
@@ -678,3 +679,4 @@ end
 
 
 print('OK')
+end

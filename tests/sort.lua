@@ -1,7 +1,7 @@
 -- $Id: tests/sort.lua $
 -- See Copyright Notice in file lua.h
 
-local host = ...
+return function (host)
 local clock, load = host.clock, host.compile
 
 print "testing (parts of) table library"
@@ -10,8 +10,7 @@ local maxI = math.maxinteger
 local minI = math.mininteger
 
 
-local function checkerror (msg, f, ...)
-  local s, err = pcall(f, ...)
+local function checkerror (msg, s, err)
   assert(not s and string.find(err, msg))
 end
 
@@ -39,9 +38,9 @@ do print "testing 'table.create'"
   assert(not T or select(2, T.querytab(t)) == 1024)
 
   local maxint1 = 1 << (string.packsize("i") * 8 - 1)
-  checkerror("out of range", table.create, maxint1)
-  checkerror("out of range", table.create, 0, maxint1)
-  checkerror("table overflow", table.create, 0, maxint1 - 1)
+  checkerror("out of range", pcall(table.create, maxint1))
+  checkerror("out of range", pcall(table.create, 0, maxint1))
+  checkerror("table overflow", pcall(table.create, 0, maxint1 - 1))
 end
 
 
@@ -50,7 +49,7 @@ print "testing unpack"
 local unpack = table.unpack
 
 
-checkerror("wrong number of arguments", table.insert, {}, 2, 3, 4)
+checkerror("wrong number of arguments", pcall(table.insert, {}, 2, 3, 4))
 
 local x,y,z,a,n
 a = {}; local lim = _soft and 200 or 2000
@@ -91,13 +90,13 @@ end
 do
   local maxi = (1 << 31) - 1          -- maximum value for an int (usually)
   local mini = -(1 << 31)             -- minimum value for an int (usually)
-  checkerror("too many results", unpack, {}, 0, maxi)
-  checkerror("too many results", unpack, {}, 1, maxi)
-  checkerror("too many results", unpack, {}, 0, maxI)
-  checkerror("too many results", unpack, {}, 1, maxI)
-  checkerror("too many results", unpack, {}, mini, maxi)
-  checkerror("too many results", unpack, {}, -maxi, maxi)
-  checkerror("too many results", unpack, {}, minI, maxI)
+  checkerror("too many results", pcall(unpack, {}, 0, maxi))
+  checkerror("too many results", pcall(unpack, {}, 1, maxi))
+  checkerror("too many results", pcall(unpack, {}, 0, maxI))
+  checkerror("too many results", pcall(unpack, {}, 1, maxI))
+  checkerror("too many results", pcall(unpack, {}, mini, maxi))
+  checkerror("too many results", pcall(unpack, {}, -maxi, maxi))
+  checkerror("too many results", pcall(unpack, {}, minI, maxI))
   unpack({}, maxi, 0)
   unpack({}, maxi, 1)
   unpack({}, maxI, minI)
@@ -119,7 +118,7 @@ end
 do   -- length is not an integer
   local t = setmetatable({}, {__len = function () return 'abc' end})
   assert(#t == 'abc')
-  checkerror("object length is not an integer", table.insert, t, 1)
+  checkerror("object length is not an integer", pcall(table.insert, t, 1))
 end
 
 print "testing pack"
@@ -137,7 +136,7 @@ assert(a[1] == nil and a.n == 4)
 -- testing move
 do
 
-  checkerror("table expected", table.move, 1, 2, 3, 4)
+  checkerror("table expected", pcall(table.move, 1, 2, 3, 4))
 
   local function eqT (a, b)
     for k, v in pairs(a) do assert(b[k] == v) end 
@@ -225,13 +224,13 @@ do
   checkmove(minI + 1, -1, 1, minI + 1, 1)  -- non overlapping
 end
 
-checkerror("too many", table.move, {}, 0, maxI, 1)
-checkerror("too many", table.move, {}, -1, maxI - 1, 1)
-checkerror("too many", table.move, {}, minI, -1, 1)
-checkerror("too many", table.move, {}, minI, maxI, 1)
-checkerror("wrap around", table.move, {}, 1, maxI, 2)
-checkerror("wrap around", table.move, {}, 1, 2, maxI)
-checkerror("wrap around", table.move, {}, minI, -2, 2)
+checkerror("too many", pcall(table.move, {}, 0, maxI, 1))
+checkerror("too many", pcall(table.move, {}, -1, maxI - 1, 1))
+checkerror("too many", pcall(table.move, {}, minI, -1, 1))
+checkerror("too many", pcall(table.move, {}, minI, maxI, 1))
+checkerror("wrap around", pcall(table.move, {}, 1, maxI, 2))
+checkerror("wrap around", pcall(table.move, {}, 1, 2, maxI))
+checkerror("wrap around", pcall(table.move, {}, minI, -2, 2))
 
 
 print"testing sort"
@@ -242,12 +241,12 @@ local a = setmetatable({}, {__len = function () return -1 end})
 assert(#a == -1)
 table.sort(a, error)    -- should not compare anything
 a = setmetatable({}, {__len = function () return maxI end})
-checkerror("too big", table.sort, a)
+checkerror("too big", pcall(table.sort, a))
 
 -- test checks for invalid order functions
 local function check (t)
   local function f(a, b) assert(a and b); return true end
-  checkerror("invalid order function", table.sort, t, f)
+  checkerror("invalid order function", pcall(table.sort, t, f))
 end
 
 check{1,2,3,4}
@@ -340,7 +339,7 @@ table.sort(AA)
 check(AA)
 
 table.sort(AA, function (x, y)
-          load(string.format("local t = ...; t[%q] = ''", x), "")(AA)
+          load(string.format("return function(t) t[%q] = '' end", x), "")()(AA)
           collectgarbage()
           return x<y
         end)
@@ -355,3 +354,4 @@ check(a, tt.__lt)
 check(a)
 
 print"OK"
+end

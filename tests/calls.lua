@@ -1,7 +1,8 @@
 -- $Id: tests/calls.lua $
 -- See Copyright Notice in file lua.h
 
-local load = (...).compile
+return function (host)
+local load = host.compile
 
 print("testing functions and calls")
 
@@ -86,7 +87,7 @@ fat = function(x)
   end
 end
 
-assert(load "local compile = ...; compile 'assert(fat(6)==720)' () ")(load)
+assert(load "return function(compile) compile 'assert(fat(6)==720)' () end ")()(load)
 a = load('return fat(5), 3')
 local a,b = a()
 assert(a == 120 and b == 3)
@@ -124,8 +125,8 @@ a = {}
 function a:deep (n) if n>0 then return self:deep(n-1) else return 101 end end
 assert(a:deep(30000) == 101)
 
-do   -- tail calls x varargs
-  local function foo (x, ...) local a = {...}; return x, a[1], a[2] end
+do   -- fixed parameters in tail calls
+  local function foo (x, y, z) return x, y, z end
 
   local function foo1 (x) return foo(10, x, x + 1) end
 
@@ -141,21 +142,12 @@ do   -- tail calls x varargs
   a, b = (function () return foo() end)()
   assert(a == nil and b == nil)
 
-  local X, Y, A
-  local function foo (x, y, ...) X = x; Y = y; A = {...} end
-  local function foo1 (...) return foo(...) end
+  local called = false
+  local function extra () called = true; return 3 end
+  local function tail (x, y) return foo(x, y, 3, extra()) end
+  a, b, c = tail(1)
+  assert(called and a == 1 and b == nil and c == 3)
 
-  local a, b, c = foo1()
-  assert(X == nil and Y == nil and #A == 0)
-
-  a, b, c = foo1(10)
-  assert(X == 10 and Y == nil and #A == 0)
-
-  a, b, c = foo1(10, 20)
-  assert(X == 10 and Y == 20 and #A == 0)
-
-  a, b, c = foo1(10, 20, 30)
-  assert(X == 10 and Y == 20 and #A == 1 and A[1] == 30)
 end
 
 
@@ -206,15 +198,13 @@ do   print"testing chains of '__call'"
   end
   assert(Res[N + 1] == "a" and Res[N + 2] == "b" and Res[N + 3] == "c")
 
-  local function u (...)
-    local n = select("#", ...)
-    if T then assert(T.extraargs() == n) end
-    return n
-  end
+  if T then
+    local function u () return (T.extraargs()) end
 
-  for i = 0, N do
-    assert(u() == i)
-    u = setmetatable({}, {__call = u})
+    for i = 0, N do
+      assert(u() == i)
+      u = setmetatable({}, {__call = u})
+    end
   end
 end
 
@@ -308,7 +298,7 @@ local function equaltab (t1, t2)
   end
 end
 
-local pack = function (...) return (table.pack(...)) end
+local pack = table.pack
 
 local function f() return 1,2,30,4 end
 local function ret2 (a,b) return a,b end
@@ -328,6 +318,11 @@ assert(a==1 and b==1 and c==nil and d==nil)
 a = ret2{ unlpack{1,2,3}, unlpack{3,2,1}, unlpack{"a", "b"}}
 assert(a[1] == 1 and a[2] == 3 and a[3] == "a" and a[4] == "b")
 
+
+-- Selecting from multiple results, including an empty result list.
+assert(select('#', select(1)) == 0)
+local selected = pack(select(-2, 3, 5, 7))
+assert(selected.n == 2 and selected[1] == 5 and selected[2] == 7)
 
 -- testing calls with 'incorrect' arguments
 rawget({}, "x", 1)
@@ -353,7 +348,7 @@ cannotload("unexpected symbol", load("*a = 123"))
 assert(load("")() == nil)
 
 cannotload("unknown global '_ENV'", load("return _ENV"))
-assert(assert(load("local ctx, n = ...; return ctx.XX + n"))({XX = 13}, 4) == 17)
+assert(assert(load("return function(ctx, n) return ctx.XX + n end"))()({XX = 13}, 4) == 17)
 
 -- test generic load with nested functions
 x = [[
@@ -431,3 +426,4 @@ end
 
 print('OK')
 return deep
+end

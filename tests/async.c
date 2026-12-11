@@ -51,13 +51,14 @@ static void roundtrip (lua_State *L, int mode) {
   lua_gc(L, LUA_GCSTOP);
   lua_pushliteral(L, "host value");
   assert(luaL_loadstring(L,
-    "checkrunning(); local x = {...}; local get = function() return x[1] end;"
+    "return function(x) checkrunning(); local get = function() return x end;"
     "local finalized;"
     "setmetatable({}, {__gc = function() finalized = checkfinalizer() end});"
     "local a,b = call(function() return waitforhost(11, 12) end);"
     "assert(finalized == 'nil' and a == 21 and b == 22);"
     "local ok,e = pcall(function() waitforhost(); error(37) end);"
-    "assert(not ok and e == 37); return get(), a, b") == LUA_OK);
+    "assert(not ok and e == 37); return get(), a, b end") == LUA_OK);
+  lua_call(L, 0, 1);
   lua_pushinteger(L, 99);
   checkresume(L, 1, LUA_YIELD, 2);
   assert(lua_tointeger(L, -2) == 11 && lua_tointeger(L, -1) == 12);
@@ -102,6 +103,18 @@ static void checkreset (lua_State *L, int cancel) {
 }
 
 static void checkclosing (lua_State *L) {
+  /* A suspended close must preserve all open results, including trailing nil. */
+  lua_pushliteral(L, "sentinel");
+  assert(luaL_loadstring(L,
+    "local x <close> = setmetatable({}, {__close = waitforhost});"
+    "return table.unpack({17}, 1, 3)") == LUA_OK);
+  checkresume(L, 0, LUA_YIELD, 1);
+  lua_pop(L, 1);
+  checkresume(L, 0, LUA_OK, 3);
+  assert(lua_gettop(L) == 4 && strcmp(lua_tostring(L, 1), "sentinel") == 0);
+  assert(lua_tointeger(L, 2) == 17 && lua_isnil(L, 3) && lua_isnil(L, 4));
+  lua_settop(L, 0);
+
   assert(luaL_loadstring(L,
     "return pcall(function() local x <close> = setmetatable({}, {"
     "__close = function(_, e) assert(e == 13); waitforhost(e); error(17) end});"
@@ -210,13 +223,14 @@ static int requestinterrupt (lua_State *L) {
 
 static void checkinterrupt (lua_State *L) {
   assert(luaL_loadstring(L,
-    "local interrupt = ...; local ok, err = pcall(interrupt);"
+    "return function(interrupt) local ok, err = pcall(interrupt);"
     "assert(not ok and string.find(err, 'interrupted!', 1, true));"
     "local finished = false; collectgarbage('stop');"
     "setmetatable({}, {__gc = function() interrupt(); finished = true end});"
     "ok, err = pcall(collectgarbage, 'collect');"
     "assert(finished and not ok and string.find(err, 'interrupted!', 1, true));"
-    "collectgarbage('restart')") == LUA_OK);
+    "collectgarbage('restart') end") == LUA_OK);
+  lua_call(L, 0, 1);
   lua_pushcfunction(L, requestinterrupt);
   lua_setinterruptflag(L, &interrupted);
   assert(lua_pcall(L, 1, 0, 0) == LUA_OK);

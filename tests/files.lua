@@ -1,7 +1,7 @@
 -- $Id: tests/files.lua $
 -- See Copyright Notice in file lua.h
 
-local host = ...
+return function (host)
 local loadfile = host.compilefile
 
 local maxint = math.maxinteger
@@ -26,8 +26,8 @@ checkfile("", nil)
 checkfile("# first line", nil)
 checkfile("\xEF\xBB\xBF# first line\nreturn 234", 234)
 checkfile("return 10", 10)
-assert(host.writefile(file, "local t = ...; return t.a"))
-assert(assert(loadfile(file, "t"))({a=42}) == 42)
+assert(host.writefile(file, "return function(t) return t.a end"))
+assert(assert(loadfile(file, "t"))()({a=42}) == 42)
 
 
 local function checkcommands ()
@@ -237,3 +237,4 @@ min = tonumber(min)
 s = tonumber(s)
 print(string.format('test done on %2.2d/%2.2d/%d, at %2.2d:%2.2d:%2.2d', d, m, a, h, min, s))
 print(_VERSION)
+end

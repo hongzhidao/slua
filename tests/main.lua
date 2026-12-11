@@ -3,7 +3,7 @@
 -- See Copyright Notice in file lua.h
 
 -- most (all?) tests here assume a reasonable "Unix-like" shell
-local host = ...
+return function (host)
 if _port then return end
 
 print ("testing stand-alone interpreter")
@@ -240,3 +240,4 @@ local missing = host.tmpdir .. '/missing'
 NoRun("cannot open " .. missing, "lua %s", missing)
 
 print("OK")
+end

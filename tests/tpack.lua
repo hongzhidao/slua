@@ -35,8 +35,7 @@ print("\talignment: " .. align)
 
 
 -- check errors in arguments
-local function checkerror (msg, f, ...)
-  local status, err = pcall(f, ...)
+local function checkerror (msg, status, err)
   -- print(status, err, msg)
   assert(not status and string.find(err, msg))
 end
@@ -86,8 +85,8 @@ do
     assert(unpack("<I" .. i, s .. string.rep("\0", i - sizeLI)) == -lnum)
 
     -- overflows
-    checkerror("does not fit", unpack, "<I" .. i, string.rep("\x00", i - 1) .. "\1")
-    checkerror("does not fit", unpack, ">i" .. i, "\1" .. string.rep("\x00", i - 1))
+    checkerror("does not fit", pcall(unpack, "<I" .. i, string.rep("\x00", i - 1) .. "\1"))
+    checkerror("does not fit", pcall(unpack, ">i" .. i, "\1" .. string.rep("\x00", i - 1)))
   end
 end
 
@@ -121,26 +120,26 @@ end
 
 print("testing invalid formats")
 
-checkerror("out of limits", pack, "i0", 0)
-checkerror("out of limits", pack, "i" .. NB + 1, 0)
-checkerror("out of limits", pack, "!" .. NB + 1, 0)
-checkerror("%(17%) out of limits %[1,16%]", pack, "Xi" .. NB + 1)
-checkerror("invalid format option 'r'", pack, "i3r", 0)
-checkerror("16%-byte integer", unpack, "i16", string.rep('\3', 16))
-checkerror("not power of 2", pack, "!4i3", 0);
-checkerror("missing size", pack, "c", "")
-checkerror("variable%-length format", packsize, "s")
-checkerror("variable%-length format", packsize, "z")
+checkerror("out of limits", pcall(pack, "i0", 0))
+checkerror("out of limits", pcall(pack, "i" .. NB + 1, 0))
+checkerror("out of limits", pcall(pack, "!" .. NB + 1, 0))
+checkerror("%(17%) out of limits %[1,16%]", pcall(pack, "Xi" .. NB + 1))
+checkerror("invalid format option 'r'", pcall(pack, "i3r", 0))
+checkerror("16%-byte integer", pcall(unpack, "i16", string.rep('\3', 16)))
+checkerror("not power of 2", pcall(pack, "!4i3", 0));
+checkerror("missing size", pcall(pack, "c", ""))
+checkerror("variable%-length format", pcall(packsize, "s"))
+checkerror("variable%-length format", pcall(packsize, "z"))
 
 -- overflow in option size  (error will be in digit after limit)
-checkerror("invalid format", packsize, "c1" .. string.rep("0", 40))
+checkerror("invalid format", pcall(packsize, "c1" .. string.rep("0", 40)))
 
 do
   local maxsize = (packsize("j") <= packsize("T")) and
                       math.maxinteger or (1 << (packsize("T") * 8))
   assert (packsize(string.format("c%d", maxsize - 9)) == maxsize - 9)
-  checkerror("too large", packsize, string.format("c%dc10", maxsize - 9))
-  checkerror("too long", pack, string.format("xxxxxxxxxx c%d", maxsize - 9))
+  checkerror("too large", pcall(packsize, string.format("c%dc10", maxsize - 9)))
+  checkerror("too long", pcall(pack, string.format("xxxxxxxxxx c%d", maxsize - 9)))
 end
 
 
@@ -149,13 +148,13 @@ for i = 1, sizeLI - 1 do
   local umax = (1 << (i * 8)) - 1
   local max = umax >> 1
   local min = ~max
-  checkerror("overflow", pack, "<I" .. i, -1)
-  checkerror("overflow", pack, "<I" .. i, min)
-  checkerror("overflow", pack, ">I" .. i, umax + 1)
+  checkerror("overflow", pcall(pack, "<I" .. i, -1))
+  checkerror("overflow", pcall(pack, "<I" .. i, min))
+  checkerror("overflow", pcall(pack, ">I" .. i, umax + 1))
 
-  checkerror("overflow", pack, ">i" .. i, umax)
-  checkerror("overflow", pack, ">i" .. i, max + 1)
-  checkerror("overflow", pack, "<i" .. i, min - 1)
+  checkerror("overflow", pcall(pack, ">i" .. i, umax))
+  checkerror("overflow", pcall(pack, ">i" .. i, max + 1))
+  checkerror("overflow", pcall(pack, "<i" .. i, min - 1))
 
   assert(unpack(">i" .. i, pack(">i" .. i, max)) == max)
   assert(unpack("<i" .. i, pack("<i" .. i, min)) == min)
@@ -200,11 +199,11 @@ do
   s1 = pack("s", s)
   assert(unpack("s", s1) == s)
 
-  checkerror("does not fit", pack, "s1", s)
+  checkerror("does not fit", pcall(pack, "s1", s))
 
-  checkerror("contains zeros", pack, "z", "alo\0");
+  checkerror("contains zeros", pcall(pack, "z", "alo\0"));
 
-  checkerror("unfinished string", unpack, "zc10000000", "alo")
+  checkerror("unfinished string", pcall(unpack, "zc10000000", "alo"))
 
   for i = 2, NB do
     local s1 = pack("s" .. i, s)
@@ -214,9 +213,9 @@ end
 
 do
   local x = pack("s", "alo")
-  checkerror("too short", unpack, "s", string.sub(x, 1, -2))
-  checkerror("too short", unpack, "c5", "abcd")
-  checkerror("out of limits", pack, "s100", "alo")
+  checkerror("too short", pcall(unpack, "s", string.sub(x, 1, -2)))
+  checkerror("too short", pcall(unpack, "c5", "abcd"))
+  checkerror("out of limits", pcall(pack, "s100", "alo"))
 end
 
 do
@@ -234,7 +233,7 @@ do
          "ab" .. string.rep("\0", 188 - 2) .. "X\1")
   local a, b, c = unpack("!4 z c3", "abcdefghi\0xyz")
   assert(a == "abcdefghi" and b == "xyz" and c == 14)
-  checkerror("longer than", pack, "c3", "1234")
+  checkerror("longer than", pcall(pack, "c3", "1234"))
 end
 
 
@@ -284,10 +283,10 @@ do
   assert(packsize("!16 xXi16") == 16)
   local pos = unpack("!16 xXi16", "0123456701234567"); assert(pos == 17)
 
-  checkerror("invalid next option", pack, "X")
-  checkerror("invalid next option", unpack, "XXi", "")
-  checkerror("invalid next option", unpack, "X i", "")
-  checkerror("invalid next option", pack, "Xc1")
+  checkerror("invalid next option", pcall(pack, "X"))
+  checkerror("invalid next option", pcall(unpack, "XXi", ""))
+  checkerror("invalid next option", pcall(unpack, "X i", ""))
+  checkerror("invalid next option", pcall(pack, "Xc1"))
 end
 
 do    -- testing initial position
@@ -315,7 +314,7 @@ do    -- testing initial position
   for i = 1, #x + 1 do
     assert(unpack("c0", x, i) == "")
   end
-  checkerror("out of string", unpack, "c0", x, #x + 2)
+  checkerror("out of string", pcall(unpack, "c0", x, #x + 2))
  
 end
 

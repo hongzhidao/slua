@@ -973,7 +973,7 @@ The following strings denote other @x{tokens}:
 &     ~     |     <<    >>    //
 ==    ~=    <=    >=    <     >     =
 (     )     {     }     [     ]
-;     :     ,     .     ..    ...
+;     :     ,     .     ..
 }
 
 A @def{short literal string}
@@ -1225,10 +1225,8 @@ a chunk is simply a block:
 }
 
 Lua handles a chunk as the body of an anonymous function
-with a variable number of arguments
-@see{func-def}.
-As such, chunks can define local variables,
-receive arguments, and return values.
+with no parameters @see{func-def}.
+As such, chunks can define local variables and return values.
 The resulting function has no upvalues @see{globalenv}.
 
 A chunk can be stored in a file or in a string inside the host program.
@@ -1552,7 +1550,6 @@ The basic expressions in Lua are the following:
 @producname{exp}@producbody{@bnfNter{LiteralString}}
 @producname{exp}@producbody{functiondef}
 @producname{exp}@producbody{tableconstructor}
-@producname{exp}@producbody{@bnfter{...}}
 @producname{exp}@producbody{exp binop exp}
 @producname{exp}@producbody{unop exp}
 @producname{prefixexp}@producbody{var @Or functioncall @Or
@@ -1564,10 +1561,6 @@ variables are explained in @See{variables};
 function definitions are explained in @See{func-def};
 function calls are explained in @See{functioncall};
 table constructors are explained in @See{tableconstructor}.
-Vararg expressions,
-denoted by three dots (@Char{...}), can only be used when
-directly inside a variadic function;
-they are explained in @See{func-def}.
 
 
 Binary operators comprise arithmetic operators @see{arith},
@@ -2004,7 +1997,7 @@ return x or f(x)     -- results adjusted to 1
 The syntax for a function definition is
 @Produc{
 @producname{functiondef}@producbody{@Rw{function} funcbody}
-@producname{funcbody}@producbody{@bnfter{(} @bnfopt{parlist} @bnfter{)} block @Rw{end}}
+@producname{funcbody}@producbody{@bnfter{(} @bnfopt{namelist} @bnfter{)} block @Rw{end}}
 }
 
 The following syntactic sugar simplifies function definitions:
@@ -2071,33 +2064,19 @@ This limit is guaranteed to be at least 1000.
 @sect4{@title{Parameters}
 
 Parameters act as local variables that are
-initialized with the argument values:
-@Produc{
-@producname{parlist}@producbody{namelist @bnfopt{@bnfter{,} varargparam} @Or
-  varargparam}
-@producname{varargparam}@producbody{@bnfter{...} @bnfopt{@bnfNter{Name}}}
-}
+initialized with the argument values.
 When a Lua function is called,
 it adjusts its list of @x{arguments} to
-the length of its list of parameters @see{multires},
-unless the function is a @def{variadic function},
-which is indicated by three dots (@Char{...})
-at the end of its parameter list.
-A variadic function does not adjust its argument list;
-instead, it collects all extra arguments and supplies them
-to the function through a @def{vararg table}.
-In that table,
-the values at indices 1, 2, etc. are the extra arguments,
-and the value at index @St{n} is the number of extra arguments.
+the length of its list of parameters @see{multires}.
+Missing parameters receive @nil and extra arguments are discarded.
+C functions receive all the supplied arguments.
 
 As an example, consider the following definitions:
 @verbatim{
 local function f(a, b) end
-local function g(a, b, ...) end
 local function r() return 1,2,3 end
 }
-Then, we have the following mapping from arguments to parameters and
-to the vararg table:
+Then, we have the following mapping from arguments to parameters:
 @verbatim{
 CALL             PARAMETERS
 
@@ -2106,40 +2085,7 @@ f(3, 4)          a=3, b=4
 f(3, 4, 5)       a=3, b=4
 f(r(), 10)       a=1, b=10
 f(r())           a=1, b=2
-
-g(3)             a=3, b=nil, va. table ->  {n = 0}
-g(3, 4)          a=3, b=4,   va. table ->  {n = 0}
-g(3, 4, 5, 8)    a=3, b=4,   va. table ->  {5, 8, n = 2}
-g(5, r())        a=5, b=1,   va. table ->  {2, 3, n = 2}
 }
-
-A vararg table in a variadic function can have an optional name,
-given after the three dots.
-When present,
-that name denotes a read-only local variable that
-refers to the vararg table.
-If the vararg table does not have a name,
-it can only be accessed through a vararg expression.
-
-A vararg expression is also written as three dots,
-and its value is a list of the values in the vararg table,
-from 1 to the integer value at index @St{n}.
-(Therefore, if the code does not modify the vararg table,
-this list corresponds to the extra arguments in the function call.)
-This list behaves like the results from a
-function with multiple results @see{multires}.
-
-As an optimization,
-if the vararg table satisfies some conditions,
-the code does not create an actual table and instead translates
-the indexing expressions and the vararg expressions
-into accesses to the internal vararg data.
-The conditions are as follows:
-If the vararg table has a name,
-that name is not an upvalue in a nested function
-and it is used only as the base table
-in the syntactic constructions @T{t[exp]} or @T{t.id}.
-Note that an anonymous vararg table always satisfy these conditions.
 
 }
 
@@ -2147,7 +2093,7 @@ Note that an anonymous vararg table always satisfy these conditions.
 
 @sect3{multires| @title{Lists of Expressions, Multiple Results, and Adjustment}
 
-Both function calls and vararg expressions can result in multiple values.
+Function calls can result in multiple values.
 These expressions are called @def{multires expressions}
 (\emph{multiple-return} expressions).
 
@@ -2184,7 +2130,7 @@ for instance @T{for k in e1,e2,e3 do ... end} @see{for}.}
 In the last four cases,
 the list of values from the list of expressions
 must be @emph{adjusted} to a specific length:
-the number of parameters in a call to a non-variadic function
+the number of parameters in a call to a Lua function
 @see{func-def},
 the number of variables in a multiple assignment or a declaration,
 and exactly four values for a generic @rw{for} loop.
@@ -2206,15 +2152,6 @@ the syntax expects a single expression inside a parenthesized expression;
 therefore, adding parentheses around a multires expression
 forces it to produce exactly one result.
 
-We seldom need to use a vararg expression in a place
-where the syntax expects a single expression.
-(Usually it is simpler to add a regular parameter before
-the variadic part and use that parameter.)
-When there is such a need,
-we recommend assigning the vararg expression
-to a single variable and using that variable
-in its place.
-
 Here are some examples of uses of multires expressions.
 In all cases, when the construction needs
 @Q{the n-th result} and there is no such result,
@@ -2224,9 +2161,6 @@ print(x, f())      -- prints x and all results from f().
 print(x, (f()))    -- prints x and the first result from f().
 print(f(), x)      -- prints the first result from f() and x.
 print(1 + f())     -- prints 1 added to the first result from f().
-local x = ...      -- x gets the first vararg argument.
-x,y = ...          -- x gets the first vararg argument,
-                   -- y gets the second vararg argument.
 x,y,z = w, f()     -- x gets w, y gets the first result from f(),
                    -- z gets the second result from f().
 x,y,z = f()        -- x gets the first result from f(),
@@ -2237,10 +2171,8 @@ x,y,z = f(), g()   -- x gets the first result from f(),
                    -- z gets the second result from g().
 x,y,z = (f())      -- x gets the first result from f(), y and z get nil.
 return f()         -- returns all results from f().
-return x, ...      -- returns x and all received vararg arguments.
 return x,y,f()     -- returns x, y, and all results from f().
 {f()}              -- creates a list with all results from f().
-{...}              -- creates a list with all vararg arguments.
 {f(), 5}           -- creates a list with the first result from f() and 5.
 }
 
@@ -4608,8 +4540,7 @@ the number of parameters of the function
 }
 
 @item{@id{isvararg}|
-true if the function is a variadic function
-(always true for @N{C functions}).
+false for Lua functions and true for @N{C functions}.
 }
 
 @item{@id{ftransfer}, @id{ntransfer}|
@@ -7712,7 +7643,6 @@ and @bnfNter{LiteralString}, see @See{lexical}.)
 @Or	@Rw{true}
 @Or	@bnfNter{Numeral}
 @Or	@bnfNter{LiteralString}
-@Or	@bnfter{...}
 @Or	functiondef
 @OrNL	prefixexp
 @Or	tableconstructor
@@ -7735,12 +7665,7 @@ and @bnfNter{LiteralString}, see @See{lexical}.)
 
 @producname{functiondef}@producbody{@Rw{function} funcbody}
 
-@producname{funcbody}@producbody{@bnfter{(} @bnfopt{parlist} @bnfter{)} block @Rw{end}}
-
-@producname{parlist}@producbody{namelist @bnfopt{@bnfter{,} varargparam} @Or
-  varargparam}
-
-@producname{varargparam}@producbody{@bnfter{...} @bnfopt{@bnfNter{Name}}}
+@producname{funcbody}@producbody{@bnfter{(} @bnfopt{namelist} @bnfter{)} block @Rw{end}}
 
 @producname{tableconstructor}@producbody{@bnfter{@Open} @bnfopt{fieldlist} @bnfter{@Close}}
 

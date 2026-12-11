@@ -213,10 +213,10 @@ end
 print'+'
 
 
--- test for correctly closing upvalues in tail calls of vararg functions
+-- test for correctly closing upvalues in tail calls
 local function t ()
   local function c(a,b) assert(a=="test" and b=="OK") end
-  local function v(f, ...) c("test", f() ~= 1 and "FAILED" or "OK") end
+  local function v(f) c("test", f() ~= 1 and "FAILED" or "OK") end
   local x = 1
   return v(function() return x end)
 end

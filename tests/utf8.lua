@@ -1,7 +1,8 @@
 -- $Id: tests/utf8.lua $
 -- See Copyright Notice in file lua.h
 
-local load = (...).compile
+return function (host)
+local load = host.compile
 
 -- UTF-8 file
 
@@ -11,8 +12,7 @@ print "testing UTF-8 library"
 local utf8 = utf8
 
 
-local function checkerror (msg, f, ...)
-  local s, err = pcall(f, ...)
+local function checkerror (msg, s, err)
   assert(not s and string.find(err, msg))
 end
 
@@ -127,9 +127,9 @@ end
 do
   local function errorcodes (s)
     checkerror("invalid UTF%-8 code",
-      function ()
+      pcall(function ()
         for c in utf8.codes(s) do assert(c) end
-      end)
+      end))
   end
   errorcodes("ab\xff")
   errorcodes("\u{110000}")
@@ -146,18 +146,18 @@ do
 end
 
 -- error in initial position for offset
-checkerror("position out of bounds", utf8.offset, "abc", 1, 5)
-checkerror("position out of bounds", utf8.offset, "abc", 1, -4)
-checkerror("position out of bounds", utf8.offset, "", 1, 2)
-checkerror("position out of bounds", utf8.offset, "", 1, -1)
-checkerror("continuation byte", utf8.offset, "𦧺", 1, 2)
-checkerror("continuation byte", utf8.offset, "𦧺", 1, 2)
-checkerror("continuation byte", utf8.offset, "\x80", 1)
-checkerror("continuation byte", utf8.offset, "\x9c", -1)
+checkerror("position out of bounds", pcall(utf8.offset, "abc", 1, 5))
+checkerror("position out of bounds", pcall(utf8.offset, "abc", 1, -4))
+checkerror("position out of bounds", pcall(utf8.offset, "", 1, 2))
+checkerror("position out of bounds", pcall(utf8.offset, "", 1, -1))
+checkerror("continuation byte", pcall(utf8.offset, "𦧺", 1, 2))
+checkerror("continuation byte", pcall(utf8.offset, "𦧺", 1, 2))
+checkerror("continuation byte", pcall(utf8.offset, "\x80", 1))
+checkerror("continuation byte", pcall(utf8.offset, "\x9c", -1))
 
 -- error in indices for len
-checkerror("out of bounds", utf8.len, "abc", 0, 2)
-checkerror("out of bounds", utf8.len, "abc", 1, 4)
+checkerror("out of bounds", pcall(utf8.len, "abc", 0, 2))
+checkerror("out of bounds", pcall(utf8.len, "abc", 1, 4))
 
 do  -- missing continuation bytes
   -- get what is available
@@ -179,12 +179,12 @@ do
   local s = "áéí\128"
   local t = {utf8.codepoint(s,1,#s - 1)}
   assert(#t == 3 and t[1] == 225 and t[2] == 233 and t[3] == 237)
-  checkerror("invalid UTF%-8 code", utf8.codepoint, s, 1, #s)
-  checkerror("out of bounds", utf8.codepoint, s, #s + 1)
+  checkerror("invalid UTF%-8 code", pcall(utf8.codepoint, s, 1, #s))
+  checkerror("out of bounds", pcall(utf8.codepoint, s, #s + 1))
   t = {utf8.codepoint(s, 4, 3)}
   assert(#t == 0)
-  checkerror("out of bounds", utf8.codepoint, s, -(#s + 1), 1)
-  checkerror("out of bounds", utf8.codepoint, s, 1, #s + 1)
+  checkerror("out of bounds", pcall(utf8.codepoint, s, -(#s + 1), 1))
+  checkerror("out of bounds", pcall(utf8.codepoint, s, 1, #s + 1))
   -- surrogates
   assert(utf8.codepoint("\u{D7FF}") == 0xD800 - 1)
   assert(utf8.codepoint("\u{E000}") == 0xDFFF + 1)
@@ -199,11 +199,11 @@ assert(utf8.char(0, 97, 98, 99, 1) == "\0abc\1")
 assert(utf8.codepoint(utf8.char(0x10FFFF)) == 0x10FFFF)
 assert(utf8.codepoint(utf8.char(0x7FFFFFFF), 1, 1, true) == (1<<31) - 1)
 
-checkerror("value out of range", utf8.char, 0x7FFFFFFF + 1)
-checkerror("value out of range", utf8.char, -1)
+checkerror("value out of range", pcall(utf8.char, 0x7FFFFFFF + 1))
+checkerror("value out of range", pcall(utf8.char, -1))
 
 local function invalid (s)
-  checkerror("invalid UTF%-8 code", utf8.codepoint, s)
+  checkerror("invalid UTF%-8 code", pcall(utf8.codepoint, s))
   assert(not utf8.len(s))
 end
 
@@ -290,4 +290,5 @@ for p, c in string.gmatch(x, "()(" .. utf8.charpattern .. ")") do
 end
 
 print'ok'
+end
 

@@ -70,7 +70,6 @@ LUAI_FUNC void lua_code_nil (FuncState *fs, int from, int n);
 LUAI_FUNC void lua_code_reserveregs (FuncState *fs, int n);
 LUAI_FUNC void lua_code_checkstack (FuncState *fs, int n);
 LUAI_FUNC void lua_code_int (FuncState *fs, int reg, lua_Integer n);
-LUAI_FUNC void lua_code_vapar2local (FuncState *fs, expdesc *var);
 LUAI_FUNC void lua_code_dischargevars (FuncState *fs, expdesc *e);
 LUAI_FUNC int lua_code_exp2anyreg (FuncState *fs, expdesc *e);
 LUAI_FUNC void lua_code_exp2anyregup (FuncState *fs, expdesc *e);

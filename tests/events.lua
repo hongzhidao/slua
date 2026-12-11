@@ -101,7 +101,7 @@ end
 
 
 setmetatable(t, nil)
-function f (t, ...) return t, {...} end
+function f (t, x, y) return t, {x, y} end
 t.__call = f
 
 do
@@ -117,7 +117,7 @@ setmetatable(b,t)
 
 local cap
 function f(op)
-  return function (...) cap = {[0] = op, ...} ; return (...) end
+  return function (x, y) cap = {[0] = op, x, y}; return x end
 end
 t.__add = f("add")
 t.__sub = f("sub")
@@ -430,10 +430,10 @@ assert(c == d and c < d and not(d <= c))
 -- test for several levels of calls
 local i
 local tt = {
-  __call = function (t, ...)
+  __call = function (t, x, y, z)
     i = i+1
-    if t.f then return t.f(...)
-    else return {...}
+    if t.f then return t.f(x, y, z)
+    else return {x, y, z}
     end
   end
 }

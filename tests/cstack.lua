@@ -1,8 +1,8 @@
 -- $Id: tests/cstack.lua $
 -- See Copyright Notice in file lua.h
 
+return function (host, tracegc)
 
-local host, tracegc = ...
 tracegc = tracegc or assert(host.compilefile("tracegc.lua"))()
 
 print"testing stack overflow detection"
@@ -13,8 +13,7 @@ print"testing stack overflow detection"
 -- Alternatively, you can ensure a larger stack for the program.
 
 
-local function checkerror (msg, f, ...)
-  local s, err = pcall(f, ...)
+local function checkerror (msg, s, err)
   assert(not s and string.find(err, msg))
 end
 
@@ -41,7 +40,7 @@ do  print("testing recursion inside pattern matching")
   end
   local m = f(80)
   assert(#m == 80)
-  checkerror("too complex", f, 2000)
+  checkerror("too complex", pcall(f, 2000))
 end
 
 
@@ -51,7 +50,7 @@ do  print("testing stack-overflow in recursive 'gsub'")
     count = count + 1
     string.gsub("a", ".", foo)
   end
-  checkerror("stack overflow", foo)
+  checkerror("stack overflow", pcall(foo))
   print("final count: ", count)
 
   print("testing stack-overflow in recursive 'gsub' with metatables")
@@ -61,7 +60,7 @@ do  print("testing stack-overflow in recursive 'gsub'")
     count = count + 1
     string.gsub("a", ".", t)
   end
-  checkerror("stack overflow", foo)
+  checkerror("stack overflow", pcall(foo))
   print("final count: ", count)
 end
 
@@ -118,39 +117,10 @@ if T then
 end
 
 
-do
-  -- bug in 5.5.0: Stack overflow when adjusting varargs allow access to
-  -- unitialized varargs, resulting in invalid memory access. Beware
-  -- that this code is very fragile, as it requires a stack overflow
-  -- to happen in a very specific point; any change in the stack contents
-  -- can invalidate it.
-
-  -- binary search to find stack "size"
-  local i, j = 1, (1 << 22)
-  while j - i > 1 do
-    local m = (i + j) // 2
-    if pcall(table.unpack, {}, 1, m) then  -- no stack overflow?
-      i = m
-    else
-      j = m
-    end
-  end
-
-  -- Will raise an overflow when copying its fixed parameters
-  local function foo (_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
-                      _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
-                      ...)
-  end
-
-  -- message handler
-  local function err (msg)
-    -- stack overflow entering 'foo'
-    assert(string.find(msg, "stack overflow"))
-    return 2001
-  end
-
-  local st, msg = xpcall(function () foo(table.unpack({}, 1, i - 40)) end, err)
-  assert(not st and msg == 2001)
-end
+-- A large open argument list must fit even when the Lua callee discards it.
+local function first (x) return x end
+local many = {42}
+assert(first(table.unpack(many, 1, 10000)) == 42)
 
 print'OK'
+end

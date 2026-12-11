@@ -1,7 +1,8 @@
 -- $Id: tests/verybig.lua $
 -- See Copyright Notice in file lua.h
 
-local load = (...).compile
+return function (host)
+local load = host.compile
 
 print "testing RK"
 
@@ -121,26 +122,26 @@ local function sig (x)
 end
 
 local parts = {}
-local function append (...)
-  parts[#parts + 1] = table.concat({...})
+local function append (part)
+  parts[#parts + 1] = part
 end
 
 local F = {
 function ()   -- $1$
   for i=10,50009 do
-    append('a', i, ' = ', sig(i), 5+((i-10)/2), ',\n')
+    append(table.concat{'a', i, ' = ', sig(i), 5+((i-10)/2), ',\n'})
   end
 end,
 
 function ()   -- $2$
   for i=30026,50009 do
-    append('b', i, ' = ', sig(i), 15013+((i-30026)/2), ',\n')
+    append(table.concat{'b', i, ' = ', sig(i), 15013+((i-30026)/2), ',\n'})
   end
 end,
 
 function ()   -- $3$
   for i=10,50009 do
-    append('"a', i, '", ', sig(i), 5+((i-10)/2), ',\n')
+    append(table.concat{'"a', i, '", ', sig(i), 5+((i-10)/2), ',\n'})
   end
 end,
 }
@@ -152,4 +153,5 @@ end
 local result = assert(load(table.concat(parts)))()
 print'OK'
 return result
+end
 

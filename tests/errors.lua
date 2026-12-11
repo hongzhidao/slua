@@ -1,14 +1,14 @@
 -- $Id: tests/errors.lua $
 -- See Copyright Notice in file lua.h
 
-local load = (...).compile
+return function (host)
+local load = host.compile
 
 print("testing errors")
 
 local debug = debug
 
-local function checkerr (msg, f, ...)
-  local st, err = pcall(f, ...)
+local function checkerr (msg, st, err)
   assert(not st and string.find(err, msg))
 end
 
@@ -96,7 +96,7 @@ else
     traceback xuxu 1;
     return 1
   ]]
-  assert(string.find(res, "xuxu.-main chunk"))
+  assert(string.find(res, "xuxu.-stack traceback:.-errors%.lua:"))
 
   do   -- tests for error messages about extra arguments from __call
     local function createobj (n)
@@ -139,8 +139,7 @@ assert(not string.find(doit"aaa={13}; local bbbb=1; aaa[bbbb](3)", "'bbbb'"))
 checkmessage("aaa={13}; local bbbb=1; aaa[bbbb](3)", "number")
 checkmessage("aaa=(1)..{}", "a table value")
 
-checkmessage("local function foo (...t) return t.xx + 1 end; foo()",
-             "field 'xx'")
+assert(not load("return ..."))
 
 -- bug in 5.4.6
 checkmessage("a = {_ENV = {}}; print(a._ENV.x + 1)", "field 'x'")
@@ -440,8 +439,8 @@ lineerror([[
 ]], 3, "perform")
 
 do
-  -- Force a negative estimate for base line. Error in instruction 2
-  -- (after VARARGPREP, GETGLOBAL), with first absolute line information
+  -- Force a negative estimate for base line. Error in the field access
+  -- (after GETGLOBAL), with first absolute line information
   -- (forced by too many lines) in instruction 0.
   local s = string.format("%s return __A.x", string.rep("\n", 300))
   lineerror(s, 301, "index")
@@ -535,7 +534,7 @@ if not _soft then
  
   local res, msg = xpcall(loop, function (m)
     assert(string.find(m, "stack overflow"))
-    checkerr("error handling", loop)
+    checkerr("error handling", pcall(loop))
     assert(math.sin(0) == 0)
     return 15
   end)
@@ -544,7 +543,7 @@ if not _soft then
   local f = function ()
     for i = 999900, 1000000, 1 do table.unpack({}, 1, i) end
   end
-  checkerr("too many results", f)
+  checkerr("too many results", pcall(f))
 
 end
 
@@ -625,7 +624,7 @@ checksyntax("a\1a = 1", "", "<\\1>", 1)
 -- test 255 as first char in a chunk
 checksyntax("\255a = 1", "", "<\\255>", 1)
 
-assert(load('local compile = ...; I = compile("a=9+"); aaa=3'))(load)
+assert(load('return function(compile) I = compile("a=9+"); aaa=3 end'))()(load)
 assert(aaa==3 and not I)
 I,aaa = false, false
 print('+')
@@ -710,3 +709,4 @@ assert(string.find(b, "line 2") and string.find(b, "too many local variables"))
 
 
 print('OK')
+end

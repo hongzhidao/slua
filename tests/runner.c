@@ -126,6 +126,7 @@ static int runsuite (lua_State *L) {
   lua_warning(L, "@on", 0);
   lua_gc(L, LUA_GCGEN);
   if (luaL_loadfile(L, argv[2]) != LUA_OK) return lua_error(L);
+  lua_call(L, 0, 1);  /* obtain the suite entry function */
   luaL_newlib(L, fixtures);
   lua_pushstring(L, argv[1]);
   lua_setfield(L, -2, "interpreter");

@@ -736,19 +736,13 @@ static void const2exp (TValue *v, expdesc *e) {
 
 /*
 ** Fix an expression to return the number of results 'nresults'.
-** 'e' must be a multi-ret expression (function call or vararg).
+** 'e' must be an open function call.
 */
 void lua_code_setreturns (FuncState *fs, expdesc *e, int nresults) {
   Instruction *pc = &getinstruction(fs, e);
   lua_parse_checklimit(fs, nresults + 1, MAXARG_C, "multiple results");
-  if (e->k == VCALL)  /* expression is an open function call? */
-    SETARG_C(*pc, nresults + 1);
-  else {
-    lua_assert(e->k == VVARARG);
-    SETARG_C(*pc, nresults + 1);
-    SETARG_A(*pc, fs->freereg);
-    lua_code_reserveregs(fs, 1);
-  }
+  lua_assert(e->k == VCALL);
+  SETARG_C(*pc, nresults + 1);
 }
 
 
@@ -764,13 +758,8 @@ static void str2K (FuncState *fs, expdesc *e) {
 
 /*
 ** Fix an expression to return one result.
-** If expression is not a multi-ret expression (function call or
-** vararg), it already returns one result, so nothing needs to be done.
-** Function calls become VNONRELOC expressions (as its result comes
-** fixed in the base register of the call), while vararg expressions
-** become VRELOC (as OP_VARARG puts its results where it wants).
-** (Calls are created returning one result, so that does not need
-** to be fixed.)
+** A call is created with one result in its base register. Other
+** expressions already represent a single value.
 */
 void lua_code_setoneret (FuncState *fs, expdesc *e) {
   if (e->k == VCALL) {  /* expression is an open function call? */
@@ -779,19 +768,6 @@ void lua_code_setoneret (FuncState *fs, expdesc *e) {
     e->k = VNONRELOC;  /* result has fixed position */
     e->u.info = GETARG_A(getinstruction(fs, e));
   }
-  else if (e->k == VVARARG) {
-    SETARG_C(getinstruction(fs, e), 2);
-    e->k = VRELOC;  /* can relocate its simple result */
-  }
-}
-
-/*
-** Change a vararg parameter into a regular local variable
-*/
-void lua_code_vapar2local (FuncState *fs, expdesc *var) {
-  needvatab(fs->f);  /* function will need a vararg table */
-  /* now a vararg parameter is equivalent to a regular local variable */
-  var->k = VLOCAL;
 }
 
 
@@ -805,9 +781,6 @@ void lua_code_dischargevars (FuncState *fs, expdesc *e) {
       const2exp(const2val(fs, e), e);
       break;
     }
-    case VVARGVAR: {
-      lua_code_vapar2local(fs, e);  /* turn it into a local variable */
-    }  /* FALLTHROUGH */
     case VLOCAL: {  /* already in a register */
       int temp = e->u.var.ridx;
       e->u.info = temp;  /* (avoid a direct assignment; values overlap) */
@@ -847,13 +820,7 @@ void lua_code_dischargevars (FuncState *fs, expdesc *e) {
       e->k = VRELOC;
       break;
     }
-    case VVARGIND: {
-      freeregs(fs, e->u.ind.t, e->u.ind.idx);
-      e->u.info = lua_code_codeABC(fs, OP_GETVARG, 0, e->u.ind.t, e->u.ind.idx);
-      e->k = VRELOC;
-      break;
-    }
-    case VVARARG: case VCALL: {
+    case VCALL: {
       lua_code_setoneret(fs, e);
       break;
     }
@@ -1015,11 +982,10 @@ int lua_code_exp2anyreg (FuncState *fs, expdesc *e) {
 
 
 /*
-** Ensures final expression result is either in a register,
-** in an upvalue, or it is the vararg parameter.
+** Ensures final expression result is either in a register or in an upvalue.
 */
 void lua_code_exp2anyregup (FuncState *fs, expdesc *e) {
-  if ((e->k != VUPVAL && e->k != VVARGVAR) || hasjumps(e))
+  if (e->k != VUPVAL || hasjumps(e))
     lua_code_exp2anyreg(fs, e);
 }
 
@@ -1119,10 +1085,6 @@ void lua_code_storevar (FuncState *fs, expdesc *var, expdesc *ex) {
       codeABRK(fs, OP_SETFIELD, var->u.ind.t, var->u.ind.idx, ex);
       break;
     }
-    case VVARGIND: {
-      needvatab(fs->f);  /* function will need a vararg table */
-      /* now, assignment is to a regular table */
-    }  /* FALLTHROUGH */
     case VINDEXED: {
       codeABRK(fs, OP_SETTABLE, var->u.ind.t, var->u.ind.idx, ex);
       break;
@@ -1351,8 +1313,7 @@ void lua_code_indexed (FuncState *fs, expdesc *t, expdesc *k) {
   if (k->k == VKSTR)
     str2K(fs, k);
   lua_assert(!hasjumps(t) &&
-             (t->k == VLOCAL || t->k == VVARGVAR ||
-              t->k == VNONRELOC || t->k == VUPVAL));
+             (t->k == VLOCAL || t->k == VNONRELOC || t->k == VUPVAL));
   if (t->k == VUPVAL && !isKstr(fs, k))  /* upvalue indexed by non 'Kstr'? */
     lua_code_exp2anyreg(fs, t);  /* put it in a register */
   if (t->k == VUPVAL) {
@@ -1360,13 +1321,6 @@ void lua_code_indexed (FuncState *fs, expdesc *t, expdesc *k) {
     t->u.ind.t = temp;  /* (avoid a direct assignment; values overlap) */
     lua_assert(isKstr(fs, k));
     fillidxk(t, k->u.info, VINDEXUP);  /* literal short string */
-  }
-  else if (t->k == VVARGVAR) {  /* indexing the vararg parameter? */
-    int kreg = lua_code_exp2anyreg(fs, k);  /* put key in some register */
-    lu_byte vreg = cast_byte(t->u.var.ridx);  /* register with vararg param. */
-    lua_assert(vreg == fs->f->numparams);
-    t->u.ind.t = vreg;  /* (avoid a direct assignment; values may overlap?) */
-    fillidxk(t, kreg, VVARGIND);  /* 't' represents 'vararg[k]' */
   }
   else {
     /* register index of the table */
@@ -1923,14 +1877,12 @@ static int finaltarget (Instruction *code, int i) {
 void lua_code_finish (FuncState *fs) {
   int i;
   Proto *p = fs->f;
-  if (p->flag & PF_VATAB)  /* will it use a vararg table? */
-    p->flag &= cast_byte(~PF_VAHID);  /* then it will not use hidden args. */
   for (i = 0; i < fs->pc; i++) {
     Instruction *pc = &p->code[i];
     lua_assert(i == 0 || lua_opcodes_isOT(*(pc - 1)) == lua_opcodes_isIT(*pc));
     switch (GET_OPCODE(*pc)) {
       case OP_RETURN0: case OP_RETURN1: {
-        if (!(fs->needclose || (p->flag & PF_VAHID)))
+        if (!fs->needclose)
           break;  /* no extra work */
         /* else use OP_RETURN to do the extra work */
         SET_OPCODE(*pc, OP_RETURN);
@@ -1938,18 +1890,6 @@ void lua_code_finish (FuncState *fs) {
       case OP_RETURN: case OP_TAILCALL: {
         if (fs->needclose)
           SETARG_k(*pc, 1);  /* signal that it needs to close */
-        if (p->flag & PF_VAHID)  /* does it use hidden arguments? */
-          SETARG_C(*pc, p->numparams + 1);  /* signal that */
-        break;
-      }
-      case OP_GETVARG: {
-        if (p->flag & PF_VATAB)  /* function has a vararg table? */
-          SET_OPCODE(*pc, OP_GETTABLE);  /* must get vararg there */
-        break;
-      }
-      case OP_VARARG: {
-        if (p->flag & PF_VATAB)  /* function has a vararg table? */
-          SETARG_k(*pc, 1);  /* must get vararg there */
         break;
       }
       case OP_JMP: {  /* to optimize jumps to jumps */

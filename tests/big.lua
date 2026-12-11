@@ -1,7 +1,8 @@
 -- $Id: tests/big.lua $
 -- See Copyright Notice in file lua.h
 
-local load = (...).compile
+return function (host)
+local load = host.compile
 
 if _soft then
   return 'a'
@@ -12,16 +13,16 @@ print "testing large tables"
 local debug = debug
 
 local lim = 2^18 + 1000
-local prog = { "local env = ...; local y = {0" }
+local prog = { "return function(env) local y = {0" }
 for i = 1, lim do prog[#prog + 1] = i  end
 prog[#prog + 1] = "}\n"
 prog[#prog + 1] = "X = y; env.X = X\n"
 prog[#prog + 1] = string.format("assert(env.X[%d] == %d)", lim - 1, lim - 2)
-prog[#prog + 1] = "return 0"
+prog[#prog + 1] = "return 0 end"
 prog = table.concat(prog, ";")
 
 local env = {}
-local f = assert(load(prog))
+local f = assert(load(prog))()
 
 f(env)
 assert(env.X[lim] == lim - 1 and env.X[lim + 1] == lim)
@@ -65,7 +66,7 @@ local longs = string.rep("\0", ssize)   -- create one long string
 
 -- create function to concatenate 'repstrings' copies of its argument
 local rep = assert(load(
-  "local a = ...; return " .. string.rep("a", repstrings, "..")))
+  "return function(a) return " .. string.rep("a", repstrings, "..") .. " end"))()
 
 local a, b = pcall(rep, longs)   -- call that function
 
@@ -77,3 +78,4 @@ end   -- }
 print'OK'
 
 return 'a'
+end

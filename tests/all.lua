@@ -2,7 +2,7 @@
 -- $Id: tests/all.lua $
 -- See Copyright Notice in file lua.h
 
-local host = ...
+return function (host)
 local version = "Lua 5.5"
 if _VERSION ~= version then
   print("This test suite is for " .. version .. ", not for " .. _VERSION)
@@ -122,17 +122,18 @@ local Cstack = Cstacklevel()
 --
 local function report (n) print("\n***** FILE '"..n.."'*****") end
 local loadfile = host.compilefile
-local dofile = function (n, ...)
+local dofile = function (n, input, helper)
   showmem()
   local c = host.clock()
   print(string.format("time: %g (+%g)", c - initclock, c - lastclock))
   lastclock = c
   report(n)
   local f = assert(loadfile(n))
-  return f(host, ...)
+  if input then return f()(input, helper) end
+  return f()
 end
 
-dofile('main.lua')
+dofile('main.lua', host)
 
 -- trace GC cycles
 local tracegc = assert(loadfile('tracegc.lua'))()
@@ -140,38 +141,37 @@ tracegc.start()
 
 report"gc.lua"
 local f = assert(loadfile('gc.lua'))
-f(host)
+f()(host)
 
-dofile('db.lua')
-assert(dofile('calls.lua') == deep and deep)
+dofile('db.lua', host)
+assert(dofile('calls.lua', host) == deep and deep)
 deep = false
-assert(loadfile('strings.lua'))(host)
-assert(loadfile('literals.lua'))(host)
+assert(loadfile('strings.lua'))()(host)
+assert(loadfile('literals.lua'))()(host)
 dofile('tpack.lua')
 assert(dofile('attrib.lua') == 27)
 dofile('gengc.lua')
-assert(dofile('locals.lua', tracegc) == 5)
-dofile('constructs.lua')
-dofile('code.lua')
+assert(dofile('locals.lua', host, tracegc) == 5)
+dofile('constructs.lua', host)
+dofile('code.lua', host)
 if not _soft then
   report('big.lua')
-  assert(assert(loadfile('big.lua'))(host) == 'a')
+  assert(assert(loadfile('big.lua'))()(host) == 'a')
 end
-dofile('cstack.lua', tracegc)
-dofile('nextvar.lua')
-dofile('pm.lua')
-dofile('utf8.lua')
-dofile('api.lua')
-dofile('memerr.lua')
+dofile('cstack.lua', host, tracegc)
+dofile('nextvar.lua', host)
+dofile('pm.lua', host)
+dofile('utf8.lua', host)
+dofile('api.lua', host)
+dofile('memerr.lua', host)
 assert(dofile('events.lua') == 12)
-dofile('vararg.lua')
 dofile('closure.lua')
-dofile('errors.lua')
-dofile('math.lua')
-dofile('sort.lua')
-dofile('bitwise.lua')
-assert(dofile('verybig.lua') == 10); collectgarbage()
-dofile('files.lua')
+dofile('errors.lua', host)
+dofile('math.lua', host)
+dofile('sort.lua', host)
+dofile('bitwise.lua', host)
+assert(dofile('verybig.lua', host) == 10); collectgarbage()
+dofile('files.lua', host)
 
 if #msgs > 0 then
   local m = table.concat(msgs, "\n  ")
@@ -236,3 +236,4 @@ if not usertests then
 end
 
 print("final OK !!!")
+end

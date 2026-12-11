@@ -1,15 +1,15 @@
 -- $Id: tests/pm.lua $
 -- See Copyright Notice in file lua.h
 
-local load = (...).compile
+return function (host)
+local load = host.compile
 
 -- UTF-8 file
 
 
 print('testing pattern matching')
 
-local function checkerror (msg, f, ...)
-  local s, err = pcall(f, ...)
+local function checkerror (msg, s, err)
   assert(not s and string.find(err, msg))
 end
 
@@ -251,11 +251,11 @@ assert(string.gsub("first second word", "%w+",
 assert(t[1] == "first" and t[2] == "second" and t[3] == nil)
 
 checkerror("invalid replacement value %(a table%)",
-            string.gsub, "alo", ".", {a = {}})
-checkerror("invalid capture index %%2", string.gsub, "alo", ".", "%2")
-checkerror("invalid capture index %%0", string.gsub, "alo", "(%0)", "a")
-checkerror("invalid capture index %%1", string.gsub, "alo", "(%1)", "a")
-checkerror("invalid use of '%%'", string.gsub, "alo", ".", "%x")
+            pcall(string.gsub, "alo", ".", {a = {}}))
+checkerror("invalid capture index %%2", pcall(string.gsub, "alo", ".", "%2"))
+checkerror("invalid capture index %%0", pcall(string.gsub, "alo", "(%0)", "a"))
+checkerror("invalid capture index %%1", pcall(string.gsub, "alo", "(%1)", "a"))
+checkerror("invalid use of '%%'", pcall(string.gsub, "alo", ".", "%x"))
 
 
 if not _soft then
@@ -448,4 +448,4 @@ do   -- test reuse of original string in gsub
 end
 
 print('OK')
-
+end

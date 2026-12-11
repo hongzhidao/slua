@@ -1,7 +1,8 @@
 -- $Id: tests/constructs.lua $
 -- See Copyright Notice in file lua.h
 
-local load = (...).compile
+return function (host)
+local load = host.compile
 
 ;;print "testing syntax";;
 
@@ -405,3 +406,4 @@ checkload("for x do", "expected")
 checkload("x:call", "expected")
 
 print'OK'
+end

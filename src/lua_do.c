@@ -535,14 +535,23 @@ l_sinline int precallC (lua_State *L, StkId func, unsigned status,
 }
 
 
+/* Fill missing Lua parameters and clear discarded stack slots before a
+** collector can see them as temporaries of the new frame. */
+static void adjustparams (lua_State *L, StkId next, StkId top) {
+  while (next < top)
+    setnilvalue2s(next++);
+  while (L->top.p > top)
+    setnilvalue2s(--L->top.p);
+  L->top.p = top;
+}
+
+
 /*
 ** Prepare a function for a tail call, building its call info on top
-** of the current call info. 'narg1' is the number of arguments plus 1
-** (so that it includes the function itself). Return the number of
-** results, if it was a C function, or -1 for a Lua function.
+** of the current call info. Return the number of results if it was
+** a C function, or -1 for a Lua function.
 */
-int lua_do_pretailcall (lua_State *L, CallInfo *ci, StkId func,
-                                    int narg1, int delta) {
+int lua_do_pretailcall (lua_State *L, CallInfo *ci, StkId func) {
   unsigned status = LUA_MULTRET + 1;
  retry:
   switch (ttypetag(s2v(func))) {
@@ -553,28 +562,24 @@ int lua_do_pretailcall (lua_State *L, CallInfo *ci, StkId func,
     case LUA_VLCL: {  /* Lua function */
       Proto *p = clLvalue(s2v(func))->p;
       int fsize = p->maxstacksize;  /* frame size */
-      int nfixparams = p->numparams;
-      int i;
-      checkstackp(L, fsize - delta, func);
-      ci->func.p -= delta;  /* restore 'func' (if vararg) */
-      for (i = 0; i < narg1; i++)  /* move down function and arguments */
-        setobjs2s(L, ci->func.p + i, func + i);
-      func = ci->func.p;  /* moved-down function */
-      for (; narg1 <= nfixparams; narg1++)
-        setnilvalue2s(func + narg1);  /* complete missing arguments */
-      ci->top.p = func + 1 + fsize;  /* top for new function */
+      StkId dest, paramtop;
+      checkstackp(L, fsize, func);
+      dest = ci->func.p;
+      paramtop = dest + 1 + p->numparams;
+      while (dest < paramtop && func < L->top.p)
+        setobjs2s(L, dest++, func++);  /* move down function and parameters */
+      adjustparams(L, dest, paramtop);
+      ci->top.p = ci->func.p + 1 + fsize;  /* top for new function */
       lua_assert(ci->top.p <= L->stack_last.p);
       ci->u.l.savedpc = p->code;  /* starting point */
       /* set CIST_CCMT field and tail-call bit in callstatus */
       ci->callstatus =
         (ci->callstatus & ~MAX_CCMT) | (status & MAX_CCMT) | CIST_TAIL;
-      L->top.p = func + narg1;  /* set top */
       return -1;
     }
     default: {  /* not a function */
       checkstackp(L, 1, func);  /* space for metamethod */
       status = tryfuncTM(L, func, status);  /* try '__call' metamethod */
-      narg1++;
       goto retry;  /* try again */
     }
   }
@@ -603,14 +608,12 @@ CallInfo *lua_do_precall (lua_State *L, StkId func, int nresults) {
     case LUA_VLCL: {  /* Lua function */
       CallInfo *ci;
       Proto *p = clLvalue(s2v(func))->p;
-      int narg = cast_int(L->top.p - func) - 1;  /* number of real arguments */
       int nfixparams = p->numparams;
       int fsize = p->maxstacksize;  /* frame size */
       checkstackp(L, fsize, func);
       L->ci = ci = prepCallInfo(L, func, status, func + 1 + fsize);
       ci->u.l.savedpc = p->code;  /* starting point */
-      for (; narg < nfixparams; narg++)
-        setnilvalue2s(L->top.p++);  /* complete missing arguments */
+      adjustparams(L, L->top.p, func + 1 + nfixparams);
       lua_assert(ci->top.p <= L->stack_last.p);
       return ci;
     }

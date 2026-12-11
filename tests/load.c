@@ -150,8 +150,9 @@ static void checkglobals (lua_State *L) {
 
   /* Compiled functions follow the registry slot, without consulting __index. */
   assert(luaL_loadstring(L, "binding = binding + 1; return binding") == LUA_OK);
-  assert(luaL_loadstring(L, "local old = ...; "
-    "return setmetatable({binding = 9}, {__index = old})") == LUA_OK);
+  assert(luaL_loadstring(L, "return function(old) "
+    "return setmetatable({binding = 9}, {__index = old}) end") == LUA_OK);
+  lua_call(L, 0, 1);
   lua_pushglobaltable(L);
   lua_call(L, 1, 1);
   lua_rawseti(L, LUA_REGISTRYINDEX, LUA_RIDX_GLOBALS);

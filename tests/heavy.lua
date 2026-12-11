@@ -1,7 +1,7 @@
 -- $Id: tests/heavy.lua,v $
 -- See Copyright Notice in file lua.h
 
-local host = ...
+return function (host)
 
 local function teststring ()
   print("creating a string too long")
@@ -87,3 +87,4 @@ end
 toomanyidx()
 
 print "OK"
+end

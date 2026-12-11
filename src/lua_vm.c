@@ -1136,8 +1136,7 @@ static l_noret interruptvm (lua_State *L, CallInfo *ci, const Instruction *pc) {
 
 #define vmfetch() { \
   i = *(pc++); \
-  if (l_unlikely(interruptpending(L)) && GET_OPCODE(i) != OP_VARARGPREP) \
-    interruptvm(L, ci, pc);  /* let vararg frames finish initialization */ \
+  if (l_unlikely(interruptpending(L))) interruptvm(L, ci, pc); \
 }
 
 #define vmdispatch(o)	switch(o)
@@ -1682,23 +1681,18 @@ void lua_vm_execute (lua_State *L, CallInfo *ci) {
         StkId ra = RA(i);
         int b = GETARG_B(i);  /* number of arguments + 1 (function) */
         int n;  /* number of results when calling a C function */
-        int nparams1 = GETARG_C(i);
-        /* delta is virtual 'func' - real 'func' (vararg functions) */
-        int delta = (nparams1) ? ci->u.l.nextraargs + nparams1 : 0;
         if (b != 0)
           L->top.p = ra + b;
-        else  /* previous instruction set top */
-          b = cast_int(L->top.p - ra);
+        /* else previous instruction set top */
         savepc(ci);  /* several calls here can raise errors */
         if (TESTARG_k(i)) {
           lua_func_closeupval(L, base);  /* close upvalues from current call */
           lua_assert(L->tbclist.p < base);  /* no pending tbc variables */
           lua_assert(base == ci->func.p + 1);
         }
-        if ((n = lua_do_pretailcall(L, ci, ra, b, delta)) < 0)  /* Lua function? */
+        if ((n = lua_do_pretailcall(L, ci, ra)) < 0)  /* Lua function? */
           goto startfunc;  /* execute the callee */
         else {  /* C function? */
-          ci->func.p -= delta;  /* restore 'func' (if vararg) */
           lua_do_poscall(L, ci, n);  /* finish caller */
           goto ret;  /* caller returns after the tail call */
         }
@@ -1706,7 +1700,6 @@ void lua_vm_execute (lua_State *L, CallInfo *ci) {
       vmcase(OP_RETURN) {
         StkId ra = RA(i);
         int n = GETARG_B(i) - 1;  /* number of results */
-        int nparams1 = GETARG_C(i);
         if (n < 0)  /* not fixed? */
           n = cast_int(L->top.p - ra);  /* get what is available */
         savepc(ci);
@@ -1718,8 +1711,6 @@ void lua_vm_execute (lua_State *L, CallInfo *ci) {
           updatebase(ci);
           ra = RA(i);
         }
-        if (nparams1)  /* vararg function? */
-          ci->func.p -= ci->u.l.nextraargs + nparams1;
         L->top.p = ra + n;  /* set call for 'lua_do_poscall' */
         lua_do_poscall(L, ci, n);
         goto ret;
@@ -1841,19 +1832,6 @@ void lua_vm_execute (lua_State *L, CallInfo *ci) {
         checkGC(L, ra + 1);
         vmbreak;
       }
-      vmcase(OP_VARARG) {
-        StkId ra = RA(i);
-        int n = GETARG_C(i) - 1;  /* required results (-1 means all) */
-        int vatab = GETARG_k(i) ? GETARG_B(i) : -1;
-        Protect(lua_tm_getvarargs(L, ci, ra, n, vatab));
-        vmbreak;
-      }
-      vmcase(OP_GETVARG) {
-        StkId ra = RA(i);
-        TValue *rc = vRC(i);
-        lua_tm_getvararg(ci, ra, rc);
-        vmbreak;
-      }
       vmcase(OP_GETGLOBAL) {
         TValue *ra = vRA(i);
         int index = globalindex(i, &pc);
@@ -1869,10 +1847,6 @@ void lua_vm_execute (lua_State *L, CallInfo *ci) {
         Protect(lua_table_set(L, globals, &k[index], ra));
         invalidateTMcache(globals);
         lua_gc_barrierback(L, obj2gco(globals), vRA(i));
-        vmbreak;
-      }
-      vmcase(OP_VARARGPREP) {
-        ProtectNT(lua_tm_adjustvarargs(L, ci, cl->p));
         vmbreak;
       }
       vmcase(OP_EXTRAARG) {

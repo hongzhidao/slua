@@ -1,7 +1,8 @@
 -- $Id: tests/code.lua $
 -- See Copyright Notice in file lua.h
 
-local load = (...).compile
+return function (host)
+local load = host.compile
 
 if not T then
   (Message or print)('\n >>> testC not active: skipping opcode tests <<<\n')
@@ -87,24 +88,23 @@ checkKlist(foo, {1, 1.0, 2, 2.0, 0, 0.0})
 
 -- testing opcodes
 
--- check that 'f' opcodes match '...'
-local function check (f, ...)
-  local arg = {...}
+-- check that the opcodes of 'f' match the expected sequence
+local function check (f, expected)
   local c = T.listcode(f)
-  for i=1, #arg do
+  for i=1, #expected do
     local opcode = string.match(c[i], "%u%w+")
-    -- print(arg[i], opcode)
-    assert(arg[i] == opcode)
+    -- print(expected[i], opcode)
+    assert(expected[i] == opcode)
   end
-  assert(c[#arg+2] == nil)
+  assert(c[#expected+2] == nil)
 end
 
 
--- check that 'f' opcodes match '...' and that 'f(p) == r'.
-local function checkR (f, p, r, ...)
+-- check that the opcodes of 'f' match the expected sequence and that 'f(p) == r'.
+local function checkR (f, p, r, expected)
   local r1 = f(p)
   assert(r == r1 and math.type(r) == math.type(r1))
-  check(f, ...)
+  check(f, expected)
 end
 
 
@@ -124,13 +124,13 @@ end
 -- some basic instructions
 check(function ()   -- function does not create upvalues
   (function () end){f()}
-end, 'CLOSURE', 'NEWTABLE', 'EXTRAARG', 'GETGLOBAL', 'CALL',
-     'SETLIST', 'CALL', 'RETURN0')
+end, {'CLOSURE', 'NEWTABLE', 'EXTRAARG', 'GETGLOBAL', 'CALL',
+     'SETLIST', 'CALL', 'RETURN0'})
 
 check(function (x)   -- function creates upvalues
   (function () return x end){f()}
-end, 'CLOSURE', 'NEWTABLE', 'EXTRAARG', 'GETGLOBAL', 'CALL',
-     'SETLIST', 'CALL', 'RETURN')
+end, {'CLOSURE', 'NEWTABLE', 'EXTRAARG', 'GETGLOBAL', 'CALL',
+     'SETLIST', 'CALL', 'RETURN'})
 
 
 -- sequence of LOADNILs
@@ -140,12 +140,12 @@ check(function ()
   local d; local e;
   local f,g,h;
   d = nil; d=nil; b=nil; a=kNil; c=nil;
-end, 'LOADNIL', 'RETURN0')
+end, {'LOADNIL', 'RETURN0'})
 
 check(function ()
   local a,b,c,d = 1,1,1,1
   d=nil;c=nil;b=nil;a=nil
-end, 'LOADI', 'LOADI', 'LOADI', 'LOADI', 'LOADNIL', 'RETURN0')
+end, {'LOADI', 'LOADI', 'LOADI', 'LOADI', 'LOADNIL', 'RETURN0'})
 
 do
   local a,b,c,d = 1,1,1,1
@@ -155,29 +155,29 @@ end
 
 
 -- single return
-check (function (a,b,c) return a end, 'RETURN1')
+check (function (a,b,c) return a end, {'RETURN1'})
 
 
 -- infinite loops
 check(function () while kTrue do local a = -1 end end,
-'LOADI', 'JMP', 'RETURN0')
+{'LOADI', 'JMP', 'RETURN0'})
 
 check(function () while 1 do local a = -1 end end,
-'LOADI', 'JMP', 'RETURN0')
+{'LOADI', 'JMP', 'RETURN0'})
 
 check(function () repeat local x = 1 until true end,
-'LOADI', 'RETURN0')
+{'LOADI', 'RETURN0'})
 
 
 -- concat optimization
 check(function (a,b,c,d) return a..b..c..d end,
-  'MOVE', 'MOVE', 'MOVE', 'MOVE', 'CONCAT', 'RETURN1')
+  {'MOVE', 'MOVE', 'MOVE', 'MOVE', 'CONCAT', 'RETURN1'})
 
 -- not
-check(function () return not not nil end, 'LOADFALSE', 'RETURN1')
-check(function () return not not kFalse end, 'LOADFALSE', 'RETURN1')
-check(function () return not not true end, 'LOADTRUE', 'RETURN1')
-check(function () return not not k3 end, 'LOADTRUE', 'RETURN1')
+check(function () return not not nil end, {'LOADFALSE', 'RETURN1'})
+check(function () return not not kFalse end, {'LOADFALSE', 'RETURN1'})
+check(function () return not not true end, {'LOADTRUE', 'RETURN1'})
+check(function () return not not k3 end, {'LOADTRUE', 'RETURN1'})
 
 -- direct access to locals
 check(function ()
@@ -185,10 +185,10 @@ check(function ()
   a = b*a
   c.x, a[b] = -((a + d/b - a[b]) ^ a.x), b
 end,
-  'LOADNIL',
+  {'LOADNIL',
   'MUL', 'MMBIN',
   'DIV', 'MMBIN', 'ADD', 'MMBIN', 'GETTABLE', 'SUB', 'MMBIN',
-  'GETFIELD', 'POW', 'MMBIN', 'UNM', 'SETTABLE', 'SETFIELD', 'RETURN0')
+  'GETFIELD', 'POW', 'MMBIN', 'UNM', 'SETTABLE', 'SETFIELD', 'RETURN0'})
 
 
 -- direct access to constants
@@ -199,7 +199,7 @@ check(function ()
   a.x = b
   a[b] = 'x'
 end,
-  'LOADNIL', 'SETFIELD', 'SETFIELD', 'SETTABLE', 'RETURN0')
+  {'LOADNIL', 'SETFIELD', 'SETFIELD', 'SETTABLE', 'RETURN0'})
 
 -- "get/set table" with numeric indices
 check(function (a)
@@ -208,9 +208,9 @@ check(function (a)
   a[k255] = a[256]
   a[256] = 5
 end,
-  'GETI', 'SETI',
+  {'GETI', 'SETI',
   'LOADI', 'GETTABLE', 'SETI',
-  'LOADI', 'SETTABLE',  'RETURN0')
+  'LOADI', 'SETTABLE',  'RETURN0'})
 
 check(function ()
   local a,b
@@ -218,73 +218,73 @@ check(function ()
   b = a/a
   b = 5-4
 end,
-  'LOADNIL', 'SUB', 'MMBIN', 'DIV', 'MMBIN', 'LOADI', 'RETURN0')
+  {'LOADNIL', 'SUB', 'MMBIN', 'DIV', 'MMBIN', 'LOADI', 'RETURN0'})
 
 check(function ()
   local a,b
   a[kTrue] = false
 end,
-  'LOADNIL', 'LOADTRUE', 'SETTABLE', 'RETURN0')
+  {'LOADNIL', 'LOADTRUE', 'SETTABLE', 'RETURN0'})
 
 
 -- equalities
 checkR(function (a) if a == 1 then return 2 end end, 1, 2,
-  'EQI', 'JMP', 'LOADI', 'RETURN1')
+  {'EQI', 'JMP', 'LOADI', 'RETURN1'})
 
 checkR(function (a) if -4.0 == a then return 2 end end, -4, 2,
-  'EQI', 'JMP', 'LOADI', 'RETURN1')
+  {'EQI', 'JMP', 'LOADI', 'RETURN1'})
 
 checkR(function (a) if a == "hi" then return 2 end end, 10, nil,
-  'EQK', 'JMP', 'LOADI', 'RETURN1')
+  {'EQK', 'JMP', 'LOADI', 'RETURN1'})
 
 checkR(function (a) if a == 10000 then return 2 end end, 1, nil,
-  'EQK', 'JMP', 'LOADI', 'RETURN1')   -- number too large
+  {'EQK', 'JMP', 'LOADI', 'RETURN1'})   -- number too large
 
 checkR(function (a) if -10000 == a then return 2 end end, -10000, 2,
-  'EQK', 'JMP', 'LOADI', 'RETURN1')   -- number too large
+  {'EQK', 'JMP', 'LOADI', 'RETURN1'})   -- number too large
 
 -- comparisons
 
 checkR(function (a) if -10 <= a then return 2 end end, -10, 2,
-  'GEI', 'JMP', 'LOADI', 'RETURN1')
+  {'GEI', 'JMP', 'LOADI', 'RETURN1'})
 
 checkR(function (a) if 128.0 > a then return 2 end end, 129, nil,
-  'LTI', 'JMP', 'LOADI', 'RETURN1')
+  {'LTI', 'JMP', 'LOADI', 'RETURN1'})
 
 checkR(function (a) if -127.0 < a then return 2 end end, -127, nil,
-  'GTI', 'JMP', 'LOADI', 'RETURN1')
+  {'GTI', 'JMP', 'LOADI', 'RETURN1'})
 
 checkR(function (a) if 10 < a then return 2 end end, 11, 2,
-  'GTI', 'JMP', 'LOADI', 'RETURN1')
+  {'GTI', 'JMP', 'LOADI', 'RETURN1'})
 
 checkR(function (a) if 129 < a then return 2 end end, 130, 2,
-  'LOADI', 'LT', 'JMP', 'LOADI', 'RETURN1')
+  {'LOADI', 'LT', 'JMP', 'LOADI', 'RETURN1'})
 
 checkR(function (a) if a >= 23.0 then return 2 end end, 25, 2,
-  'GEI', 'JMP', 'LOADI', 'RETURN1')
+  {'GEI', 'JMP', 'LOADI', 'RETURN1'})
 
 checkR(function (a) if a >= 23.1 then return 2 end end, 0, nil,
-  'LOADK', 'LE', 'JMP', 'LOADI', 'RETURN1')
+  {'LOADK', 'LE', 'JMP', 'LOADI', 'RETURN1'})
 
 checkR(function (a) if a > 2300.0 then return 2 end end, 0, nil,
-  'LOADF', 'LT', 'JMP', 'LOADI', 'RETURN1')
+  {'LOADF', 'LT', 'JMP', 'LOADI', 'RETURN1'})
 
 
 -- constant folding
 local function checkK (func, val)
-  check(func, 'LOADK', 'RETURN1')
+  check(func, {'LOADK', 'RETURN1'})
   checkKlist(func, {val})
   assert(func() == val)
 end
 
 local function checkI (func, val)
-  check(func, 'LOADI', 'RETURN1')
+  check(func, {'LOADI', 'RETURN1'})
   checkKlist(func, {})
   assert(func() == val)
 end
 
 local function checkF (func, val)
-  check(func, 'LOADF', 'RETURN1')
+  check(func, {'LOADF', 'RETURN1'})
   checkKlist(func, {})
   assert(func() == val)
 end
@@ -323,58 +323,58 @@ checkK(function () return -(border + 1) end, -(sbx + 1.0))
 
 
 -- immediate operands
-checkR(function (x) return x + k1 end, 10, 11, 'ADDI', 'MMBINI', 'RETURN1')
-checkR(function (x) return x - 127 end, 10, -117, 'ADDI', 'MMBINI', 'RETURN1')
+checkR(function (x) return x + k1 end, 10, 11, {'ADDI', 'MMBINI', 'RETURN1'})
+checkR(function (x) return x - 127 end, 10, -117, {'ADDI', 'MMBINI', 'RETURN1'})
 checkR(function (x) return 128 + x end, 0.0, 128.0,
-         'ADDI', 'MMBINI', 'RETURN1')
+         {'ADDI', 'MMBINI', 'RETURN1'})
 checkR(function (x) return x * -127 end, -1.0, 127.0,
-         'MULK', 'MMBINK', 'RETURN1')
-checkR(function (x) return 20 * x end, 2, 40, 'MULK', 'MMBINK', 'RETURN1')
-checkR(function (x) return x ^ -2 end, 2, 0.25, 'POWK', 'MMBINK', 'RETURN1')
-checkR(function (x) return x / 40 end, 40, 1.0, 'DIVK', 'MMBINK', 'RETURN1')
+         {'MULK', 'MMBINK', 'RETURN1'})
+checkR(function (x) return 20 * x end, 2, 40, {'MULK', 'MMBINK', 'RETURN1'})
+checkR(function (x) return x ^ -2 end, 2, 0.25, {'POWK', 'MMBINK', 'RETURN1'})
+checkR(function (x) return x / 40 end, 40, 1.0, {'DIVK', 'MMBINK', 'RETURN1'})
 checkR(function (x) return x // 1 end, 10.0, 10.0,
-         'IDIVK', 'MMBINK', 'RETURN1')
+         {'IDIVK', 'MMBINK', 'RETURN1'})
 checkR(function (x) return x % (100 - 10) end, 91, 1,
-         'MODK', 'MMBINK', 'RETURN1')
-checkR(function (x) return k1 << x end, 3, 8, 'SHLI', 'MMBINI', 'RETURN1')
-checkR(function (x) return x << 127 end, 10, 0, 'SHRI', 'MMBINI', 'RETURN1')
-checkR(function (x) return x << -127 end, 10, 0, 'SHRI', 'MMBINI', 'RETURN1')
-checkR(function (x) return x >> 128 end, 8, 0, 'SHRI', 'MMBINI', 'RETURN1')
-checkR(function (x) return x >> -127 end, 8, 0, 'SHRI', 'MMBINI', 'RETURN1')
-checkR(function (x) return x & 1 end, 9, 1, 'BANDK', 'MMBINK', 'RETURN1')
-checkR(function (x) return 10 | x end, 1, 11, 'BORK', 'MMBINK', 'RETURN1')
-checkR(function (x) return -10 ~ x end, -1, 9, 'BXORK', 'MMBINK', 'RETURN1')
+         {'MODK', 'MMBINK', 'RETURN1'})
+checkR(function (x) return k1 << x end, 3, 8, {'SHLI', 'MMBINI', 'RETURN1'})
+checkR(function (x) return x << 127 end, 10, 0, {'SHRI', 'MMBINI', 'RETURN1'})
+checkR(function (x) return x << -127 end, 10, 0, {'SHRI', 'MMBINI', 'RETURN1'})
+checkR(function (x) return x >> 128 end, 8, 0, {'SHRI', 'MMBINI', 'RETURN1'})
+checkR(function (x) return x >> -127 end, 8, 0, {'SHRI', 'MMBINI', 'RETURN1'})
+checkR(function (x) return x & 1 end, 9, 1, {'BANDK', 'MMBINK', 'RETURN1'})
+checkR(function (x) return 10 | x end, 1, 11, {'BORK', 'MMBINK', 'RETURN1'})
+checkR(function (x) return -10 ~ x end, -1, 9, {'BXORK', 'MMBINK', 'RETURN1'})
 
 -- K operands in arithmetic operations
-checkR(function (x) return x + 0.0 end, 1, 1.0, 'ADDK', 'MMBINK', 'RETURN1')
+checkR(function (x) return x + 0.0 end, 1, 1.0, {'ADDK', 'MMBINK', 'RETURN1'})
 --  check(function (x) return 128 + x end, 'ADDK', 'MMBINK', 'RETURN1')
 checkR(function (x) return x * -10000 end, 2, -20000,
-         'MULK', 'MMBINK', 'RETURN1')
+         {'MULK', 'MMBINK', 'RETURN1'})
 --  check(function (x) return 20 * x end, 'MULK', 'MMBINK', 'RETURN1')
-checkR(function (x) return x ^ 0.5 end, 4, 2.0, 'POWK', 'MMBINK', 'RETURN1')
-checkR(function (x) return x / 2.0 end, 4, 2.0, 'DIVK', 'MMBINK', 'RETURN1')
+checkR(function (x) return x ^ 0.5 end, 4, 2.0, {'POWK', 'MMBINK', 'RETURN1'})
+checkR(function (x) return x / 2.0 end, 4, 2.0, {'DIVK', 'MMBINK', 'RETURN1'})
 checkR(function (x) return x // 10000 end, 10000, 1,
-         'IDIVK', 'MMBINK', 'RETURN1')
+         {'IDIVK', 'MMBINK', 'RETURN1'})
 checkR(function (x) return x % (100.0 - 10) end, 91, 1.0,
-         'MODK', 'MMBINK', 'RETURN1')
+         {'MODK', 'MMBINK', 'RETURN1'})
 
 -- no foldings (and immediate operands)
-check(function () return -0.0 end, 'LOADF', 'UNM', 'RETURN1')
-check(function () return k3/0 end, 'LOADI', 'DIVK', 'MMBINK', 'RETURN1')
-check(function () return 0%0 end, 'LOADI', 'MODK', 'MMBINK', 'RETURN1')
-check(function () return -4//0 end, 'LOADI', 'IDIVK', 'MMBINK', 'RETURN1')
-check(function (x) return x >> 2.0 end, 'LOADF', 'SHR', 'MMBIN', 'RETURN1')
-check(function (x) return x << 128 end, 'LOADI', 'SHL', 'MMBIN', 'RETURN1')
-check(function (x) return x & 2.0 end, 'LOADF', 'BAND', 'MMBIN', 'RETURN1')
+check(function () return -0.0 end, {'LOADF', 'UNM', 'RETURN1'})
+check(function () return k3/0 end, {'LOADI', 'DIVK', 'MMBINK', 'RETURN1'})
+check(function () return 0%0 end, {'LOADI', 'MODK', 'MMBINK', 'RETURN1'})
+check(function () return -4//0 end, {'LOADI', 'IDIVK', 'MMBINK', 'RETURN1'})
+check(function (x) return x >> 2.0 end, {'LOADF', 'SHR', 'MMBIN', 'RETURN1'})
+check(function (x) return x << 128 end, {'LOADI', 'SHL', 'MMBIN', 'RETURN1'})
+check(function (x) return x & 2.0 end, {'LOADF', 'BAND', 'MMBIN', 'RETURN1'})
 
 -- basic 'for' loops
 check(function () for i = -10, 10.5 do end end,
-'LOADI', 'LOADK', 'LOADI', 'FORPREP', 'FORLOOP', 'RETURN0')
+{'LOADI', 'LOADK', 'LOADI', 'FORPREP', 'FORLOOP', 'RETURN0'})
 check(function () for i = 0xfffffff, 10.0, 1 do end end,
-'LOADK', 'LOADF', 'LOADI', 'FORPREP', 'FORLOOP', 'RETURN0')
+{'LOADK', 'LOADF', 'LOADI', 'FORPREP', 'FORLOOP', 'RETURN0'})
 
 -- bug in constant folding for 5.1
-check(function () return -nil end, 'LOADNIL', 'UNM', 'RETURN1')
+check(function () return -nil end, {'LOADNIL', 'UNM', 'RETURN1'})
 
 
 check(function ()
@@ -384,12 +384,12 @@ check(function ()
   a, b = c, a
   a = a
 end,
-  'LOADNIL',
+  {'LOADNIL',
   'MOVE', 'MOVE', 'SETTABLE',
   'MOVE', 'MOVE', 'MOVE', 'SETTABLE',
   'MOVE', 'MOVE', 'MOVE',
   -- no code for a = a
-  'RETURN0')
+  'RETURN0'})
 
 
 -- x == nil , x ~= nil
@@ -401,10 +401,10 @@ end,
 
 do   -- tests for table access in upvalues
   local t
-  check(function () t[kx] = t.y end, 'GETTABUP', 'SETTABUP')
+  check(function () t[kx] = t.y end, {'GETTABUP', 'SETTABUP'})
   check(function (a) t[a()] = t[a()] end,
-  'MOVE', 'CALL', 'GETUPVAL', 'MOVE', 'CALL',
-  'GETUPVAL', 'GETTABLE', 'SETTABLE')
+  {'MOVE', 'CALL', 'GETUPVAL', 'MOVE', 'CALL',
+  'GETUPVAL', 'GETTABLE', 'SETTABLE'})
 end
 
 -- de morgan
@@ -420,7 +420,7 @@ check(function (a, b)
           if b then break else a = a + 1 end
         end
       end,
-'TEST', 'JMP', 'TEST', 'JMP', 'JMP', 'JMP', 'ADDI', 'MMBINI', 'JMP', 'RETURN0')
+{'TEST', 'JMP', 'TEST', 'JMP', 'JMP', 'JMP', 'ADDI', 'MMBINI', 'JMP', 'RETURN0'})
 
 check(function ()
         while true do
@@ -428,7 +428,7 @@ check(function ()
           local x <close> = nil
           break   -- must close
         end
-      end, 'JMP', 'LOADNIL', 'TBC', 'CLOSE', 'JMP', 'CLOSE', 'JMP', 'RETURN')
+      end, {'JMP', 'LOADNIL', 'TBC', 'CLOSE', 'JMP', 'CLOSE', 'JMP', 'RETURN'})
 
 checkequal(function () return 6 or true or nil end,
            function () return k6 or kTrue or kNil end)
@@ -457,12 +457,12 @@ end
 
 
 do   -- check number of available registers
-  -- 1 register for local + 1 for function + 252 arguments
+  -- 1 register for local + 1 for function + 253 arguments
   local source = "local a; return a(" .. string.rep("a, ", 252) .. "a)"
   local prog = T.listcode(assert(load(source)))
   -- maximum valid register is 254
   for i = 1, 254 do
-    assert(string.find(prog[2 + i], "MOVE%s*" .. i))
+    assert(string.find(prog[1 + i], "MOVE%s*" .. i))
   end
   -- one more argument would need register #255 (but that is reserved)
   source = "local a; return a(" .. string.rep("a, ", 253) .. "a)"
@@ -498,4 +498,5 @@ do   print("testing code for integer limits")
 end
 
 print 'OK'
+end
 

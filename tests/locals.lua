@@ -1,11 +1,11 @@
 -- $Id: tests/locals.lua $
 -- See Copyright Notice in file lua.h
 
+return function (host, tracegc)
 print('testing local variables and environments')
 
 local debug = debug
 
-local host, tracegc = ...
 local load = host.compile
 tracegc = tracegc or assert(host.compilefile("tracegc.lua"))()
 
@@ -86,7 +86,7 @@ do
   assert(print == original)
 end
 
-local c = {}; local f = load("local t = ...; t.a = 3")
+local c = {}; local f = assert(load("return function(t) t.a = 3 end"))()
 assert(c.a == nil)
 f(c)
 assert(c.a == 3)
@@ -277,12 +277,11 @@ end
 
 
 do  -- testing presence of second argument
-  local function foo (howtoclose, obj, n)
+  local function foo (howtoclose, obj)
     local ca   -- copy of 'a' visible inside its close metamethod
     do
-      local a <close> = func2close(function (...t)
-        assert(select("#", ...) == n)
-        assert(t.n == n and t[1] == ca and (t.n < 2 or t[2] == obj))
+      local a <close> = func2close(function (self, err)
+        assert(self == ca and err == (howtoclose == "err" and obj or nil))
         ca = 15   -- final value to be returned if howtoclose=="scope"
       end)
       ca = a
@@ -293,10 +292,10 @@ do  -- testing presence of second argument
     return ca   -- ca now should be 15
   end
   -- with no errors, closing methods receive no extra argument
-  assert(foo("scope", nil, 1) == 15)  -- close by end of scope
-  assert(foo("ret", 32, 1) == 32)     -- close by return
+  assert(foo("scope", nil) == 15)  -- close by end of scope
+  assert(foo("ret", 32) == 32)     -- close by return
   -- with errors, they do
-  local st, msg = pcall(foo, "err", 23, 2)   -- close by error
+  local st, msg = pcall(foo, "err", 23)   -- close by error
   assert(not st and msg == 23)
 end
 
@@ -480,7 +479,7 @@ do print("testing errors in __close")
   assert(string.find(msg, "@x1"))
 
   -- error leaving a block
-  local function foo (...)
+  local function foo ()
     do
       local x1 <close> =
         func2close(function (self, msg)
@@ -500,8 +499,8 @@ do print("testing errors in __close")
   local st, msg = xpcall(foo, debug.traceback)
   assert(string.match(msg, "^[^ ]* @Y"))
 
-  -- error in toclose in vararg function
-  local function foo (...)
+  -- error closing a local on return
+  local function foo ()
     local x123 <close> = func2close(function () error("@x123") end)
   end
 
@@ -814,4 +813,4 @@ print('OK')
 return 5,f
 
 end   -- }
-
+end

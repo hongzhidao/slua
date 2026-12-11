@@ -38,7 +38,6 @@ $NAME/strings.lua  \
 $NAME/tpack.lua  \
 $NAME/tracegc.lua  \
 $NAME/utf8.lua  \
-$NAME/vararg.lua  \
 $NAME/verybig.lua  \
 $NAME/ltests/lua_tests.h \
 $NAME/ltests/lua_tests.c

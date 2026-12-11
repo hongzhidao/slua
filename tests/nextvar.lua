@@ -1,12 +1,12 @@
 -- $Id: tests/nextvar.lua $
 -- See Copyright Notice in file lua.h
 
-local load = (...).compile
+return function (host)
+local load = host.compile
 
 print('testing tables, next, and for')
 
-local function checkerror (msg, f, ...)
-  local s, err = pcall(f, ...)
+local function checkerror (msg, s, err)
   assert(not s and string.find(err, msg))
 end
 
@@ -306,19 +306,18 @@ do
 end
 
 
--- size tests for vararg
+-- size tests for constructors with multiple results
 lim = 35
-local function foo (n, ...)
-  local arg = {...}
+local function foo (n, a)
+  local arg = {table.unpack(a)}
   check(arg, n, 0)
-  assert(select('#', ...) == n)
   arg[n+1] = true
   check(arg, mp2(n+1), 0)
   arg.x = true
   check(arg, mp2(n+1), 1)
 end
 local a = {}
-for i=1,lim do a[i] = true; foo(i, table.unpack(a)) end
+for i=1,lim do a[i] = true; foo(i, a) end
 
 end  --]
 
@@ -395,11 +394,11 @@ entries["xxx"] = 1
 assert(entries.xxx==find("xxx"))
 
 -- invalid key to 'next'
-checkerror("invalid key", next, {10,20}, 3)
+checkerror("invalid key", pcall(next, {10,20}, 3))
 
 -- both 'pairs' and 'ipairs' need an argument
-checkerror("bad argument", pairs)
-checkerror("bad argument", ipairs)
+checkerror("bad argument", pcall(pairs))
+checkerror("bad argument", pcall(ipairs))
 
 print('+')
 
@@ -663,17 +662,17 @@ else --[
   local tab = {10, 20, 30}
   local mt = {}
   local u = T.newuserdata(0)
-  checkerror("table expected", table.insert, u, 40)
-  checkerror("table expected", table.remove, u)
+  checkerror("table expected", pcall(table.insert, u, 40))
+  checkerror("table expected", pcall(table.remove, u))
   T.setmetatable(u, mt)
-  checkerror("table expected", table.insert, u, 40)
-  checkerror("table expected", table.remove, u)
+  checkerror("table expected", pcall(table.insert, u, 40))
+  checkerror("table expected", pcall(table.remove, u))
   mt.__index = tab
-  checkerror("table expected", table.insert, u, 40)
-  checkerror("table expected", table.remove, u)
+  checkerror("table expected", pcall(table.insert, u, 40))
+  checkerror("table expected", pcall(table.remove, u))
   mt.__newindex = tab
-  checkerror("table expected", table.insert, u, 40)
-  checkerror("table expected", table.remove, u)
+  checkerror("table expected", pcall(table.insert, u, 40))
+  checkerror("table expected", pcall(table.remove, u))
   mt.__len = function () return #tab end
   table.insert(u, 40)
   assert(#u == 4 and #tab == 4 and u[4] == 40 and tab[4] == 40)
@@ -860,17 +859,17 @@ do   -- testing other strange cases for numeric 'for'
 end
 
 
-checkerror("'for' step is zero", function ()
+checkerror("'for' step is zero", pcall(function ()
   for i = 1, 10, 0 do end
-end)
+end))
 
-checkerror("'for' step is zero", function ()
+checkerror("'for' step is zero", pcall(function ()
   for i = 1, -10, 0 do end
-end)
+end))
 
-checkerror("'for' step is zero", function ()
+checkerror("'for' step is zero", pcall(function ()
   for i = 1.0, -10, 0.0 do end
-end)
+end))
 
 do   -- numeric for steps from the value left by the body
   local saved = {}
@@ -907,9 +906,9 @@ do   -- numeric for steps from the value left by the body
   for i = 1, 5 do assert(i == 1); i = math.maxinteger end
   for i = 5, 1, -1 do assert(i == 5); i = math.mininteger end
   for i = 1, 2 do i = nil; break end   -- no step after break
-  checkerror("bad 'for' control variable", function ()
+  checkerror("bad 'for' control variable", pcall(function ()
     for i = 1, 2 do i = {} end
-  end)
+  end))
 end
 
 collectgarbage()
@@ -919,8 +918,7 @@ collectgarbage()
 
 local function f (n, p)
   local t = {}; for i=1,p do t[i] = i*10 end
-  return function (_, n, ...)
-           assert(select("#", ...) == 0)  -- no extra arguments
+  return function (_, n)
            if n > 0 then
              n = n-1
              return n, table.unpack(t)
@@ -1000,3 +998,4 @@ assert(i == a.n)
 
 
 print"OK"
+end
