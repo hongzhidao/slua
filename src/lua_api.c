@@ -20,12 +20,11 @@
 #include "lua_func.h"
 #include "lua_gc.h"
 #include "lua_mem.h"
-#include "lua_value.h"
 #include "lua_parser.h"
 #include "lua_state.h"
 #include "lua_string.h"
 #include "lua_table.h"
-#include "lua_vm.h"
+#include "lua_value.h"
 
 
 
@@ -282,7 +281,7 @@ LUA_API int lua_isuserdata (lua_State *L, int idx) {
 LUA_API int lua_rawequal (lua_State *L, int index1, int index2) {
   const TValue *o1 = index2value(L, index1);
   const TValue *o2 = index2value(L, index2);
-  return (isvalid(L, o1) && isvalid(L, o2)) ? lua_vm_equalobj(o1, o2) : 0;
+  return (isvalid(L, o1) && isvalid(L, o2)) ? lua_value_equalobj(o1, o2) : 0;
 }
 
 
@@ -308,9 +307,9 @@ LUA_API int lua_compare (lua_State *L, int index1, int index2, int op) {
   o2 = index2value(L, index2);
   if (isvalid(L, o1) && isvalid(L, o2)) {
     switch (op) {
-      case LUA_OPEQ: i = lua_vm_equalobj(o1, o2); break;
-      case LUA_OPLT: i = lua_vm_lessthan(L, o1, o2); break;
-      case LUA_OPLE: i = lua_vm_lessequal(L, o1, o2); break;
+      case LUA_OPEQ: i = lua_value_equalobj(o1, o2); break;
+      case LUA_OPLT: i = lua_value_lessthan(L, o1, o2); break;
+      case LUA_OPLE: i = lua_value_lessequal(L, o1, o2); break;
       default: api_check(L, 0, "invalid option");
     }
   }
@@ -639,7 +638,7 @@ static int auxgetstr (lua_State *L, const TValue *t, const char *k) {
   TValue key;
   lu_byte tag;
   setsvalue(L, &key, lua_string_new(L, k));
-  tag = lua_vm_gettable(L, t, &key, s2v(L->top.p));
+  tag = lua_value_getindex(L, t, &key, s2v(L->top.p));
   api_incr_top(L);
   return novariant(tag);
 }
@@ -654,8 +653,8 @@ LUA_API int lua_getglobal (lua_State *L, const char *name) {
 
 LUA_API int lua_gettable (lua_State *L, int idx) {
   api_checkpop(L, 1);
-  return novariant(lua_vm_gettable(L, index2value(L, idx), s2v(L->top.p - 1),
-                                 s2v(L->top.p - 1)));
+  return novariant(lua_value_getindex(L, index2value(L, idx),
+                                      s2v(L->top.p - 1), s2v(L->top.p - 1)));
 }
 
 
@@ -668,7 +667,7 @@ lu_byte lua_stack_getitag (lua_State *L, int idx, lua_Integer n) {
   TValue key;
   lu_byte tag;
   setivalue(&key, n);
-  tag = lua_vm_gettable(L, index2value(L, idx), &key, s2v(L->top.p));
+  tag = lua_value_getindex(L, index2value(L, idx), &key, s2v(L->top.p));
   api_incr_top(L);
   return tag;
 }
@@ -786,7 +785,7 @@ static void auxsetstr (lua_State *L, const TValue *t, const char *k) {
   TString *str = lua_string_new(L, k);
   setsvalue2s(L, L->top.p, str);  /* anchor key across table growth */
   api_incr_top(L);
-  lua_vm_settable(L, t, s2v(L->top.p - 1), s2v(L->top.p - 2));
+  lua_value_setindex(L, t, s2v(L->top.p - 1), s2v(L->top.p - 2));
   L->top.p -= 2;
 }
 
@@ -801,7 +800,8 @@ LUA_API void lua_setglobal (lua_State *L, const char *name) {
 
 LUA_API void lua_settable (lua_State *L, int idx) {
   api_checkpop(L, 2);
-  lua_vm_settable(L, index2value(L, idx), s2v(L->top.p - 2), s2v(L->top.p - 1));
+  lua_value_setindex(L, index2value(L, idx), s2v(L->top.p - 2),
+                     s2v(L->top.p - 1));
   L->top.p -= 2;
 }
 
@@ -816,7 +816,7 @@ LUA_API void lua_seti (lua_State *L, int idx, lua_Integer n) {
   TValue key;
   api_checkpop(L, 1);
   setivalue(&key, n);
-  lua_vm_settable(L, index2value(L, idx), &key, s2v(L->top.p - 1));
+  lua_value_setindex(L, index2value(L, idx), &key, s2v(L->top.p - 1));
   L->top.p--;
 }
 
@@ -1090,7 +1090,7 @@ LUA_API int lua_next (lua_State *L, int idx) {
 LUA_API void lua_concat (lua_State *L, int n) {
   if (n > 0) {
     api_checkpop(L, n);
-    lua_vm_concat(L, n);
+    lua_value_concat(L, n);
     lua_gc_checkGC(L);
   }
   else {  /* nothing to concatenate */
@@ -1103,7 +1103,7 @@ LUA_API void lua_concat (lua_State *L, int n) {
 LUA_API void lua_len (lua_State *L, int idx) {
   TValue *t;
   t = index2value(L, idx);
-  lua_vm_objlen(L, L->top.p, t);
+  lua_value_objlen(L, L->top.p, t);
   api_incr_top(L);
 }
 

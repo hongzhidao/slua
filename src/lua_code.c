@@ -21,12 +21,11 @@
 #include "lua_debug.h"
 #include "lua_gc.h"
 #include "lua_mem.h"
-#include "lua_value.h"
 #include "lua_opcodes.h"
 #include "lua_parser.h"
 #include "lua_string.h"
 #include "lua_table.h"
-#include "lua_vm.h"
+#include "lua_value.h"
 
 
 /* (note that expressions VJMP also have jumps.) */
@@ -516,7 +515,7 @@ static int k2proto (FuncState *fs, TValue *key, TValue *v) {
   if (!tagisempty(tag)) {  /* is there an index there? */
     int k = cast_int(ivalue(&val));
     /* collisions can happen only for float keys */
-    lua_assert(ttisfloat(key) || lua_vm_equalobj(&f->k[k], v));
+    lua_assert(ttisfloat(key) || lua_value_equalobj(&f->k[k], v));
     return k;  /* reuse index */
   }
   else {  /* constant not found; create a new entry */
@@ -573,9 +572,9 @@ static int lua_code_numberK (FuncState *fs, lua_Number r) {
     const lua_Number k =  r * (1 + q);  /* key */
     lua_Integer ik;
     setfltvalue(&kv, k);  /* key as a TValue */
-    if (!lua_vm_flttointeger(k, &ik, F2Ieq)) {  /* not an integer value? */
+    if (!lua_value_flttointeger(k, &ik, F2Ieq)) {  /* not an integer value? */
       int n = k2proto(fs, &kv, &o);  /* use key */
-      if (lua_vm_equalobj(&fs->f->k[n], &o))  /* correct value? */
+      if (lua_value_equalobj(&fs->f->k[n], &o))  /* correct value? */
         return n;
     }
     /* else, either key is still an integer or there was a collision;
@@ -645,7 +644,7 @@ void lua_code_int (FuncState *fs, int reg, lua_Integer i) {
 
 static void lua_code_float (FuncState *fs, int reg, lua_Number f) {
   lua_Integer fi;
-  if (lua_vm_flttointeger(f, &fi, F2Ieq) && fitsBx(fi))
+  if (lua_value_flttointeger(f, &fi, F2Ieq) && fitsBx(fi))
     codeAsBx(fs, OP_LOADF, reg, cast_int(fi));
   else
     lua_code_codek(fs, reg, lua_code_numberK(fs, f));
@@ -1181,7 +1180,7 @@ static int isSCnumber (expdesc *e, int *pi) {
   lua_Integer i;
   if (e->k == VKINT)
     i = e->u.ival;
-  else if (e->k != VKFLT || !lua_vm_flttointeger(e->u.nval, &i, F2Ieq))
+  else if (e->k != VKFLT || !lua_value_flttointeger(e->u.nval, &i, F2Ieq))
     return 0;  /* not a number */
   if (!hasjumps(e) && fitsC(i)) {
     *pi = int2sC(cast_int(i));
@@ -1269,8 +1268,8 @@ static int validop (int op, TValue *v1, TValue *v2) {
     case LUA_OPBAND: case LUA_OPBOR: case LUA_OPBXOR:
     case LUA_OPSHL: case LUA_OPSHR: case LUA_OPBNOT: {  /* conversion errors */
       lua_Integer i;
-      return (lua_vm_tointegerns(v1, &i, LUA_FLOORN2I) &&
-              lua_vm_tointegerns(v2, &i, LUA_FLOORN2I));
+      return (lua_value_tointegerns(v1, &i, LUA_FLOORN2I) &&
+              lua_value_tointegerns(v2, &i, LUA_FLOORN2I));
     }
     case LUA_OPDIV: case LUA_OPIDIV: case LUA_OPMOD:  /* division by 0 */
       return (nvalue(v2) != 0);

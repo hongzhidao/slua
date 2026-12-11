@@ -20,12 +20,11 @@
 #include "lua_code.h"
 #include "lua_debug.h"
 #include "lua_func.h"
-#include "lua_value.h"
 #include "lua_opcodes.h"
 #include "lua_state.h"
 #include "lua_string.h"
 #include "lua_table.h"
-#include "lua_vm.h"
+#include "lua_value.h"
 
 
 
@@ -650,7 +649,7 @@ l_noret lua_debug_bitwiseerror (lua_State *L, const TValue *p1, const TValue *p2
   lua_Integer temp;
   if (!ttisnumber(p1) || !ttisnumber(p2))
     lua_debug_opinterror(L, p1, p2, "perform bitwise operation on");
-  if (!lua_vm_tointegerns(p1, &temp, LUA_FLOORN2I))
+  if (!lua_value_tointegerns(p1, &temp, LUA_FLOORN2I))
     p2 = p1;
   lua_debug_runerror(L, "number%s has no integer representation", varinfo(L, p2));
 }

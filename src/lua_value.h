@@ -1,6 +1,6 @@
 /*
 ** $Id: lua_value.h $
-** Type definitions for Lua objects
+** Lua value representation and operations
 ** See Copyright Notice in lua.h
 */
 
@@ -774,6 +774,112 @@ typedef struct Table {
   va_end(argp); \
   if (msg == NULL) lua_state_throw(L, LUA_ERRMEM);  /* only after 'va_end' */ }
 
+
+#if !defined(LUA_NOCVTN2S)
+#define cvt2str(o)	ttisnumber(o)
+#else
+#define cvt2str(o)	0	/* no conversion from numbers to strings */
+#endif
+
+
+#if !defined(LUA_NOCVTS2N)
+#define cvt2num(o)	ttisstring(o)
+#else
+#define cvt2num(o)	0	/* no conversion from strings to numbers */
+#endif
+
+
+/*
+** You can define LUA_FLOORN2I if you want to convert floats to integers
+** by flooring them (instead of raising an error if they are not
+** integral values)
+*/
+#if !defined(LUA_FLOORN2I)
+#define LUA_FLOORN2I		F2Ieq
+#endif
+
+
+/*
+** Rounding modes for float->integer coercion
+ */
+typedef enum {
+  F2Ieq,     /* no rounding; accepts only integral values */
+  F2Ifloor,  /* takes the floor of the number */
+  F2Iceil    /* takes the ceiling of the number */
+} F2Imod;
+
+
+/* convert an object to a float (including string coercion) */
+#define tonumber(o,n) \
+	(ttisfloat(o) ? (*(n) = fltvalue(o), 1) : lua_value_tonumber_(o,n))
+
+
+/* convert an object to a float (without string coercion) */
+#define tonumberns(o,n) \
+	(ttisfloat(o) ? ((n) = fltvalue(o), 1) : \
+	(ttisinteger(o) ? ((n) = cast_num(ivalue(o)), 1) : 0))
+
+
+/* convert an object to an integer (including string coercion) */
+#define tointeger(o,i) \
+  (l_likely(ttisinteger(o)) ? (*(i) = ivalue(o), 1) \
+                          : lua_value_tointeger(o,i,LUA_FLOORN2I))
+
+
+/* convert an object to an integer (without string coercion) */
+#define tointegerns(o,i) \
+  (l_likely(ttisinteger(o)) ? (*(i) = ivalue(o), 1) \
+                          : lua_value_tointegerns(o,i,LUA_FLOORN2I))
+
+
+#define intop(op,v1,v2) l_castU2S(l_castS2U(v1) op l_castS2U(v2))
+
+/*
+** Shift right is the same as shift left with a negative 'y'
+*/
+#define lua_value_shiftr(x,y)	lua_value_shiftl(x,intop(-, 0, y))
+
+
+LUAI_FUNC int lua_value_strton (const TValue *obj, TValue *result);
+LUAI_FUNC int lua_value_tonumber_ (const TValue *obj, lua_Number *n);
+LUAI_FUNC int lua_value_tointeger (const TValue *obj, lua_Integer *p, F2Imod mode);
+LUAI_FUNC int lua_value_tointegerns (const TValue *obj, lua_Integer *p,
+                                     F2Imod mode);
+LUAI_FUNC int lua_value_flttointeger (lua_Number n, lua_Integer *p, F2Imod mode);
+
+LUAI_FUNC int lua_value_ltmixed (const TValue *l, const TValue *r);
+LUAI_FUNC int lua_value_lemixed (const TValue *l, const TValue *r);
+
+/* Keep like-type numeric comparisons inline in the interpreter and numeric for. */
+l_sinline int lua_value_ltnum (const TValue *l, const TValue *r) {
+  lua_assert(ttisnumber(l) && ttisnumber(r));
+  if (ttypetag(l) != ttypetag(r)) return lua_value_ltmixed(l, r);
+  if (ttisinteger(l)) return ivalue(l) < ivalue(r);
+  return luai_numlt(fltvalue(l), fltvalue(r));
+}
+
+l_sinline int lua_value_lenum (const TValue *l, const TValue *r) {
+  lua_assert(ttisnumber(l) && ttisnumber(r));
+  if (ttypetag(l) != ttypetag(r)) return lua_value_lemixed(l, r);
+  if (ttisinteger(l)) return ivalue(l) <= ivalue(r);
+  return luai_numle(fltvalue(l), fltvalue(r));
+}
+
+LUAI_FUNC int lua_value_lessthan (lua_State *L, const TValue *l, const TValue *r);
+LUAI_FUNC int lua_value_lessequal (lua_State *L, const TValue *l, const TValue *r);
+LUAI_FUNC int lua_value_equalobj (const TValue *t1, const TValue *t2);
+
+LUAI_FUNC lu_byte lua_value_getindex (lua_State *L, const TValue *t,
+                                      const TValue *key, TValue *result);
+LUAI_FUNC void lua_value_setindex (lua_State *L, const TValue *t,
+                                   const TValue *key, TValue *value);
+LUAI_FUNC void lua_value_concat (lua_State *L, int total);
+LUAI_FUNC void lua_value_objlen (lua_State *L, StkId ra, const TValue *rb);
+
+LUAI_FUNC lua_Integer lua_value_idiv (lua_State *L, lua_Integer x, lua_Integer y);
+LUAI_FUNC lua_Integer lua_value_mod (lua_State *L, lua_Integer x, lua_Integer y);
+LUAI_FUNC lua_Number lua_value_modf (lua_State *L, lua_Number x, lua_Number y);
+LUAI_FUNC lua_Integer lua_value_shiftl (lua_Integer x, lua_Integer y);
 
 LUAI_FUNC int lua_value_utf8esc (char *buff, l_uint32 x);
 LUAI_FUNC lu_byte lua_value_ceillog2 (unsigned int x);

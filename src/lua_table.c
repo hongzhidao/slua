@@ -32,11 +32,10 @@
 #include "lua_debug.h"
 #include "lua_gc.h"
 #include "lua_mem.h"
-#include "lua_value.h"
 #include "lua_state.h"
 #include "lua_string.h"
 #include "lua_table.h"
-#include "lua_vm.h"
+#include "lua_value.h"
 
 
 /*
@@ -935,7 +934,7 @@ int lua_table_delete (Table *t, const TValue *key) {
   const TValue *slot;
   lua_Integer i;
   if (ttisnil(key)) return 0;
-  if (lua_vm_tointegerns(key, &i, F2Ieq)) {
+  if (lua_value_tointegerns(key, &i, F2Ieq)) {
     unsigned k = ikeyinarray(t, i);
     if (k != 0) {
       lu_byte *tag = getArrTag(t, k - 1);
@@ -1031,7 +1030,7 @@ lu_byte lua_table_get (Table *t, const TValue *key, TValue *res) {
       break;
     case LUA_VNUMFLT: {
       lua_Integer k;
-      if (lua_vm_flttointeger(fltvalue(key), &k, F2Ieq)) /* integral index? */
+      if (lua_value_flttointeger(fltvalue(key), &k, F2Ieq)) /* integral index? */
         return lua_table_getint(t, k, res);  /* use specialized version */
       /* else... */
     }  /* FALLTHROUGH */
@@ -1057,7 +1056,7 @@ static int rawfinishnodeset (const TValue *slot, TValue *val) {
 void lua_table_set (lua_State *L, Table *t, const TValue *key, TValue *value) {
   lua_Integer i;
   const TValue *slot;
-  if (lua_vm_tointegerns(key, &i, F2Ieq)) {
+  if (lua_value_tointegerns(key, &i, F2Ieq)) {
     lua_table_setint(L, t, i, value);
     return;
   }
