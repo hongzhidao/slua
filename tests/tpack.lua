@@ -299,13 +299,13 @@ end)()
   local i, p
   for pos = 1, 16, 4 do
     i, p = unpack("i4", x, pos)
-    assert(i == pos//4 + 1 and p == pos + 4)
+    assert(i == pos\4 + 1 and p == pos + 4)
   end
 
   -- with alignment
   for pos = 0, 12 do    -- will always round position to power of 2
     i, p = unpack("!4 i4", x, pos + 1)
-    assert(i == (pos + 3)//4 + 1 and p == i*4 + 1)
+    assert(i == (pos + 3)\4 + 1 and p == i*4 + 1)
   end
 
   -- negative indices

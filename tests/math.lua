@@ -143,41 +143,41 @@ for _, i in pairs{-16, -15, -3, -2, -1, 0, 1, 2, 3, 15} do
       for _, tj in pairs{0, 0.0} do   -- try 'j' as integer and as float
         x = i + ti
         y = j + tj
-        assert(x//y == math.floor(x/y))
+        assert(x\y == math.floor(x/y))
       end
     end
   end
 end
 
-assert(1//0.0 == 1/0)
-assert(-1 // 0.0 == -1/0)
-assert(eqT(3.5 // 1.5, 2.0))
-assert(eqT(3.5 // -1.5, -3.0))
+assert(1\0.0 == 1/0)
+assert(-1 \ 0.0 == -1/0)
+assert(eqT(3.5 \ 1.5, 2.0))
+assert(eqT(3.5 \ -1.5, -3.0))
 
 ;(function ()   -- tests for different kinds of opcodes
   local x, y 
-  x = 1; assert(x // 0.0 == 1/0)
-  x = 1.0; assert(x // 0 == 1/0)
-  x = 3.5; assert(eqT(x // 1, 3.0))
-  assert(eqT(x // -1, -4.0))
+  x = 1; assert(x \ 0.0 == 1/0)
+  x = 1.0; assert(x \ 0 == 1/0)
+  x = 3.5; assert(eqT(x \ 1, 3.0))
+  assert(eqT(x \ -1, -4.0))
 
-  x = 3.5; y = 1.5; assert(eqT(x // y, 2.0))
-  x = 3.5; y = -1.5; assert(eqT(x // y, -3.0))
+  x = 3.5; y = 1.5; assert(eqT(x \ y, 2.0))
+  x = 3.5; y = -1.5; assert(eqT(x \ y, -3.0))
 end)()
 
-assert(maxint // maxint == 1)
-assert(maxint // 1 == maxint)
-assert((maxint - 1) // maxint == 0)
-assert(maxint // (maxint - 1) == 1)
-assert(minint // minint == 1)
-assert(minint // minint == 1)
-assert((minint + 1) // minint == 0)
-assert(minint // (minint + 1) == 1)
-assert(minint // 1 == minint)
+assert(maxint \ maxint == 1)
+assert(maxint \ 1 == maxint)
+assert((maxint - 1) \ maxint == 0)
+assert(maxint \ (maxint - 1) == 1)
+assert(minint \ minint == 1)
+assert(minint \ minint == 1)
+assert((minint + 1) \ minint == 0)
+assert(minint \ (minint + 1) == 1)
+assert(minint \ 1 == minint)
 
-assert(minint // -1 == -minint)
-assert(minint // -2 == 2^(intbits - 2))
-assert(maxint // -1 == -maxint)
+assert(minint \ -1 == -minint)
+assert(minint \ -2 == 2^(intbits - 2))
+assert(maxint \ -1 == -maxint)
 
 
 -- negative exponents
@@ -247,8 +247,8 @@ if floatbits < intbits then
   assert(-fmax > -(ifmax + 1))
   assert(not (-fmax >= -(ifmax - 1)))
 
-  assert(fmax/2 - 0.5 < ifmax//2)
-  assert(-(fmax/2 - 0.5) > -ifmax//2)
+  assert(fmax/2 - 0.5 < ifmax\2)
+  assert(-(fmax/2 - 0.5) > -ifmax\2)
 
   assert(maxint < 2^intbits)
   assert(minint > -2^intbits)
@@ -303,7 +303,7 @@ end)()
 local function checkcompt (msg, code)
   checkerror(msg, pcall(assert(load(code))))
 end
-checkcompt("divide by zero", "return 2 // 0")
+checkcompt("divide by zero", "return 2 \\ 0")
 checkcompt(msgf2i, "return 2.3 >> 0")
 checkcompt(msgf2i, string.format("return 2.0^%d & 1", intbits - 1))
 checkcompt("field 'huge'", "return math.huge << 1")
@@ -325,7 +325,7 @@ if floatbits < intbits then
   checkerror(msgf2i, pcall(f2i, maxint + 0.0))
   assert(f2i(2.0^(intbits - 2)) == 1 << (intbits - 2))
   assert(f2i(-2.0^(intbits - 2)) == -(1 << (intbits - 2)))
-  assert((2.0^(floatbits - 1) + 1.0) // 1 == (1 << (floatbits - 1)) + 1)
+  assert((2.0^(floatbits - 1) + 1.0) \ 1 == (1 << (floatbits - 1)) + 1)
   -- maximum integer representable as a float
   mf = maxint - (1 << (floatbits - intbits)) + 1
   assert(f2i(mf + 0.0) == mf)  -- OK up to here
@@ -413,8 +413,8 @@ assert(tonumber('-012') == -010-2)
 assert(tonumber('-1.2e2') == - - -120)
 
 assert(tonumber("0xffffffffffff") == (1 << (4*12)) - 1)
-assert(tonumber("0x"..string.rep("f", (intbits//4))) == -1)
-assert(tonumber("-0x"..string.rep("f", (intbits//4))) == 1)
+assert(tonumber("0x"..string.rep("f", (intbits\4))) == -1)
+assert(tonumber("-0x"..string.rep("f", (intbits\4))) == 1)
 
 -- testing 'tonumber' with base
 assert(tonumber('  001010  ', 2) == 10)
@@ -583,7 +583,7 @@ assert(math.pi - math.pi % 0.001 == 3.141)
   local i, j = 0, 20000
   local m
   while i < j do
-    m = (i + j) // 2
+    m = (i + j) \ 2
     if 10^-m > 0 then
       i = m + 1
     else
@@ -591,7 +591,7 @@ assert(math.pi - math.pi % 0.001 == 3.141)
     end
   end
   -- 'i' is the smallest possible ten-exponent
-  local b = 10^-(i - (i // 10))   -- a very small number
+  local b = 10^-(i - (i \ 10))   -- a very small number
   assert(b > 0 and b * b == 0)
   local delta = b / 1000
   assert(eq((2.1 * b) % (2 * b), (0.1 * b), delta))
@@ -1023,9 +1023,9 @@ end)()
   end
   aux(0, maxint)
   aux(1, maxint)
-  aux(3, maxint // 3)
+  aux(3, maxint \ 3)
   aux(minint, -1)
-  aux(minint // 2, maxint // 2)
+  aux(minint \ 2, maxint \ 2)
   aux(minint, maxint)
   aux(minint + 1, maxint)
   aux(minint, maxint - 1)

@@ -218,7 +218,7 @@ if T then   -- test GC parameter codification
   for _, percentage in ipairs{5, 10, 12, 20, 50, 100, 200, 500} do
     param = T.codeparam(percentage)   -- codify percentage
     for _, value in ipairs{1, 2, 10, 100, 257, 1023, 6500, 100000} do
-      exact = value*percentage // 100
+      exact = value*percentage \ 100
       aprox = T.applyparam(param, value)   -- apply percentage
       -- difference is at most 10% (+1 compensates difference due to
       -- rounding to integers)

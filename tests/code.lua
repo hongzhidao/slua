@@ -272,14 +272,14 @@ end
 
 checkF(function () return 0.0 end, 0.0)
 checkI(function () return 0 end, 0)
-checkI(function () return -0//1 end, 0)
+checkI(function () return -0\1 end, 0)
 checkK(function () return 3^-1 end, 1/3)
 checkK(function () return (1 + 1)^(50 + 50) end, 2^100)
 checkK(function () return (-2)^(31 - 2) end, -0x20000000 + 0.0)
-checkF(function () return (-3^0 + 5) // 3.0 end, 1.0)
+checkF(function () return (-3^0 + 5) \ 3.0 end, 1.0)
 checkI(function () return -3 % 5 end, 2)
 checkF(function () return -((2.0^8 + -(-1)) % 8)/2 * 4 - 3 end, -5.0)
-checkF(function () return -((2^8 + -(-1)) % 8)//2 * 4 - 3 end, -7.0)
+checkF(function () return -((2^8 + -(-1)) % 8)\2 * 4 - 3 end, -7.0)
 checkI(function () return 0xF0.0 | 0xCC.0 ~ 0xAA & 0xFD end, 0xF4)
 checkI(function () return ~(~0xFF0 | 0xFF0) end, 0)
 checkI(function () return ~~-1024.0 end, -1024)
@@ -311,7 +311,7 @@ checkR(function (x) return x * -127 end, -1.0, 127.0,
 checkR(function (x) return 20 * x end, 2, 40, {'MULK', 'MMBINK', 'RETURN1'})
 checkR(function (x) return x ^ -2 end, 2, 0.25, {'POWK', 'MMBINK', 'RETURN1'})
 checkR(function (x) return x / 40 end, 40, 1.0, {'DIVK', 'MMBINK', 'RETURN1'})
-checkR(function (x) return x // 1 end, 10.0, 10.0,
+checkR(function (x) return x \ 1 end, 10.0, 10.0,
          {'IDIVK', 'MMBINK', 'RETURN1'})
 checkR(function (x) return x % (100 - 10) end, 91, 1,
          {'MODK', 'MMBINK', 'RETURN1'})
@@ -332,7 +332,7 @@ checkR(function (x) return x * -10000 end, 2, -20000,
 --  check(function (x) return 20 * x end, 'MULK', 'MMBINK', 'RETURN1')
 checkR(function (x) return x ^ 0.5 end, 4, 2.0, {'POWK', 'MMBINK', 'RETURN1'})
 checkR(function (x) return x / 2.0 end, 4, 2.0, {'DIVK', 'MMBINK', 'RETURN1'})
-checkR(function (x) return x // 10000 end, 10000, 1,
+checkR(function (x) return x \ 10000 end, 10000, 1,
          {'IDIVK', 'MMBINK', 'RETURN1'})
 checkR(function (x) return x % (100.0 - 10) end, 91, 1.0,
          {'MODK', 'MMBINK', 'RETURN1'})
@@ -341,7 +341,7 @@ checkR(function (x) return x % (100.0 - 10) end, 91, 1.0,
 check(function () return -0.0 end, {'LOADF', 'UNM', 'RETURN1'})
 check(function () return 3/0 end, {'LOADI', 'DIVK', 'MMBINK', 'RETURN1'})
 check(function () return 0%0 end, {'LOADI', 'MODK', 'MMBINK', 'RETURN1'})
-check(function () return -4//0 end, {'LOADI', 'IDIVK', 'MMBINK', 'RETURN1'})
+check(function () return -4\0 end, {'LOADI', 'IDIVK', 'MMBINK', 'RETURN1'})
 check(function (x) return x >> 2.0 end, {'LOADF', 'SHR', 'MMBIN', 'RETURN1'})
 check(function (x) return x << 128 end, {'LOADI', 'SHL', 'MMBIN', 'RETURN1'})
 check(function (x) return x & 2.0 end, {'LOADF', 'BAND', 'MMBIN', 'RETURN1'})

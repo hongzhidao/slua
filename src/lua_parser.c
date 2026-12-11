@@ -53,7 +53,7 @@ enum RESERVED {
   TK_IF, TK_IN, TK_LOCAL, TK_NIL, TK_NOT, TK_OR,
   TK_REPEAT, TK_RETURN, TK_THEN, TK_TRUE, TK_UNTIL, TK_WHILE,
   /* other terminal symbols */
-  TK_IDIV, TK_CONCAT, TK_EQ, TK_GE, TK_LE, TK_NE,
+  TK_CONCAT, TK_EQ, TK_GE, TK_LE, TK_NE,
   TK_SHL, TK_SHR,
   TK_EOS,
   TK_FLT, TK_INT, TK_NAME, TK_STRING
@@ -68,7 +68,7 @@ static const char *const tokennames[] = {
     "end", "false", "for", "function", "if",
     "in", "local", "nil", "not", "or", "repeat",
     "return", "then", "true", "until", "while",
-    "//", "..", "==", ">=", "<=", "~=",
+    "..", "==", ">=", "<=", "~=",
     "<<", ">>", "<eof>",
     "<number>", "<integer>", "<name>", "<string>"
 };
@@ -520,11 +520,6 @@ static int readtoken (ParseState *ps, SemInfo *seminfo) {
         if (check_next1(ps, '=')) return TK_GE;  /* '>=' */
         else if (check_next1(ps, '>')) return TK_SHR;  /* '>>' */
         else return '>';
-      }
-      case '/': {
-        nextchar(ps);
-        if (check_next1(ps, '/')) return TK_IDIV;  /* '//' */
-        else return '/';
       }
       case '~': {
         nextchar(ps);
@@ -1529,7 +1524,7 @@ static BinOpr getbinopr (int op) {
     case '%': return OPR_MOD;
     case '^': return OPR_POW;
     case '/': return OPR_DIV;
-    case TK_IDIV: return OPR_IDIV;
+    case '\\': return OPR_IDIV;
     case '&': return OPR_BAND;
     case '|': return OPR_BOR;
     case '~': return OPR_BXOR;
@@ -1559,7 +1554,7 @@ static const struct {
    {10, 10}, {10, 10},           /* '+' '-' */
    {11, 11}, {11, 11},           /* '*' '%' */
    {14, 13},                  /* '^' (right associative) */
-   {11, 11}, {11, 11},           /* '/' '//' */
+   {11, 11}, {11, 11},           /* '/' '\' */
    {6, 6}, {4, 4}, {5, 5},   /* '&' '|' '~' */
    {7, 7}, {7, 7},           /* '<<' '>>' */
    {9, 8},                   /* '..' (right associative) */

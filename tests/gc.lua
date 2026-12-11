@@ -192,12 +192,12 @@ x = false
   local x = "01234567890123456789012345678901234567890123456789012345678901234567890123456789"
   assert(string.len(x)==80)
   local s = ''
-  local k = math.min(300, (math.maxinteger // 80) // 2)
+  local k = math.min(300, (math.maxinteger \ 80) \ 2)
   for n = 1, k do s = s..x; tostring(n)  end
   assert(string.len(s) == k*80)
   s = string.sub(s, 1, 10000)
   local s, i = string.gsub(s, '(%d%d%d%d)', '')
-  assert(i==10000 // 4)
+  assert(i==10000 \ 4)
 
   assert(roots["while"] == 234)
   roots["while"] = nil

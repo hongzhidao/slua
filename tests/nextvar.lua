@@ -853,7 +853,7 @@ end)()
   checkfor(maxi - 6, maxi, 3, {maxi - 6, maxi - 3, maxi})
   checkfor(mini + 4, mini, -2, {mini + 4, mini + 2, mini})
 
-  local step = maxi // 10
+  local step = maxi \ 10
   local c = mini
   for i = mini, maxi, step do
     assert(i == c)

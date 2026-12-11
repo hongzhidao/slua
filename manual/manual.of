@@ -454,7 +454,7 @@ Behavior similar to the addition operation.
 }
 
 @item{@idx{__idiv}|
-the floor division (@T{//}) operation.
+the floor division (@T{\}) operation.
 Behavior similar to the addition operation.
 }
 
@@ -973,7 +973,7 @@ one or more uppercase letters (such as @Lid{_VERSION}).
 The following strings denote other @x{tokens}:
 @verbatim{
 +     -     *     /     %     ^     #
-&     ~     |     <<    >>    //
+&     ~     |     <<    >>    \
 ==    ~=    <=    >=    <     >     =
 (     )     {     }     [     ]
 ;     :     ,     .     ..
@@ -1519,7 +1519,7 @@ Lua supports the following @x{arithmetic operators}:
 @item{@T{-}|subtraction}
 @item{@T{*}|multiplication}
 @item{@T{/}|float division}
-@item{@T{//}|floor division}
+@item{@T{\}|floor division}
 @item{@T{%}|modulo}
 @item{@T{^}|exponentiation}
 @item{@T{-}|unary minus}
@@ -1542,9 +1542,10 @@ and the result is always a float.
 Exponentiation uses the @ANSI{pow},
 so that it works for non-integer exponents too.
 
-Floor division (@T{//}) is a division
+Floor division (@T{\}) is a division
 that rounds the quotient towards minus infinity,
 resulting in the floor of the division of its operands.
+For example, @T{-7 \ 3} is @T{-3}.
 
 Modulo is defined as the remainder of a division
 that rounds the quotient towards minus infinity (floor division).
@@ -1796,7 +1797,7 @@ and
 <<    >>
 ..
 +     -
-*     /     //    %
+*     /     \     %
 unary operators (not   #     -     ~)
 ^
 }
@@ -2700,7 +2701,7 @@ The value of @id{op} must be one of the following constants:
 @item{@defid{LUA_OPSUB}| performs subtraction (@T{-})}
 @item{@defid{LUA_OPMUL}| performs multiplication (@T{*})}
 @item{@defid{LUA_OPDIV}| performs float division (@T{/})}
-@item{@defid{LUA_OPIDIV}| performs floor division (@T{//})}
+@item{@defid{LUA_OPIDIV}| performs floor division (@T{\})}
 @item{@defid{LUA_OPMOD}| performs modulo (@T{%})}
 @item{@defid{LUA_OPPOW}| performs exponentiation (@T{^})}
 @item{@defid{LUA_OPUNM}| performs mathematical negation (unary @T{-})}
@@ -7564,7 +7565,7 @@ and @bnfNter{LiteralString}, see @See{lexical}.)
 @producname{fieldsep}@producbody{@bnfter{,} @Or @bnfter{;}}
 
 @producname{binop}@producbody{
-  @bnfter{+} @Or @bnfter{-} @Or @bnfter{*} @Or @bnfter{/} @Or @bnfter{//}
+  @bnfter{+} @Or @bnfter{-} @Or @bnfter{*} @Or @bnfter{/} @Or @bnfter{\}
     @Or @bnfter{^} @Or @bnfter{%}
         @OrNL
   @bnfter{&} @Or @bnfter{~} @Or @bnfter{|} @Or @bnfter{>>} @Or @bnfter{<<}

@@ -20,7 +20,7 @@ do ;;; end
 
 
 -- invalid operations should not raise errors when not executed
-if false then a = 3 // 0; a = 0 % 0 end
+if false then a = 3 \ 0; a = 0 % 0 end
 
 
 -- testing priorities
@@ -39,9 +39,9 @@ assert(0xF0 | 0xCC ~ 0xAA & 0xFD == 0xF4)
 assert(0xFD & 0xAA ~ 0xCC | 0xF0 == 0xF4)
 assert(0xF0 & 0x0F + 1 == 0x10)
 
-assert(3^4//2^3//5 == 2)
+assert(3^4\2^3\5 == 2)
 
-assert(-3+4*5//2^3^2//9+4%10/3 == (-3)+(((4*5)//(2^(3^2)))//9)+((4%10)/3))
+assert(-3+4*5\2^3^2\9+4%10/3 == (-3)+(((4*5)\(2^(3^2)))\9)+((4%10)/3))
 
 assert(not ((true or false) and nil))
 assert(      true or false  and nil)
@@ -68,7 +68,7 @@ assert(1234567890 == tonumber('1234567890') and 1234567890+1 == 1234567891)
   --  * constant doesn't fit in register
   --  * floats with integral values
   local operand = {3, 100, 5.0, -10, -5.0, 10000, -10000}
-  local operator = {"+", "-", "*", "/", "//", "%", "^",
+  local operator = {"+", "-", "*", "/", "\\", "%", "^",
                     "&", "|", "^", "<<", ">>",
                     "==", "~=", "<", ">", "<=", ">=",}
   local f, gab, code, res

@@ -32,7 +32,7 @@ end
 
 local function controlstruct (load)
   print("control structure too long")
-  local lim = ((1 << 24) - 2) // 4
+  local lim = ((1 << 24) - 2) \ 4
   local s = string.rep("a = a + 1\n", lim)
   s = "while true do " .. s .. "end"
   assert(load(s))
@@ -51,7 +51,7 @@ local function toomanystr ()
   local st, msg = pcall(function ()
     for i = 1, math.huge do
       if i % (0x100000) == 0 then
-        print(string.format("(%d M)", i // 2^20))
+        print(string.format("(%d M)", i \ 2^20))
       end
       a[i] = string.pack("I", i)
      end
@@ -69,7 +69,7 @@ local function toomanyidx ()
   local st, msg = pcall(function ()
     for i = 1, math.huge do
       if i % (0x100000) == 0 then
-        print(string.format("(%d M)", i // 2^20))
+        print(string.format("(%d M)", i \ 2^20))
       end
       a[i] = i
      end

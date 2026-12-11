@@ -130,7 +130,7 @@ local maxint = math.maxinteger
 
 -- trim (if needed) to fit in a float
 while maxint ~= (maxint + 0.0) or (maxint - 1) ~= (maxint - 1.0) do
-  maxint = maxint // 2
+  maxint = maxint \ 2
 end
 
 local maxintF = maxint + 0.0   -- float version

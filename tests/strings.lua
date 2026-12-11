@@ -121,8 +121,8 @@ assert(string.rep('teste', 0, 'xuxu') == '')
 assert(string.rep('teste', 1, 'xuxu') == 'teste')
 assert(string.rep('\1\0\1', 2, '\0\0') == '\1\0\1\0\0\1\0\1')
 assert(string.rep('', 10, '.') == string.rep('.', 9))
-assert(not pcall(string.rep, "aa", maxi // 2 + 10))
-assert(not pcall(string.rep, "", maxi // 2 + 10, "aa"))
+assert(not pcall(string.rep, "aa", maxi \ 2 + 10))
+assert(not pcall(string.rep, "", maxi \ 2 + 10, "aa"))
 
 assert(string.reverse"" == "")
 assert(string.reverse"\0\1\2\3" == "\3\2\1\0")
@@ -274,7 +274,7 @@ assert(string.format("%+08d", -30927) == "-0030927")
   local j = 10000
   local m
   while i + 1 < j do   -- binary search for maximum finite float
-    m = (i + j) // 2
+    m = (i + j) \ 2
     if 10^m < math.huge then i = m else j = m end
   end
   assert(10^i < math.huge and 10^j == math.huge)

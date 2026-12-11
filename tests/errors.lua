@@ -214,7 +214,7 @@ checkmessage("return ~-3e40", "has no integer representation")
 checkmessage("return ~-3.009", "has no integer representation")
 checkmessage("return 3.009 & 1", "has no integer representation")
 checkmessage("return 34 >> {}", "table value")
-checkmessage("aaa = 24 // 0", "divide by zero")
+checkmessage("aaa = 24 \\ 0", "divide by zero")
 checkmessage("aaa = 1 % 0", "'n%0'")
 
 

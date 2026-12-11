@@ -161,7 +161,7 @@ assert(a*a == a); checkcap{"mul", a, a}
 assert(a/0 == a); checkcap{"div", a, 0}
 assert(a/0.0 == a); checkcap{"div", a, 0.0}
 assert(a%2 == a); checkcap{"mod", a, 2}
-assert(a // (1/0) == a); checkcap{"idiv", a, 1/0}
+assert(a \ (1/0) == a); checkcap{"idiv", a, 1/0}
 ;(function () assert(a & "hi" == a) end)(); checkcap{"band", a, "hi"}
 ;(function () assert(10 & a  == 10) end)(); checkcap{"band", 10, a}
 ;(function () assert(a | 10  == a) end)(); checkcap{"bor", a, 10}
