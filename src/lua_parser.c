@@ -909,12 +909,13 @@ static void adjustlocalvars (ParseState *ps, int nvars) {
   FuncState *fs = ps->fs;
   int reglevel = lua_parse_nvarstack(fs);
   int i;
+  lua_parse_checklimit(fs, reglevel + nvars - fs->nforcursors, MAXVARS,
+                       "local variables");
   for (i = 0; i < nvars; i++) {
     int vidx = fs->nactvar++;
     Vardesc *var = getlocalvardesc(fs, vidx);
     var->vd.ridx = cast_byte(reglevel++);
     var->vd.pidx = registerlocalvar(ps, fs, var->vd.name);
-    lua_parse_checklimit(fs, reglevel, MAXVARS, "local variables");
   }
 }
 
@@ -1346,6 +1347,7 @@ static void open_func (ParseState *ps, FuncState *fs, BlockCnt *bl) {
   fs->nups = 0;
   fs->ndebugvars = 0;
   fs->nactvar = 0;
+  fs->nforcursors = 0;
   fs->needclose = 0;
   fs->firstlocal = ps->actvar.n;
   fs->firstlabel = ps->label.n;
@@ -2201,7 +2203,6 @@ static void forbody (ParseState *ps, int base, int line, int nvars, int isgen) {
   int prep, endfor;
   checknext(ps, TK_DO);
   prep = lua_code_codeABx(fs, forprep[isgen], base, 0);
-  fs->freereg--;  /* both 'forprep' remove one register from the stack */
   enterblock(fs, &bl, 0);  /* scope for declared variables */
   adjustlocalvars(ps, nvars);
   lua_code_reserveregs(fs, nvars);
@@ -2224,7 +2225,7 @@ static void fornum (ParseState *ps, TString *varname, int line) {
   int base = fs->freereg;
   new_localvarliteral(ps, "(for state)");
   new_localvarliteral(ps, "(for state)");
-  new_varkind(ps, varname, RDKCONST);  /* control variable */
+  new_localvar(ps, varname);
   checknext(ps, '=');
   exp1(ps);  /* initial value */
   checknext(ps, ',');
@@ -2236,6 +2237,7 @@ static void fornum (ParseState *ps, TString *varname, int line) {
     lua_code_reserveregs(fs, 1);
   }
   adjustlocalvars(ps, 2);  /* start scope for internal variables */
+  fs->freereg--;  /* FORPREP reuses the step register for the index */
   forbody(ps, base, line, 1, 0);
 }
 
@@ -2244,14 +2246,15 @@ static void forlist (ParseState *ps, TString *indexname) {
   /* forlist -> NAME {,NAME} IN explist forbody */
   FuncState *fs = ps->fs;
   expdesc e;
-  int nvars = 4;  /* function, state, closing, control */
+  int nvars = 1;  /* number of visible loop variables */
   int line;
   int base = fs->freereg;
   /* create internal variables */
   new_localvarliteral(ps, "(for state)");  /* iterator function */
   new_localvarliteral(ps, "(for state)");  /* state */
-  new_localvarliteral(ps, "(for state)");  /* closing var. (after swap) */
-  new_varkind(ps, indexname, RDKCONST);  /* control variable */
+  new_localvarliteral(ps, "(for state)");  /* iterator's control value */
+  new_localvarliteral(ps, "(for state)");  /* closing value */
+  new_localvar(ps, indexname);
   /* other declared variables */
   while (testnext(ps, ',')) {
     new_localvar(ps, str_checkname(ps));
@@ -2260,10 +2263,12 @@ static void forlist (ParseState *ps, TString *indexname) {
   checknext(ps, TK_IN);
   line = ps->linenumber;
   adjust_assign(ps, 4, explist(ps, &e), &e);
-  adjustlocalvars(ps, 3);  /* start scope for internal variables */
+  fs->nforcursors++;
+  adjustlocalvars(ps, 4);  /* start scope for internal variables */
   marktobeclosed(fs);  /* last internal var. must be closed */
-  lua_code_checkstack(fs, 2);  /* extra space to call iterator */
-  forbody(ps, base, line, nvars - 3, 1);
+  lua_code_checkstack(fs, 3);  /* space for iterator, state, and cursor */
+  forbody(ps, base, line, nvars, 1);
+  fs->nforcursors--;
 }
 
 

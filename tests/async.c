@@ -122,6 +122,26 @@ static void checkclosing (lua_State *L) {
   lua_pop(L, 1);
 }
 
+/* Resume an iterator after the loop body overwrote both visible results. */
+static void checkiterator (lua_State *L) {
+  assert(luaL_loadstring(L,
+    "local nclosed = 0; local closer = setmetatable({}, "
+    "  {__close = function() nclosed = nclosed + 1 end});"
+    "for k,v in waitforhost, 'state', false, closer do "
+    "  assert(k == 7 and v == 8 and nclosed == 0); k, v = nil, nil end;"
+    "assert(nclosed == 1)") == LUA_OK);
+  checkresume(L, 0, LUA_YIELD, 2);
+  assert(strcmp(lua_tostring(L, -2), "state") == 0 && lua_isboolean(L, -1)
+         && !lua_toboolean(L, -1));
+  lua_pop(L, 2);
+  lua_pushinteger(L, 7);
+  lua_pushinteger(L, 8);
+  checkresume(L, 2, LUA_YIELD, 2);
+  assert(strcmp(lua_tostring(L, -2), "state") == 0 && lua_tointeger(L, -1) == 7);
+  lua_pop(L, 2);
+  checkresume(L, 0, LUA_OK, 0);  /* no results: end of iteration */
+}
+
 static int yieldargs (lua_State *L) {
   return lua_yield(L, lua_gettop(L));
 }
@@ -260,6 +280,7 @@ int main (void) {
   checkreset(L, 0);
   checkreset(L, 1);
   checkclosing(L);
+  checkiterator(L);
   independent(L);
   checkinterrupt(L);
   checkrandomstate();

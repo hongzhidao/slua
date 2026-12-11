@@ -1381,15 +1381,15 @@ one numerical and one generic.
 
 @sect4{@title{The numerical @Rw{for} loop}
 
-The numerical @Rw{for} loop repeats a block of code while a
-control variable goes through an arithmetic progression.
+The numerical @Rw{for} loop repeats a block of code while its
+control variable is within the limit.
 It has the following syntax:
 @Produc{
 @producname{stat}@producbody{@Rw{for} @bnfNter{Name} @bnfter{=}
   exp @bnfter{,} exp @bnfopt{@bnfter{,} exp} @Rw{do} block @Rw{end}}
 }
 The given identifier (@bnfNter{Name}) defines the control variable,
-which is a new read-only (@id{const}) variable local to the loop body
+which is a new writable variable local to the loop body
 (@emph{block}).
 
 The loop starts by evaluating once the three control expressions.
@@ -1398,19 +1398,17 @@ the @emph{initial value}, the @emph{limit}, and the @emph{step}.
 If the step is absent, it defaults @N{to 1}.
 
 If both the initial value and the step are integers,
-the loop is done with integers;
+the control variable starts as an integer;
 note that the limit may not be an integer.
 Otherwise, the three values are converted to
-floats and the loop is done with floats.
+floats and the step is a float throughout the loop.
 Beware of floating-point accuracy in this case.
 
-After that initialization,
-the loop body is repeated with the value of the control variable
-going through an arithmetic progression,
-starting at the initial value,
-with a common difference given by the step.
-A negative step makes a decreasing sequence;
-a step equal to zero raises an error.
+The control variable starts at the initial value.
+After the body finishes normally, Lua adds the step to the value
+left in the control variable by the body, then checks the limit again.
+For example, @T{for i = 1, 5 do print(i); i = i + 1 end} prints 1, 3, and 5.
+A step equal to zero raises an error.
 The loop continues while the value is less than
 or equal to the limit
 (greater than or equal to for a negative step).
@@ -1418,9 +1416,10 @@ If the initial value is already greater than the limit
 (or less than, if the step is negative),
 the body is not executed.
 
-For integer loops,
-the control variable never wraps around;
-instead, the loop ends in case of an overflow.
+When Lua adds the step, the control variable must be a number or a string
+convertible to a number. If both the resulting value and the step are
+integers, overflow ends the loop instead of wrapping around.
+Otherwise, the addition uses floating-point arithmetic.
 
 }
 
@@ -1443,26 +1442,24 @@ for @rep{var_1}, @Cdots, @rep{var_n} in @rep{explist} do @rep{body} end
 }
 works as follows.
 
-The names @rep{var_i} declare loop variables local to the loop body.
-The first of these variables is the @emph{control variable},
-which is a read-only (@id{const}) variable.
+The names @rep{var_i} declare writable variables local to the loop body.
 
 The loop starts by evaluating @rep{explist}
 to produce four values:
 an @emph{iterator function},
 a @emph{state},
-an initial value for the control variable,
+an initial @emph{control value},
 and a @emph{closing value}.
 
 Then, at each iteration,
 Lua calls the iterator function with two arguments:
-the state and the control variable.
+the state and the control value.
 The results from this call are then assigned to the loop variables,
 following the rules of multiple assignments @see{assignment}.
-If the control variable becomes @nil,
-the loop terminates.
-Otherwise, the body is executed and the loop goes
-to the next iteration.
+If the first result is @nil, the loop terminates.
+Otherwise, Lua saves that result as the next control value
+before executing the body. Assigning to a loop variable therefore
+does not change the argument passed to the iterator on the next iteration.
 
 The closing value behaves like a
 to-be-closed variable @see{to-be-closed},
@@ -7591,9 +7588,9 @@ using a new version.
 @itemize{
 
 @item{
-The control variable in @Rw{for} loops is read-only.
-If you need to change it,
-declare a local variable with the same name in the loop body.
+In a numerical @Rw{for}, assigning to the control variable affects the next
+step. To modify a value only for the current iteration, make a local copy
+inside the loop body.
 }
 
 @item{

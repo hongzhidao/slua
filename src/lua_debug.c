@@ -387,8 +387,16 @@ static int findsetreg (const Proto *p, int lastpc, int reg) {
         change = (a <= reg && reg <= a + b);
         break;
       }
-      case OP_TFORCALL: {  /* affect all regs above its base */
-        change = (reg >= a + 2);
+      case OP_TFORCALL: {  /* call frame follows the four iterator values */
+        change = (reg >= a + 4);
+        break;
+      }
+      case OP_FORPREP: {  /* rearranges limit, step, and index */
+        change = (a <= reg && reg <= a + 2);
+        break;
+      }
+      case OP_FORLOOP: case OP_TFORLOOP: {  /* index or iterator cursor */
+        change = (reg == a + 2);
         break;
       }
       case OP_CALL:

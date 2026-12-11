@@ -197,6 +197,7 @@ typedef struct FuncState {
   short ndebugvars;  /* number of elements in 'f->locvars' */
   short nactvar;  /* number of active variable declarations */
   lu_byte nups;  /* number of upvalues */
+  lu_byte nforcursors;  /* hidden generic-for cursors excluded from MAXVARS */
   lu_byte freereg;  /* first free register */
   lu_byte iwthabs;  /* instructions issued since last absolute line info */
   lu_byte needclose;  /* function needs to close upvalues when returning */

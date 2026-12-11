@@ -744,12 +744,12 @@ do  print("testing NaN in numeric for")
   local s = 0; for i = 1, 5, NaN do s = s + 1 end; assert(s == 1)
 end
 
-do   -- attempt to change the control variable
-  local st, msg = load "for i = 1, 10 do i = 10 end"
-  assert(not st and string.find(msg, "assign to const variable 'i'"))
-
-  local st, msg = load "for v, k in pairs{} do v = 10 end"
-  assert(not st and string.find(msg, "assign to const variable 'v'"))
+do   -- the hidden iterator cursor must not reduce the local-variable limit
+  local decl = "local " .. string.rep("a,", 191) .. "a; "
+  local loop = "for k in pairs{} do "
+  assert(load(decl .. loop .. loop .. "k = nil end end"))()
+  local st, msg = load(decl .. loop .. "for k,v in pairs{} do end end")
+  assert(not st and string.find(msg, "too many local variables"))
 end
 
 -- conversion
@@ -872,6 +872,46 @@ checkerror("'for' step is zero", function ()
   for i = 1.0, -10, 0.0 do end
 end)
 
+do   -- numeric for steps from the value left by the body
+  local saved = {}
+  local limit, step = 5, 1
+  for i = 1, limit, step do
+    assert(i == #saved * 2 + 1 and i <= 5)
+    saved[#saved + 1] = function () return i end
+    i = i + 1
+    limit, step = 0, 0   -- already evaluated
+  end
+  assert(#saved == 3 and saved[1]() == 2 and saved[2]() == 4 and saved[3]() == 6)
+
+  local seen = {}
+  for i = 3, 1, -1 do
+    seen[#seen + 1] = i
+    if #seen == 2 then (function () i = 4 end)() end
+  end
+  assert(table.concat(seen, ',') == '3,2,3,2,1')
+
+  local n = 0
+  for i = 1, 3.5 do
+    n = n + 1
+    if n == 1 then i = 1.5 else assert(i == n + 0.5) end
+  end
+  assert(n == 3)
+
+  n = 0
+  for i = 1, 3 do
+    n = n + 1
+    if n == 1 then i = '2' else assert(i == 3 and math.type(i) == 'integer') end
+  end
+  assert(n == 2)
+
+  for i = 1, 5 do assert(i == 1); i = math.maxinteger end
+  for i = 5, 1, -1 do assert(i == 5); i = math.mininteger end
+  for i = 1, 2 do i = nil; break end   -- no step after break
+  checkerror("bad 'for' control variable", function ()
+    for i = 1, 2 do i = {} end
+  end)
+end
+
 collectgarbage()
 
 
@@ -894,6 +934,21 @@ for n,a,b,c,d in f(5,3) do
   assert(a == 10 and b == 20 and c == 30 and d == nil)
 end
 assert(x == 5)
+
+do   -- each binding is writable; the iterator keeps its own cursor
+  local saved = {}
+  for k, v in ipairs{'a', 'b', 'c'} do
+    assert(k == #saved + 1)
+    saved[k] = function () return k, v end
+    k, v = nil, v .. '!'
+  end
+  assert(#saved == 3)
+  local k, v
+  for i, expected in ipairs{'a!', 'b!', 'c!'} do
+    k, v = saved[i]()
+    assert(k == nil and v == expected)
+  end
+end
 
 
 
