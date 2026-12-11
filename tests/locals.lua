@@ -797,14 +797,15 @@ do
   end
   assert(s == 35 and numopen == 0)
 
-  local s = 0
+  local s, done = 0, false
   for i in open(10) do
     for j in open(10) do
-       if i + j < 5 then goto endloop end
-       s = s + i
+      if i + j < 5 then done = true; break end
+      s = s + i
     end
+    assert(numopen == 1)
+    if done then break end
   end
-  ::endloop::
   assert(s == 375 and numopen == 0)
 end
 

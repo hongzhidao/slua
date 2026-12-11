@@ -219,9 +219,8 @@ a function's formal parameter is equivalent to a local variable.)
 
 Lua is a lexically scoped language.
 The scope of a variable declaration begins at the first statement after
-the declaration and lasts until the last non-void statement
-of the innermost block that includes the declaration.
-(@emph{Void statements} are labels and empty statements.)
+the declaration and lasts until the end of the innermost block
+that includes the declaration.
 The name declared by a function definition is also visible
 inside its own body @see{func-def}.
 
@@ -948,14 +947,14 @@ in Lua can be any string of Latin letters,
 Arabic-Indic digits, and underscores,
 not beginning with a digit and
 not being a reserved word.
-Identifiers are used to name variables, table fields, and labels.
+Identifiers are used to name variables and table fields.
 
 The following @def{keywords} are reserved
 and cannot be used as names:
 @index{reserved words}
 @verbatim{
 and       break     do        else      elseif    end
-false     for       function  goto      if        in
+false     for       function  if        in
 local     nil       not       or        repeat    return
 then      true      until     while
 }
@@ -973,7 +972,7 @@ The following strings denote other @x{tokens}:
 +     -     *     /     %     ^     #
 &     ~     |     <<    >>    //
 ==    ~=    <=    >=    <     >     =
-(     )     {     }     [     ]     ::
+(     )     {     }     [     ]
 ;     :     ,     .     ..    ...
 }
 
@@ -1326,25 +1325,6 @@ but only after the condition.
 So, the condition can refer to local variables
 declared inside the loop block.
 
-The @Rw{goto} statement transfers the program control to a label.
-For syntactical reasons,
-labels in Lua are considered statements too:
-@index{goto statement}
-@index{label}
-@Produc{
-@producname{stat}@producbody{@Rw{goto} Name}
-@producname{stat}@producbody{label}
-@producname{label}@producbody{@bnfter{::} Name @bnfter{::}}
-}
-
-A label is visible in the entire block where it is defined,
-except inside nested functions.
-A goto can jump to any visible label as long as it does not
-enter into the scope of a variable declaration.
-A label should not be declared
-where a previous label with the same name is visible,
-even if this other label has been declared in an enclosing block.
-
 The @Rw{break} statement terminates the execution of a
 @Rw{while}, @Rw{repeat}, or @Rw{for} loop,
 skipping to the next statement after the loop:
@@ -1525,7 +1505,7 @@ are explained in @See{globalenv}.
 A to-be-closed variable behaves like a constant local variable,
 except that its value is @emph{closed} whenever the variable
 goes out of scope, including normal block termination,
-exiting its block by @Rw{break}/@Rw{goto}/@Rw{return},
+exiting its block by @Rw{break} or @Rw{return},
 or exiting by an error.
 
 Here, to @emph{close} a value means
@@ -7686,9 +7666,7 @@ and @bnfNter{LiteralString}, see @See{lexical}.)
 	@bnfter{;}
 @OrNL	varlist @bnfter{=} explist
 @OrNL	functioncall
-@OrNL	label
 @OrNL   @Rw{break}
-@OrNL   @Rw{goto} Name
 @OrNL	@Rw{do} block @Rw{end}
 @OrNL	@Rw{while} exp @Rw{do} block @Rw{end}
 @OrNL	@Rw{repeat} block @Rw{until} exp
@@ -7711,8 +7689,6 @@ and @bnfNter{LiteralString}, see @See{lexical}.)
 
 @producname{retstat}@producbody{@Rw{return}
                                    @bnfopt{explist} @bnfopt{@bnfter{;}}}
-
-@producname{label}@producbody{@bnfter{::} Name @bnfter{::}}
 
 @producname{funcname}@producbody{@bnfNter{Name} @bnfrep{@bnfter{.} @bnfNter{Name}}
                               @bnfopt{@bnfter{:} @bnfNter{Name}}}

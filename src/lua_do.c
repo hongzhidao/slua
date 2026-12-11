@@ -996,8 +996,6 @@ TStatus lua_do_protectedparser (lua_State *L, const char *buff, size_t size,
   status = lua_do_pcall(L, f_parser, &ps, savestack(L, L->top.p), L->errfunc);
   lua_mem_freearray(L, ps.buff, ps.buffsize);
   lua_mem_freearray(L, ps.actvar.arr, cast_sizet(ps.actvar.size));
-  lua_mem_freearray(L, ps.gt.arr, cast_sizet(ps.gt.size));
-  lua_mem_freearray(L, ps.label.arr, cast_sizet(ps.label.size));
   decnny(L);
   return status;
 }

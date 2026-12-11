@@ -65,26 +65,9 @@ checksyntax([[
 ]], "'}' expected (to close '{' at line 1)", "<eof>", 3)
 
 
-do   -- testing errors in goto/break
-  local function checksyntax (prog, msg, line)
-    local st, err = load(prog)
-    assert(string.find(err, "line " .. line))
-    assert(string.find(err, msg, 1, true))
-  end
-
-  checksyntax([[
-    ::A:: a = 1
-    ::A::
-  ]], "label 'A' already defined", 1)
-
-  checksyntax([[
-    a = 1
-    goto A
-    do ::A:: end
-  ]], "no visible label 'A'", 2)
-
-end
-
+assert(not load("goto label"))
+assert(not load("::label::"))
+assert(assert(load("local goto = 42; return goto"))() == 42)
 
 if not T then
   (Message or print)
@@ -471,10 +454,8 @@ local function stxlineerror (s, l, w)
   assert((line == l or (not line and not l)) and string.find(msg, w, 1, true))
 end
 
-stxlineerror([[
-::L1::
-::L1::
-]], 2, "already defined")
+stxlineerror("while true do\n (function () break end)()\nend", 2, "break outside loop")
+stxlineerror("local x\nreturn {missing_name\n-- comment\n}", 2, "unknown global")
 
 stxlineerror([[
 local x

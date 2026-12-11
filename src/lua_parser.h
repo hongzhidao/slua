@@ -114,24 +114,6 @@ typedef union Vardesc {
 
 
 
-/* description of pending goto statements and label statements */
-typedef struct Labeldesc {
-  TString *name;  /* label identifier */
-  int pc;  /* position in code */
-  int line;  /* line where it appeared */
-  short nactvar;  /* number of active variables in that position */
-  lu_byte close;  /* true for goto that escapes upvalues */
-} Labeldesc;
-
-
-/* list of labels or gotos */
-typedef struct Labellist {
-  Labeldesc *arr;  /* array */
-  int n;  /* number of entries in use */
-  int size;  /* array size */
-} Labellist;
-
-
 typedef union {
   lua_Number r;
   lua_Integer i;
@@ -163,15 +145,12 @@ typedef struct ParseState {
   size_t bufflen;
   size_t buffsize;
   Table *anchor;  /* keeps strings, the main closure, and constant caches alive */
-  TString *brkn;  /* "break" name (used as a label) */
   struct FuncState *fs;  /* current function */
   struct {  /* list of all active local variables */
     Vardesc *arr;
     int n;
     int size;
   } actvar;
-  Labellist gt;  /* list of pending gotos */
-  Labellist label;   /* list of active labels */
 } ParseState;
 
 
@@ -193,7 +172,6 @@ typedef struct FuncState {
   int np;  /* number of elements in 'p' */
   int nabslineinfo;  /* number of elements in 'abslineinfo' */
   int firstlocal;  /* index of first local var in ps->actvar.arr */
-  int firstlabel;  /* index of first label in ps->label.arr */
   short ndebugvars;  /* number of elements in 'f->locvars' */
   short nactvar;  /* number of active variable declarations */
   lu_byte nups;  /* number of upvalues */

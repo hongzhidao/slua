@@ -50,12 +50,12 @@ enum RESERVED {
   /* terminal symbols denoted by reserved words */
   TK_AND = FIRST_RESERVED, TK_BREAK,
   TK_DO, TK_ELSE, TK_ELSEIF, TK_END, TK_FALSE, TK_FOR, TK_FUNCTION,
-  TK_GOTO, TK_IF, TK_IN, TK_LOCAL, TK_NIL, TK_NOT, TK_OR,
+  TK_IF, TK_IN, TK_LOCAL, TK_NIL, TK_NOT, TK_OR,
   TK_REPEAT, TK_RETURN, TK_THEN, TK_TRUE, TK_UNTIL, TK_WHILE,
   /* other terminal symbols */
   TK_IDIV, TK_CONCAT, TK_DOTS, TK_EQ, TK_GE, TK_LE, TK_NE,
   TK_SHL, TK_SHR,
-  TK_DBCOLON, TK_EOS,
+  TK_EOS,
   TK_FLT, TK_INT, TK_NAME, TK_STRING
 };
 
@@ -65,11 +65,11 @@ enum RESERVED {
 
 static const char *const tokennames[] = {
     "and", "break", "do", "else", "elseif",
-    "end", "false", "for", "function", "goto", "if",
+    "end", "false", "for", "function", "if",
     "in", "local", "nil", "not", "or", "repeat",
     "return", "then", "true", "until", "while",
     "//", "..", "...", "==", ">=", "<=", "~=",
-    "<<", ">>", "::", "<eof>",
+    "<<", ">>", "<eof>",
     "<number>", "<integer>", "<name>", "<string>"
 };
 
@@ -531,11 +531,6 @@ static int readtoken (ParseState *ps, SemInfo *seminfo) {
         if (check_next1(ps, '=')) return TK_NE;  /* '~=' */
         else return '~';
       }
-      case ':': {
-        nextchar(ps);
-        if (check_next1(ps, ':')) return TK_DBCOLON;  /* '::' */
-        else return ':';
-      }
       case '"': case '\'': {  /* short literal strings */
         read_string(ps, ps->current, seminfo);
         return TK_STRING;
@@ -624,11 +619,10 @@ static int peektoken (ParseState *ps) {
 */
 typedef struct BlockCnt {
   struct BlockCnt *previous;  /* chain */
-  int firstlabel;  /* index of first label in this block */
-  int firstgoto;  /* index of first pending goto in this block */
+  int breaklist;  /* jumps to this loop's exit */
   short nactvar;  /* number of active declarations at block entry */
   lu_byte upval;  /* true if some variable in the block is an upvalue */
-  lu_byte isloop;  /* 1 if 'block' is a loop; 2 if it has pending breaks */
+  lu_byte isloop;  /* true if this block is a loop */
   lu_byte insidetbc;  /* true if inside the scope of a to-be-closed var. */
 } BlockCnt;
 
@@ -1109,153 +1103,10 @@ static void adjust_assign (ParseState *ps, int nvars, int nexps, expdesc *e) {
 #define leavelevel(ps) ((ps)->L->nCcalls--)
 
 
-/*
-** Generates an error that a goto jumps into the scope of some
-** variable declaration.
-*/
-static l_noret jumpscopeerror (ParseState *ps, Labeldesc *gt) {
-  TString *tsname = getlocalvardesc(ps->fs, gt->nactvar)->vd.name;
-  semerror(ps,
-     "<goto %s> at line %d jumps into the scope of '%s'",
-      getstr(gt->name), gt->line, getstr(tsname));
-}
-
-
-/*
-** Closes the goto at index 'g' to given 'label' and removes it
-** from the list of pending gotos.
-** If it jumps into the scope of some variable, raises an error.
-** The goto needs a CLOSE if it jumps out of a block with upvalues,
-** or out of the scope of some variable and the block has upvalues
-** (signaled by parameter 'bup').
-*/
-static void closegoto (ParseState *ps, int g, Labeldesc *label, int bup) {
-  int i;
-  FuncState *fs = ps->fs;
-  Labellist *gl = &ps->gt;  /* list of gotos */
-  Labeldesc *gt = &gl->arr[g];  /* goto to be resolved */
-  lua_assert(eqstr(gt->name, label->name));
-  if (l_unlikely(gt->nactvar < label->nactvar))  /* enter some scope? */
-    jumpscopeerror(ps, gt);
-  if (gt->close ||
-      (label->nactvar < gt->nactvar && bup)) {  /* needs close? */
-    lu_byte stklevel = reglevel(fs, label->nactvar);
-    /* move jump to CLOSE position */
-    fs->f->code[gt->pc + 1] = fs->f->code[gt->pc];
-    /* put CLOSE instruction at original position */
-    fs->f->code[gt->pc] = CREATE_ABCk(OP_CLOSE, stklevel, 0, 0, 0);
-    gt->pc++;  /* must point to jump instruction */
-  }
-  lua_code_patchlist(ps->fs, gt->pc, label->pc);  /* goto jumps to label */
-  for (i = g; i < gl->n - 1; i++)  /* remove goto from pending list */
-    gl->arr[i] = gl->arr[i + 1];
-  gl->n--;
-}
-
-
-/*
-** Search for an active label with the given name, starting at
-** index 'ilb' (so that it can search for all labels in current block
-** or all labels in current function).
-*/
-static Labeldesc *findlabel (ParseState *ps, TString *name, int ilb) {
-  for (; ilb < ps->label.n; ilb++) {
-    Labeldesc *lb = &ps->label.arr[ilb];
-    if (eqstr(lb->name, name))  /* correct label? */
-      return lb;
-  }
-  return NULL;  /* label not found */
-}
-
-
-/*
-** Adds a new label/goto in the corresponding list.
-*/
-static int newlabelentry (ParseState *ps, Labellist *l, TString *name,
-                          int line, int pc) {
-  int n = l->n;
-  lua_mem_growvector(ps->L, l->arr, n, l->size,
-                  Labeldesc, SHRT_MAX, "labels/gotos");
-  l->arr[n].name = name;
-  l->arr[n].line = line;
-  l->arr[n].nactvar = ps->fs->nactvar;
-  l->arr[n].close = 0;
-  l->arr[n].pc = pc;
-  l->n = n + 1;
-  return n;
-}
-
-
-/*
-** Create an entry for the goto and the code for it. As it is not known
-** at this point whether the goto may need a CLOSE, the code has a jump
-** followed by an CLOSE. (As the CLOSE comes after the jump, it is a
-** dead instruction; it works as a placeholder.) When the goto is closed
-** against a label, if it needs a CLOSE, the two instructions swap
-** positions, so that the CLOSE comes before the jump.
-*/
-static int newgotoentry (ParseState *ps, TString *name, int line) {
-  FuncState *fs = ps->fs;
-  int pc = lua_code_jump(fs);  /* create jump */
-  lua_code_codeABC(fs, OP_CLOSE, 0, 1, 0);  /* spaceholder, marked as dead */
-  return newlabelentry(ps, &ps->gt, name, line, pc);
-}
-
-
-/*
-** Create a new label with the given 'name' at the given 'line'.
-** 'last' tells whether label is the last non-op statement in its
-** block. Solves all pending gotos to this new label and adds
-** a close instruction if necessary.
-** Returns true iff it added a close instruction.
-*/
-static void createlabel (ParseState *ps, TString *name, int line, int last) {
-  FuncState *fs = ps->fs;
-  Labellist *ll = &ps->label;
-  int l = newlabelentry(ps, ll, name, line, lua_code_getlabel(fs));
-  if (last) {  /* label is last no-op statement in the block? */
-    /* assume that locals are already out of scope */
-    ll->arr[l].nactvar = fs->bl->nactvar;
-  }
-}
-
-
-/*
-** Traverse the pending gotos of the finishing block checking whether
-** each match some label of that block. Those that do not match are
-** "exported" to the outer block, to be solved there. In particular,
-** its 'nactvar' is updated with the level of the inner block,
-** as the variables of the inner block are now out of scope.
-*/
-static void solvegotos (FuncState *fs, BlockCnt *bl) {
-  ParseState *ps = fs->ps;
-  Labellist *gl = &ps->gt;
-  int outlevel = reglevel(fs, bl->nactvar);  /* level outside the block */
-  int igt = bl->firstgoto;  /* first goto in the finishing block */
-  while (igt < gl->n) {   /* for each pending goto */
-    Labeldesc *gt = &gl->arr[igt];
-    /* search for a matching label in the current block */
-    Labeldesc *lb = findlabel(ps, gt->name, bl->firstlabel);
-    if (lb != NULL)  /* found a match? */
-      closegoto(ps, igt, lb, bl->upval);  /* close and remove goto */
-    else {  /* adjust 'goto' for outer block */
-      /* block has variables to be closed and goto escapes the scope of
-         some variable? */
-      if (bl->upval && reglevel(fs, gt->nactvar) > outlevel)
-        gt->close = 1;  /* jump may need a close */
-      gt->nactvar = bl->nactvar;  /* correct level for outer block */
-      igt++;  /* go to next goto */
-    }
-  }
-  ps->label.n = bl->firstlabel;  /* remove local labels */
-}
-
-
 static void enterblock (FuncState *fs, BlockCnt *bl, lu_byte isloop) {
   bl->isloop = isloop;
   bl->nactvar = fs->nactvar;
-  bl->firstlabel = fs->ps->label.n;
-  bl->firstgoto = fs->ps->gt.n;
+  bl->breaklist = NO_JUMP;
   bl->upval = 0;
   /* inherit 'insidetbc' from enclosing block */
   bl->insidetbc = (fs->bl != NULL && fs->bl->insidetbc);
@@ -1265,33 +1116,16 @@ static void enterblock (FuncState *fs, BlockCnt *bl, lu_byte isloop) {
 }
 
 
-/*
-** generates an error for an undefined 'goto'.
-*/
-static l_noret undefgoto (ParseState *ps, Labeldesc *gt) {
-  /* breaks are checked when created, cannot be undefined */
-  lua_assert(!eqstr(gt->name, ps->brkn));
-  semerror(ps, "no visible label '%s' for <goto> at line %d",
-                    getstr(gt->name), gt->line);
-}
-
-
 static void leaveblock (FuncState *fs) {
   BlockCnt *bl = fs->bl;
-  ParseState *ps = fs->ps;
   lu_byte stklevel = reglevel(fs, bl->nactvar);  /* level outside block */
   if (bl->previous && bl->upval)  /* need a 'close'? */
     lua_code_codeABC(fs, OP_CLOSE, stklevel, 0, 0);
   fs->freereg = stklevel;  /* free registers */
   removevars(fs, bl->nactvar);  /* remove block locals */
   lua_assert(bl->nactvar == fs->nactvar);  /* back to level on entry */
-  if (bl->isloop == 2)  /* has to fix pending breaks? */
-    createlabel(ps, ps->brkn, 0, 0);
-  solvegotos(fs, bl);
-  if (bl->previous == NULL) {  /* was it the last block? */
-    if (bl->firstgoto < ps->gt.n)  /* still pending gotos? */
-      undefgoto(ps, &ps->gt.arr[bl->firstgoto]);  /* error */
-  }
+  if (bl->breaklist != NO_JUMP)
+    lua_code_patchtohere(fs, bl->breaklist);
   fs->bl = bl->previous;  /* current block now is previous one */
 }
 
@@ -1350,7 +1184,6 @@ static void open_func (ParseState *ps, FuncState *fs, BlockCnt *bl) {
   fs->nforcursors = 0;
   fs->needclose = 0;
   fs->firstlocal = ps->actvar.n;
-  fs->firstlabel = ps->label.n;
   fs->bl = NULL;
   f->source = ps->source;
   lua_gc_objbarrier(L, f, f->source);
@@ -1395,15 +1228,12 @@ static void close_func (ParseState *ps) {
 
 /*
 ** check whether current token is in the follow set of a block.
-** 'until' closes syntactical blocks, but do not close scope,
-** so it is handled in separate.
 */
-static int block_follow (ParseState *ps, int withuntil) {
+static int block_follow (ParseState *ps) {
   switch (ps->t.token) {
     case TK_ELSE: case TK_ELSEIF:
-    case TK_END: case TK_EOS:
+    case TK_END: case TK_EOS: case TK_UNTIL:
       return 1;
-    case TK_UNTIL: return withuntil;
     default: return 0;
   }
 }
@@ -1411,7 +1241,7 @@ static int block_follow (ParseState *ps, int withuntil) {
 
 static void statlist (ParseState *ps) {
   /* statlist -> { stat [';'] } */
-  while (!block_follow(ps, 1)) {
+  while (!block_follow(ps)) {
     if (ps->t.token == TK_RETURN) {
       statement(ps);
       return;  /* 'return' must be last statement */
@@ -2073,48 +1903,25 @@ static int cond (ParseState *ps) {
 }
 
 
-static void gotostat (ParseState *ps, int line) {
-  TString *name = str_checkname(ps);  /* label's name */
-  newgotoentry(ps, name, line);
-}
-
-
-/*
-** Break statement. Semantically equivalent to "goto break".
-*/
-static void breakstat (ParseState *ps, int line) {
-  BlockCnt *bl;  /* to look for an enclosing loop */
-  for (bl = ps->fs->bl; bl != NULL; bl = bl->previous) {
-    if (bl->isloop)  /* found one? */
-      goto ok;
+/* Close the scopes being exited and jump to the end of the nearest loop. */
+static void breakstat (ParseState *ps) {
+  FuncState *fs = ps->fs;
+  BlockCnt *bl;
+  int needclose = 0;
+  int jump;
+  for (bl = fs->bl; bl != NULL; bl = bl->previous) {
+    needclose |= bl->upval;
+    if (bl->isloop)
+      break;
   }
-  lua_parse_syntaxerror(ps, "break outside loop");
- ok:
-  bl->isloop = 2;  /* signal that block has pending breaks */
+  if (bl == NULL)
+    lua_parse_syntaxerror(ps, "break outside loop");
   nexttoken(ps);  /* skip break */
-  newgotoentry(ps, ps->brkn, line);
-}
-
-
-/*
-** Check whether there is already a label with the given 'name' at
-** current function.
-*/
-static void checkrepeated (ParseState *ps, TString *name) {
-  Labeldesc *lb = findlabel(ps, name, ps->fs->firstlabel);
-  if (l_unlikely(lb != NULL))  /* already defined? */
-    semerror(ps, "label '%s' already defined on line %d",
-                      getstr(name), lb->line);  /* error */
-}
-
-
-static void labelstat (ParseState *ps, TString *name, int line) {
-  /* label -> '::' NAME '::' */
-  checknext(ps, TK_DBCOLON);  /* skip double colon */
-  while (ps->t.token == ';' || ps->t.token == TK_DBCOLON)
-    statement(ps);  /* skip other no-op statements */
-  checkrepeated(ps, name);  /* check for repeated labels */
-  createlabel(ps, name, line, block_follow(ps, 0));
+  if (needclose)
+    lua_code_codeABC(fs, OP_CLOSE, reglevel(fs, bl->nactvar), 0, 0);
+  jump = lua_code_jump(fs);
+  lua_code_concat(fs, &jump, bl->breaklist);  /* prepend to the loop's list */
+  bl->breaklist = jump;
 }
 
 
@@ -2449,7 +2256,7 @@ static void retstat (ParseState *ps) {
   expdesc e;
   int nret;  /* number of values being returned */
   int first = lua_parse_nvarstack(fs);  /* first slot to be returned */
-  if (block_follow(ps, 1) || ps->t.token == ';')
+  if (block_follow(ps) || ps->t.token == ';')
     nret = 0;  /* return no values */
   else {
     nret = explist(ps, &e);  /* optional return values */
@@ -2519,23 +2326,13 @@ static void statement (ParseState *ps) {
         localstat(ps);
       break;
     }
-    case TK_DBCOLON: {  /* stat -> label */
-      nexttoken(ps);  /* skip double colon */
-      labelstat(ps, str_checkname(ps), line);
-      break;
-    }
     case TK_RETURN: {  /* stat -> retstat */
       nexttoken(ps);  /* skip RETURN */
       retstat(ps);
       break;
     }
     case TK_BREAK: {  /* stat -> breakstat */
-      breakstat(ps, line);
-      break;
-    }
-    case TK_GOTO: {  /* stat -> 'goto' NAME */
-      nexttoken(ps);  /* skip 'goto' */
-      gotostat(ps, line);
+      breakstat(ps);
       break;
     }
     default: {  /* stat -> func | assignment */
@@ -2578,13 +2375,12 @@ LClosure *lua_parse_chunk (ParseState *ps) {
   lua_gc_objbarrier(L, funcstate.f, ps->source);
   nextchar(ps);
   ps->linenumber = ps->lastline = 1;
-  ps->brkn = lua_string_newliteral(L, "break");  /* fixed reserved word */
   ps->buff = lua_mem_newvector(L, LUA_MINBUFFER, char);
   ps->buffsize = LUA_MINBUFFER;
   mainfunc(ps, &funcstate);
   lua_assert(!funcstate.prev && funcstate.nups == 0 && !ps->fs);
   /* all scopes should be correctly finished */
-  lua_assert(ps->actvar.n == 0 && ps->gt.n == 0 && ps->label.n == 0);
+  lua_assert(ps->actvar.n == 0);
   return cl;
 }
 

@@ -459,9 +459,9 @@ assert(m==10)
 
 do   -- tests for string keys in weak tables
   collectgarbage(); collectgarbage()
-  local m = collectgarbage("count")         -- current memory
   local a = setmetatable({}, {__mode = "kv"})
-  a[string.rep("a", 2^22)] = 25   -- long string key -> number value
+  -- Concatenation makes a VM-owned key (string.rep may use external storage).
+  a["a" .. string.rep("a", 2^22 - 1)] = 25   -- long string key -> number value
   a[string.rep("b", 2^22)] = {}   -- long string key -> collectable value
   a[{}] = 14                     -- collectable key
   collectgarbage()
@@ -469,13 +469,15 @@ do   -- tests for string keys in weak tables
   assert(k == string.rep("a", 2^22) and v == 25)
   assert(next(a, k) == nil)  -- everything else cleared
   assert(a[string.rep("b", 2^22)] == nil)
+  collectgarbage()  -- release temporary strings before measuring the live key
+  local withkey = collectgarbage("count")
   a[k] = nil        -- erase this last entry
   k = nil
   collectgarbage()
   assert(next(a) == nil)
   -- make sure will not try to compare with dead key
   assert(a[string.rep("b", 100)] == nil)
-  assert(collectgarbage("count") <= m + 1)   -- everything collected
+  assert(withkey - collectgarbage("count") >= 2^12 - 1)  -- 4 MiB key collected
 end
 
 

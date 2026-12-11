@@ -25,7 +25,6 @@ $NAME/events.lua  \
 $NAME/files.lua  \
 $NAME/gc.lua  \
 $NAME/gengc.lua  \
-$NAME/goto.lua  \
 $NAME/heavy.lua  \
 $NAME/literals.lua  \
 $NAME/locals.lua  \

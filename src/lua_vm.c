@@ -1578,7 +1578,6 @@ void lua_vm_execute (lua_State *L, CallInfo *ci) {
       }
       vmcase(OP_CLOSE) {
         StkId ra = RA(i);
-        lua_assert(!GETARG_B(i));  /* 'close must be alive */
         Protect(lua_func_close(L, ra, LUA_OK, 1));
         vmbreak;
       }

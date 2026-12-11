@@ -844,8 +844,11 @@ end
 
 local random, max, min = math.random, math.max, math.min
 
-local function testnear (val, ref, tol)
-  return (math.abs(val - ref) < ref * tol)
+local function countsnear (counts, expected, tol)
+  for i = 1, #counts do
+    if math.abs(counts[i] - expected) >= expected * tol then return false end
+  end
+  return true
 end
 
 
@@ -898,29 +901,22 @@ do   -- test random for floats
   local low = math.huge
   local rounds = 100 * randbits   -- 100 times for each bit
   local totalrounds = 0
-  ::doagain::   -- will repeat test until we get good statistics
-  for i = 0, rounds do
-    local t = random()
-    assert(0 <= t and t < 1)
-    up = max(up, t)
-    low = min(low, t)
-    assert(t * mult % 1 == 0)    -- no extra bits
-    local bit = i % randbits     -- bit to be tested
-    if (t * 2^bit) % 1 >= 0.5 then    -- is bit set?
-      counts[bit + 1] = counts[bit + 1] + 1   -- increment its count
+  repeat
+    for i = 0, rounds do
+      local t = random()
+      assert(0 <= t and t < 1)
+      up = max(up, t)
+      low = min(low, t)
+      assert(t * mult % 1 == 0)    -- no extra bits
+      local bit = i % randbits     -- bit to be tested
+      if (t * 2^bit) % 1 >= 0.5 then    -- is bit set?
+        counts[bit + 1] = counts[bit + 1] + 1   -- increment its count
+      end
     end
-  end
-  totalrounds = totalrounds + rounds
-  if not (eq(up, 1, 0.001) and eq(low, 0, 0.001)) then
-    goto doagain
-  end
-  -- all bit counts should be near 50%
-  local expected = (totalrounds / randbits / 2)
-  for i = 1, randbits do
-    if not testnear(counts[i], expected, 0.10) then
-      goto doagain
-    end
-  end
+    totalrounds = totalrounds + rounds
+    local expected = totalrounds / randbits / 2   -- each bit set near 50%
+  until eq(up, 1, 0.001) and eq(low, 0, 0.001)
+        and countsnear(counts, expected, 0.10)
   print(string.format("float random range in %d calls: [%f, %f]",
                       totalrounds, low, up))
 end
@@ -933,27 +929,20 @@ do   -- test random for full integers
   for i = 1, intbits do counts[i] = 0 end
   local rounds = 100 * intbits   -- 100 times for each bit
   local totalrounds = 0
-  ::doagain::   -- will repeat test until we get good statistics
-  for i = 0, rounds do
-    local t = random(0)
-    up = max(up, t)
-    low = min(low, t)
-    local bit = i % intbits     -- bit to be tested
-    -- increment its count if it is set
-    counts[bit + 1] = counts[bit + 1] + ((t >> bit) & 1)
-  end
-  totalrounds = totalrounds + rounds
   local lim = maxint >> 10
-  if not (maxint - up < lim and low - minint < lim) then
-    goto doagain
-  end
-  -- all bit counts should be near 50%
-  local expected = (totalrounds / intbits / 2)
-  for i = 1, intbits do
-    if not testnear(counts[i], expected, 0.10) then
-      goto doagain
+  repeat
+    for i = 0, rounds do
+      local t = random(0)
+      up = max(up, t)
+      low = min(low, t)
+      local bit = i % intbits     -- bit to be tested
+      -- increment its count if it is set
+      counts[bit + 1] = counts[bit + 1] + ((t >> bit) & 1)
     end
-  end
+    totalrounds = totalrounds + rounds
+    local expected = totalrounds / intbits / 2   -- each bit set near 50%
+  until maxint - up < lim and low - minint < lim
+        and countsnear(counts, expected, 0.10)
   print(string.format(
      "integer random range in %d calls: [minint + %.0fppm, maxint - %.0fppm]",
       totalrounds, (minint - low) / minint * 1e6,
@@ -965,34 +954,26 @@ do
   local count = {0, 0, 0, 0, 0, 0}
   local rep = 200
   local totalrep = 0
-  ::doagain::
-  for i = 1, rep * 6 do
-    local r = random(6)
-    count[r] = count[r] + 1
-  end
-  totalrep = totalrep + rep
-  for i = 1, 6 do
-    if not testnear(count[i], totalrep, 0.05) then
-      goto doagain
+  repeat
+    for i = 1, rep * 6 do
+      local r = random(6)
+      count[r] = count[r] + 1
     end
-  end
+    totalrep = totalrep + rep
+  until countsnear(count, totalrep, 0.05)
 end
 
 do
   local function aux (x1, x2)     -- test random for small intervals
     local mark = {}; local count = 0   -- to check that all values appeared
-    while true do
+    repeat
       local t = random(x1, x2)
       assert(x1 <= t and t <= x2)
       if not mark[t] then  -- new value
         mark[t] = true
         count = count + 1
-        if count == x2 - x1 + 1 then   -- all values appeared; OK
-          goto ok
-        end
       end
-    end
-   ::ok::
+    until count == x2 - x1 + 1   -- all values appeared
   end
 
   aux(-10,0)
@@ -1016,26 +997,19 @@ do
     local min = maxint
     local n = 100
     local mark = {}; local count = 0   -- to count how many different values
-    ::doagain::
-    for _ = 1, n do
-      local t = random(p1, p2)
-      if not mark[t] then  -- new value
-        assert(p1 <= t and t <= p2)
-        max = math.max(max, t)
-        min = math.min(min, t)
-        mark[t] = true
-        count = count + 1
-      end
-    end
-    -- at least 80% of values are different
-    if not (count >= n * 0.8) then
-      goto doagain
-    end
-    -- min and max not too far from formal min and max
     local diff = (p2 - p1) >> 4
-    if not (min < p1 + diff and max > p2 - diff) then
-      goto doagain
-    end
+    repeat
+      for _ = 1, n do
+        local t = random(p1, p2)
+        if not mark[t] then  -- new value
+          assert(p1 <= t and t <= p2)
+          max = math.max(max, t)
+          min = math.min(min, t)
+          mark[t] = true
+          count = count + 1
+        end
+      end
+    until count >= n * 0.8 and min < p1 + diff and max > p2 - diff
   end
   aux(0, maxint)
   aux(1, maxint)

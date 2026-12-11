@@ -420,17 +420,15 @@ check(function (a, b)
           if b then break else a = a + 1 end
         end
       end,
-'TEST', 'JMP', 'TEST', 'JMP', 'JMP', 'CLOSE', 'JMP', 'ADDI', 'MMBINI', 'JMP', 'RETURN0')
+'TEST', 'JMP', 'TEST', 'JMP', 'JMP', 'JMP', 'ADDI', 'MMBINI', 'JMP', 'RETURN0')
 
 check(function ()
-        do
-          goto exit   -- don't need to close
+        while true do
+          break   -- don't need to close
           local x <close> = nil
-          goto exit   -- must close
+          break   -- must close
         end
-        ::exit::
-      end, 'JMP', 'CLOSE', 'LOADNIL', 'TBC',
-           'CLOSE', 'JMP', 'CLOSE', 'RETURN')
+      end, 'JMP', 'LOADNIL', 'TBC', 'CLOSE', 'JMP', 'CLOSE', 'JMP', 'RETURN')
 
 checkequal(function () return 6 or true or nil end,
            function () return k6 or kTrue or kNil end)
