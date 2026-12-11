@@ -46,9 +46,6 @@ typedef struct Mbuffer {
 
 LUAI_FUNC void lua_zio_init (lua_State *L, ZIO *z, lua_Reader reader,
                                         void *data);
-LUAI_FUNC size_t lua_zio_read (ZIO* z, void *b, size_t n);	/* read next n bytes */
-
-LUAI_FUNC const void *lua_zio_getaddr (ZIO* z, size_t n);
 
 
 /* --------- Private Part ------------------ */

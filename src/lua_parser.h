@@ -191,7 +191,7 @@ LUAI_FUNC void lua_parse_checklimit (FuncState *fs, int v, int l,
                                 const char *what);
 LUAI_FUNC LClosure *lua_parse_chunk (lua_State *L, ZIO *z, Table *anchor,
                                  Mbuffer *buff, Dyndata *dyd,
-                                 const char *name, int firstchar);
+                                 const char *name);
 
 
 #endif

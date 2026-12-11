@@ -65,6 +65,7 @@ print(string.format("(temporary program file used in these tests: %s)", prog))
 prepfile([[
   assert(arg == nil)
   assert(load == nil and loadfile == nil and dofile == nil)
+  assert(string.dump == nil)
 ]])
 RUN('lua %s', prog)
 NoRun("usage:", "lua")
@@ -181,10 +182,9 @@ NoRun("error object is a table value", [[lua %s]], prog)
 prepfile[[#comment in 1st line without \n at the end]]
 RUN('lua %s', prog)
 
--- first-line comment with binary file
-prepfile("#comment\n" .. string.dump(function () print(3) end), true)
-RUN('lua %s > %s', prog, out)
-checkout('3\n')
+-- A first-line comment does not make a binary chunk valid source.
+prepfile("#comment\n\27Lua", true)
+NoRun("unexpected symbol", 'lua %s', prog)
 
 -- to-be-closed variables in main chunk
 prepfile[[

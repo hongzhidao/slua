@@ -265,26 +265,21 @@ Proto *lua_func_newproto (lua_State *L) {
 
 
 lu_mem lua_func_protosize (Proto *p) {
-  lu_mem sz = cast(lu_mem, sizeof(Proto))
-            + cast_uint(p->sizep) * sizeof(Proto*)
-            + cast_uint(p->sizek) * sizeof(TValue)
-            + cast_uint(p->sizelocvars) * sizeof(LocVar)
-            + cast_uint(p->sizeupvalues) * sizeof(Upvaldesc);
-  if (!(p->flag & PF_FIXED)) {
-    sz += cast_uint(p->sizecode) * sizeof(Instruction);
-    sz += cast_uint(p->sizelineinfo) * sizeof(lu_byte);
-    sz += cast_uint(p->sizeabslineinfo) * sizeof(AbsLineInfo);
-  }
-  return sz;
+  return cast(lu_mem, sizeof(Proto))
+       + cast_uint(p->sizep) * sizeof(Proto*)
+       + cast_uint(p->sizek) * sizeof(TValue)
+       + cast_uint(p->sizelocvars) * sizeof(LocVar)
+       + cast_uint(p->sizeupvalues) * sizeof(Upvaldesc)
+       + cast_uint(p->sizecode) * sizeof(Instruction)
+       + cast_uint(p->sizelineinfo) * sizeof(lu_byte)
+       + cast_uint(p->sizeabslineinfo) * sizeof(AbsLineInfo);
 }
 
 
 void lua_func_freeproto (lua_State *L, Proto *f) {
-  if (!(f->flag & PF_FIXED)) {
-    lua_mem_freearray(L, f->code, cast_sizet(f->sizecode));
-    lua_mem_freearray(L, f->lineinfo, cast_sizet(f->sizelineinfo));
-    lua_mem_freearray(L, f->abslineinfo, cast_sizet(f->sizeabslineinfo));
-  }
+  lua_mem_freearray(L, f->code, cast_sizet(f->sizecode));
+  lua_mem_freearray(L, f->lineinfo, cast_sizet(f->sizelineinfo));
+  lua_mem_freearray(L, f->abslineinfo, cast_sizet(f->sizeabslineinfo));
   lua_mem_freearray(L, f->p, cast_sizet(f->sizep));
   lua_mem_freearray(L, f->k, cast_sizet(f->sizek));
   lua_mem_freearray(L, f->locvars, cast_sizet(f->sizelocvars));

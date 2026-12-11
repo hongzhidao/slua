@@ -493,8 +493,6 @@ do   print("testing code for integer limits")
     local f = assert(load(source))
     checkKlist(f, {n})
     assert(f() == n)
-    f = load(string.dump(f))
-    assert(f() == n)
   end
 
   checkints(math.maxinteger)

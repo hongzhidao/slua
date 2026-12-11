@@ -25,7 +25,7 @@ end
 checkfile("", nil)
 checkfile("# first line", nil)
 checkfile("\xEF\xBB\xBF# first line\nreturn 234", 234)
-checkfile(string.dump(function () return 10 end), 10)
+checkfile("return 10", 10)
 assert(host.writefile(file, "return a"))
 assert(assert(loadfile(file, "t", {a=42}))() == 42)
 

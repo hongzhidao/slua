@@ -29,7 +29,6 @@
 #include "lua_string.h"
 #include "lua_table.h"
 #include "lua_tm.h"
-#include "lua_undump.h"
 #include "lua_vm.h"
 #include "lua_zio.h"
 
@@ -963,15 +962,6 @@ struct SParser {  /* data to 'f_parser' */
 };
 
 
-static void checkmode (lua_State *L, const char *mode, const char *x) {
-  if (strchr(mode, x[0]) == NULL) {
-    lua_value_pushfstring(L,
-       "attempt to load a %s chunk (mode is '%s')", x, mode);
-    lua_do_throw(L, LUA_ERRSYNTAX);
-  }
-}
-
-
 /*
 ** Before the first call to the reader function, Lua reserves a slot
 ** with a table for anchoring stuff.
@@ -979,26 +969,16 @@ static void checkmode (lua_State *L, const char *mode, const char *x) {
 static void f_parser (lua_State *L, void *ud) {
   LClosure *cl;
   struct SParser *p = cast(struct SParser *, ud);
-  const char *mode = p->mode ? p->mode : "bt";
-  int c;
   Table *anchor;
   ptrdiff_t otop = savestack(L, L->top.p);  /* original top */
   lua_do_checkstack(L, 2);
+  if (p->mode != NULL && strchr(p->mode, 't') == NULL) {
+    lua_value_pushfstring(L, "attempt to load a text chunk (mode is '%s')", p->mode);
+    lua_do_throw(L, LUA_ERRSYNTAX);
+  }
   anchor = lua_table_new(L);  /* create the anchor table */
   sethvalue2s(L, L->top.p++, anchor);  /* anchor the anchor table */
-  c = zgetc(p->z);  /* read first character */
-  if (c == LUA_SIGNATURE[0]) {
-    int fixed = 0;
-    if (strchr(mode, 'B') != NULL)
-      fixed = 1;
-    else
-      checkmode(L, mode, "binary");
-    cl = lua_undump_chunk(L, p->z, anchor, p->name, fixed);
-  }
-  else {
-    checkmode(L, mode, "text");
-    cl = lua_parse_chunk(L, p->z, anchor, &p->buff, &p->dyd, p->name, c);
-  }
+  cl = lua_parse_chunk(L, p->z, anchor, &p->buff, &p->dyd, p->name);
   L->top.p = restorestack(L, otop);  /* restore stack */
   setclLvalue2s(L, L->top.p++, cl);  /* push closure */
   lua_assert(cl->nupvalues == cl->p->sizeupvalues);

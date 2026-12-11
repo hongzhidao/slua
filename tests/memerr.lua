@@ -211,13 +211,6 @@ testamem("gsub", function ()
   return (a == 'ablo ablo')
 end)
 
-testamem("dump/undump", function ()
-  local a = load(testprog)
-  local b = a and string.dump(a)
-  a = b and load(b)
-  return a and a()
-end)
-
 _G.AA = nil
 
 testamem("table creation", function ()

@@ -369,21 +369,6 @@ local t = {nil, "return ", "3"}
 local f, msg = load(function () return table.remove(t, 1) end)
 assert(f() == nil)   -- should read the empty chunk
 
--- another small bug (in 5.2.1)
-f = load(string.dump(function () return 1 end), nil, "b", {})
-assert(type(f) == "function" and f() == 1)
-
-
-do   -- another bug (in 5.4.0)
-  -- loading a binary long string interrupted by GC cycles
-  local f = string.dump(function ()
-    return '01234567890123456789012345678901234567890123456789'
-  end)
-  f = load(read1(f))
-  assert(f() == '01234567890123456789012345678901234567890123456789')
-end
-
-
 if T then
   -- check stack level when calling reader function
   local function get (str)
@@ -404,20 +389,8 @@ if T then
 
   local str = "local function foo () end; return 121"
   assert(assert(load(get(str)))() == 121)
-
-  str = string.dump(load(str))
-  assert(assert(load(get(str)))() == 121)
 end
 
-
-x = string.dump(load("x = 1; return x"))
-a = assert(load(read1(x), nil, "b"))
-assert(a() == 1 and _G.x == 1)
-cannotload("attempt to load a binary chunk", load(read1(x), nil, "t"))
-cannotload("attempt to load a binary chunk", load(x, nil, "t"))
-_G.x = nil
-
-assert(not pcall(string.dump, print))  -- no dump of C functions
 
 cannotload("unexpected symbol", load(read1("*a = 123")))
 cannotload("unexpected symbol", load("*a = 123"))
@@ -427,23 +400,7 @@ cannotload("hhi", load(function () error("hhi") end))
 assert(load("return _ENV", nil, nil, 123)() == 123)
 
 
--- load when _ENV is not first upvalue
-global XX; local x
-XX = 123
-local function h ()
-  local y=x   -- use 'x', so that it becomes 1st upvalue
-  return XX   -- global name
-end
-local d = string.dump(h)
-x = load(d, "", "b")
-if T then
-  assert(select(2, T.upvalue(x, 2)) == '_ENV')
-  T.upvalue(x, 2, _G)
-  assert(x() == 123)
-end
-
 assert(assert(load("return XX + ...", nil, nil, {XX = 13}))(4) == 17)
-XX = nil
 
 -- test generic load with nested functions
 x = [[
@@ -458,19 +415,13 @@ x = [[
 a = assert(load(read1(x), "read", "t"))
 assert(a()(2)(3)(10) == 15)
 
--- repeat the test loading a binary chunk
-x = string.dump(a)
-a = assert(load(read1(x), "read", "b"))
-assert(a()(2)(3)(10) == 15)
-
-
--- test for dump/undump with upvalues
-local a, b = 20, 30
-x = load(string.dump(function (x)
+-- test for setting closure upvalues
+local a, b
+x = function (x)
   if x == "set" then a = 10+b; b = b+1 else
   return a
   end
-end), "", "b", nil)
+end
 assert(x() == nil)
 if T then
 assert(T.upvalue(x, 1, "hi") == "a")
@@ -483,7 +434,7 @@ x("set")
 assert(x() == 24)
 end
 
--- test for dump/undump with many upvalues
+-- test for a compiled function with many upvalues
 do
   local nup = 200    -- maximum number of local variables
   local prog = {"local a1"}
@@ -497,9 +448,6 @@ do
   prog = table.concat(prog)
   local f = assert(load(prog))()
   assert(f() == sum)
-
-  f = load(string.dump(f))   -- main chunk now has many upvalues
-
 end
 
 -- test for long method names
@@ -516,88 +464,6 @@ end
 assert((function () return nil end)(4) == nil)
 assert((function () local a; return a end)(4) == nil)
 assert((function (a) return a end)() == nil)
-
-
-print("testing binary chunks")
-do
-  local headformat = "c4BBc6BiBI4BjBn"
-  local header = {  -- header components
-    "\27Lua",               -- signature
-    0x55,                   -- version 5.5 (0x55)
-    0,                      -- format
-    "\x19\x93\r\n\x1a\n",   -- a binary string
-    string.packsize("i"),   -- size of an int
-    -0x5678,                -- an int
-    4,                      -- size of an instruction
-    0x12345678,             -- an instruction (4 bytes)
-    string.packsize("j"),   -- size of a Lua integer
-    -0x5678,                -- a Lua integer
-    string.packsize("n"),   -- size of a Lua float
-    -370.5,                 -- a Lua float
-  }
-
-  local c = string.dump(function ()
-    local a = 1; local b = 3;
-    local f = function () return a + b + _ENV.c; end    -- upvalues
-    local s1 = "a constant"
-    local s2 = "another constant"
-    return a + b * 3
-  end)
-
-  assert(assert(load(c))() == 10)
-
-  -- check header
-  local t = {string.unpack(headformat, c)}
-  for i = 1, #header do
-    assert(t[i] == header[i])
-  end
-
-  -- Testing corrupted header.
-  -- A single wrong byte in the head invalidates the chunk,
-  -- except for the Lua float check. (If numbers are long double,
-  -- the representation may need padding, and changing that padding
-  -- will not invalidate the chunk.)
-  local headlen = string.packsize(headformat)
-  headlen = headlen - string.packsize("n")     -- remove float check
-  for i = 1, headlen do
-    local s = string.sub(c, 1, i - 1) ..
-              string.char((string.byte(string.sub(c, i, i)) + 1) & 0xFF) ..
-              string.sub(c, i + 1, -1)
-    assert(#s == #c and s ~= c)
-    assert(not load(s))
-  end
-
-  -- loading truncated binary chunks
-  for i = 1, #c - 1 do
-    local st, msg = load(string.sub(c, 1, i))
-    assert(not st and string.find(msg, "truncated"))
-  end
-end
-
-
-do   -- check reuse of strings in dumps
-  local str = "|" .. string.rep("X", 50) .. "|"
-  local foo = load(string.format([[
-    local str <const> = "%s"
-    return {
-      function () return str end,
-      function () return str end,
-      function () return str end
-    }
-  ]], str))
-  -- count occurrences of 'str' inside the dump
-  local dump = string.dump(foo)
-  local _, count = string.gsub(dump, str, {})
-  -- there should be only two occurrences:
-  -- one inside the source, other the string itself.
-  assert(count == 2)
-
-  if T then  -- check reuse of strings in undump
-    local funcs = load(dump)()
-    assert(string.format("%p", T.listk(funcs[1])[1]) ==
-           string.format("%p", T.listk(funcs[3])[1]))
-  end
-end
 
 
 do   -- test limit of multiple returns (254 values)

@@ -2169,7 +2169,7 @@ static void mainfunc (LexState *ls, FuncState *fs) {
 
 
 LClosure *lua_parse_chunk (lua_State *L, ZIO *z, Table *anchor, Mbuffer *buff,
-                       Dyndata *dyd, const char *name, int firstchar) {
+                       Dyndata *dyd, const char *name) {
   LexState lexstate;
   FuncState funcstate;
   LClosure *cl;
@@ -2183,7 +2183,7 @@ LClosure *lua_parse_chunk (lua_State *L, ZIO *z, Table *anchor, Mbuffer *buff,
   lexstate.buff = buff;
   lexstate.dyd = dyd;
   dyd->actvar.n = dyd->gt.n = dyd->label.n = 0;
-  lua_lex_setinput(L, &lexstate, z, funcstate.f->source, firstchar);
+  lua_lex_setinput(L, &lexstate, z, funcstate.f->source);
   mainfunc(&lexstate, &funcstate);
   lua_assert(!funcstate.prev && funcstate.nups == 1 && !lexstate.fs);
   /* all scopes should be correctly finished */

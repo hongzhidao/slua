@@ -3,7 +3,6 @@
 #include <locale.h>
 #include <stdio.h>
 #include <stdlib.h>
-#include <string.h>
 #include <time.h>
 
 #include "lua.h"
@@ -23,12 +22,6 @@ static int compileresult (lua_State *L, int status, int env) {
   return 1;
 }
 
-static const char *fixturemode (lua_State *L, int idx) {
-  const char *mode = luaL_optstring(L, idx, NULL);
-  luaL_argcheck(L, !mode || !strchr(mode, 'B'), idx, "invalid mode");
-  return mode;
-}
-
 static const char *readpiece (lua_State *L, void *ud, size_t *len) {
   int *first = (int *)ud;
   luaL_checkstack(L, 2, "too many nested functions");
@@ -44,7 +37,7 @@ static int compile (lua_State *L) {
   size_t len;
   int status;
   int env = lua_isnone(L, 4) ? 0 : 4;
-  const char *mode = fixturemode(L, 3);
+  const char *mode = luaL_optstring(L, 3, NULL);
   const char *text = lua_tolstring(L, 1, &len);
   const char *name = luaL_optstring(L, 2, text ? text : "=(fixture)");
   if (text) status = luaL_loadbufferx(L, text, len, name, mode);
@@ -58,7 +51,7 @@ static int compile (lua_State *L) {
 
 static int compilefile (lua_State *L) {
   const char *name = luaL_checkstring(L, 1);
-  const char *mode = fixturemode(L, 2);
+  const char *mode = luaL_optstring(L, 2, NULL);
   int env = lua_isnone(L, 3) ? 0 : 3;
   return compileresult(L, luaL_loadfilex(L, name, mode), env);
 }

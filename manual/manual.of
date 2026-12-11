@@ -1278,12 +1278,8 @@ precompiling the chunk's code into instructions for a virtual machine,
 and then Lua executes the compiled code
 with an interpreter for the virtual machine.
 
-Chunks can also be precompiled into binary form;
-see the program @idx{luac} and the function @Lid{string.dump} for details.
-Programs in source and compiled forms are interchangeable;
-Lua automatically detects the file type and acts accordingly @seeF{lua_load}.
-Be aware that, unlike source code,
-maliciously crafted binary chunks can crash the interpreter.
+The host loads chunks from source text @seeF{lua_load}.
+It can call the resulting functions repeatedly.
 
 }
 
@@ -2727,8 +2723,8 @@ which will generate the error again, and so on,
 until this loop exhausts the stack and cause this error.
 }
 
-@item{@defid{LUA_ERRSYNTAX}| syntax error during precompilation
-or format error in a binary chunk.}
+@item{@defid{LUA_ERRSYNTAX}| syntax error during compilation
+or a load mode that does not allow text chunks.}
 
 @item{@defid{LUA_YIELD}| the call yields to its C host.}
 
@@ -3224,40 +3220,6 @@ Otherwise you should use the function @Lid{lua_newtable}.
 
 }
 
-@APIEntry{int lua_dump (lua_State *L,
-                        lua_Writer writer,
-                        void *data,
-                        int strip);|
-@apii{0,0,-}
-
-Dumps a function as a binary chunk.
-Receives a Lua function on the top of the stack
-and produces a binary chunk that,
-if loaded again,
-results in a function equivalent to the one dumped.
-As it produces parts of the chunk,
-@Lid{lua_dump} calls function @id{writer} @seeC{lua_Writer}
-with the given @id{data}
-to write them.
-
-The function @Lid{lua_dump} fully preserves the Lua stack
-through the calls to the writer function,
-except that it may push some values for internal use
-before the first call,
-and it restores the stack size to its original size
-after the last call.
-
-If @id{strip} is true,
-the binary representation may not include all debug information
-about the function,
-to save space.
-
-The value returned is the error code returned by the last
-call to the writer;
-@N{0 means} no errors.
-
-}
-
 @APIEntry{int lua_error (lua_State *L);|
 @apii{1,0,v}
 
@@ -3629,26 +3591,9 @@ The @id{data} argument is an opaque value passed to the reader function.
 The @id{chunkname} argument gives a name to the chunk,
 which is used for error messages and in debug information @see{debugI}.
 
-@id{lua_load} automatically detects whether the chunk is text or binary
-and loads it accordingly (see program @idx{luac}).
-The string @id{mode} selects text (@St{t}), binary (@St{b}), or both (@St{bt}),
-with the addition that
-a @id{NULL} value is equivalent to the string @St{bt}.
-Moreover, it may have a @Char{B} instead of a @Char{b},
-meaning a @emphx{fixed buffer} with the binary dump.
-
-A fixed buffer means that the address returned by the reader function
-will contain the chunk until everything created by the chunk has
-been collected;
-therefore, Lua can avoid copying to internal structures
-some parts of the chunk.
-(In general, a fixed buffer would keep its contents
-until the end of the program,
-for instance with the chunk in ROM.)
-Moreover, for a fixed buffer,
-the reader function should return the entire chunk in the first read.
-(As an example, @Lid{luaL_loadbufferx} does that,
-which means that you can use it to load fixed buffers.)
+@id{lua_load} accepts only source text.
+A @id{NULL} @id{mode} enables text loading;
+otherwise, @id{mode} must contain @Char{t}.
 
 The function @Lid{lua_load} fully preserves the Lua stack
 through the calls to the reader function,
@@ -3662,12 +3607,8 @@ and it restores the stack size to its original size plus one
 The function may also return other values corresponding to
 errors raised by the read function @see{statuscodes}.
 
-If the resulting function has upvalues,
-its first upvalue is set to the value of the @x{global environment}
+The chunk's @id{_ENV} upvalue is set to the @x{global environment}
 stored at index @id{LUA_RIDX_GLOBALS} in the registry @see{registry}.
-When loading main chunks,
-this upvalue will be the @id{_ENV} variable @see{globalenv}.
-Other upvalues are initialized with @nil.
 
 }
 
@@ -4660,30 +4601,6 @@ See @Lid{warn} for more details about warnings.
 
 }
 
-@APIEntry{
-typedef int (*lua_Writer) (lua_State *L,
-                           const void* p,
-                           size_t sz,
-                           void* ud);|
-
-The type of the writer function used by @Lid{lua_dump}.
-Every time @Lid{lua_dump} produces another piece of chunk,
-it calls the writer,
-passing along the buffer to be written (@id{p}),
-its size (@id{sz}),
-and the @id{ud} parameter supplied to @Lid{lua_dump}.
-
-After @Lid{lua_dump} writes its last piece,
-it will signal that by calling the writer function one more time,
-with a @id{NULL} buffer (and size 0).
-
-The writer returns an error code:
-@N{0 means} no errors;
-any other value means an error and stops @Lid{lua_dump} from
-calling the writer again.
-
-}
-
 @APIEntry{int lua_yield (lua_State *L, int nresults);|
 @apii{?,?,v}
 
@@ -5608,8 +5525,6 @@ This function returns the same results as @Lid{lua_load}.
 @id{name} is the chunk name,
 used for debug information and error messages.
 The string @id{mode} works as in the function @Lid{lua_load}.
-In particular, this function supports mode @Char{B} for
-fixed buffers.
 
 }
 
@@ -6538,29 +6453,6 @@ in which each character has the internal numeric code equal
 to its corresponding argument.
 
 Numeric codes are not necessarily portable across platforms.
-
-}
-
-@LibEntry{string.dump (function [, strip])|
-
-Returns a string containing a binary representation
-(a @emph{binary chunk})
-of the given function,
-so that a later @Lid{lua_load} on this string returns
-a copy of the function (but with new upvalues).
-If @id{strip} is a true value,
-the binary representation may not include all debug information
-about the function,
-to save space.
-
-Functions with upvalues have only their number of upvalues saved.
-When (re)loaded,
-those upvalues receive fresh instances.
-(See the @Lid{lua_load} function for details about
-how these upvalues are initialized.
-You can use the debug library to serialize
-and reload the upvalues of a function
-in a way adequate to your needs.)
 
 }
 
@@ -7847,10 +7739,6 @@ different Lua versions.
 Always recompile clients of the Lua API when
 using a new version.
 
-Similarly, Lua versions can always change the internal representation
-of precompiled chunks;
-precompiled chunks are not compatible between different Lua versions.
-
 }
 
 @sect2{@title{Incompatibilities in the Language}
@@ -7918,14 +7806,6 @@ a seed for the hashing of strings.
 @item{
 The function @id{lua_setcstacklimit} is deprecated.
 Calls to it can simply be removed.
-}
-
-@item{
-The function @Lid{lua_dump} changed the way it keeps the stack
-through the calls to the writer function.
-(That was not specified in previous versions.)
-Also, it calls the writer function one extra time,
-to signal the end of the dump.
 }
 
 @item{

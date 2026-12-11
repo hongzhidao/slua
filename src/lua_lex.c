@@ -173,11 +173,10 @@ static void inclinenumber (LexState *ls) {
 }
 
 
-void lua_lex_setinput (lua_State *L, LexState *ls, ZIO *z, TString *source,
-                    int firstchar) {
+void lua_lex_setinput (lua_State *L, LexState *ls, ZIO *z, TString *source) {
   ls->t.token = 0;
   ls->L = L;
-  ls->current = firstchar;
+  ls->current = zgetc(z);
   ls->lookahead.token = TK_EOS;  /* no look-ahead token */
   ls->z = z;
   ls->fs = NULL;

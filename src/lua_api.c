@@ -26,7 +26,6 @@
 #include "lua_string.h"
 #include "lua_table.h"
 #include "lua_tm.h"
-#include "lua_undump.h"
 #include "lua_vm.h"
 
 
@@ -1010,32 +1009,13 @@ LUA_API int lua_load (lua_State *L, lua_Reader reader, void *data,
   status = lua_do_protectedparser(L, &z, chunkname, mode);
   if (status == LUA_OK) {  /* no errors? */
     LClosure *f = clLvalue(s2v(L->top.p - 1));  /* get new function */
-    if (f->nupvalues >= 1) {  /* does it have an upvalue? */
-      /* get global table from registry */
-      TValue gt;
-      getGlobalTable(L, &gt);
-      /* set global table as 1st upvalue of 'f' (may be LUA_ENV) */
-      setobj(L, f->upvals[0]->v.p, &gt);
-      lua_gc_barrier(L, f->upvals[0], &gt);
-    }
+    TValue gt;
+    lua_assert(f->nupvalues == 1);  /* a main chunk captures _ENV */
+    getGlobalTable(L, &gt);
+    setobj(L, f->upvals[0]->v.p, &gt);
+    lua_gc_barrier(L, f->upvals[0], &gt);
   }
   return APIstatus(status);
-}
-
-
-/*
-** Dump a Lua function, calling 'writer' to write its parts. Ensure
-** the stack returns with its original size.
-*/
-LUA_API int lua_dump (lua_State *L, lua_Writer writer, void *data, int strip) {
-  int status;
-  ptrdiff_t otop = savestack(L, L->top.p);  /* original top */
-  TValue *f = s2v(L->top.p - 1);  /* function to be dumped */
-  api_checkpop(L, 1);
-  api_check(L, isLfunction(f), "Lua function expected");
-  status = lua_dump_chunk(L, clLvalue(f)->p, writer, data, strip);
-  L->top.p = restorestack(L, otop);  /* restore top */
-  return status;
 }
 
 

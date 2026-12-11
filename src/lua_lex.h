@@ -82,7 +82,7 @@ typedef struct LexState {
 
 LUAI_FUNC void lua_lex_init (lua_State *L);
 LUAI_FUNC void lua_lex_setinput (lua_State *L, LexState *ls, ZIO *z,
-                              TString *source, int firstchar);
+                              TString *source);
 LUAI_FUNC TString *lua_lex_newstring (LexState *ls, const char *str, size_t l);
 LUAI_FUNC void lua_lex_next (LexState *ls);
 LUAI_FUNC int lua_lex_lookahead (LexState *ls);

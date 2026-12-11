@@ -12,6 +12,7 @@ tests/time-debug.txt
 
 tests/runner
 tests/async
+tests/load
 
 temp
 lua

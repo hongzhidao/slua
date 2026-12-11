@@ -286,22 +286,6 @@ end
 checkmessage("(math.sin or print){}", "math.sin")
 checkmessage("(collectgarbage or print){}", "collectgarbage")
 
--- errors in functions without debug info
-do
-  local f = function (a) return a + 1 end
-  f = assert(load(string.dump(f, true)))
-  assert(f(3) == 4)
-  checkerr("^%?:%?:", f, {})
-
-  -- code with a move to a local var ('OP_MOV A B' with A<B)
-  f = function () local a; a = {}; return a + 2 end
-  -- no debug info (so that 'a' is unknown)
-  f = assert(load(string.dump(f, true)))
-  -- symbolic execution should not get lost
-  checkerr("^%?:%?:.*table value", f)
-end
-
-
 -- tests for field accesses after RK limit
 local t = {}
 for i = 1, 1000 do

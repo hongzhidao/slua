@@ -86,8 +86,7 @@
 #define markobject(L,t)	{ if (iswhite(t)) reallymarkobject(L, obj2gco(t)); }
 
 /*
-** mark an object that can be NULL (either because it is really optional,
-** or it was stripped as debug info, or inside an uncompleted structure)
+** mark an object that can be NULL (optional or not yet initialized)
 */
 #define markobjectN(L,t)	{ if (t) markobject(L,t); }
 
