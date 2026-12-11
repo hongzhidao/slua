@@ -3,8 +3,6 @@
 
 print('testing metatables')
 
-local debug = debug
-
 X = 20; B = 30
 
 _ENV = setmetatable({}, {__index=_G})
@@ -333,13 +331,13 @@ else
   local u2 = T.newuserdata(0, 1)
   local u3 = T.newuserdata(0, 1)
   assert(u1 ~= u2 and u1 ~= u3)
-  debug.setuservalue(u1, 1);
-  debug.setuservalue(u2, 2);
-  debug.setuservalue(u3, 1);
-  debug.setmetatable(u1, {__eq = function (a, b)
-    return debug.getuservalue(a) == debug.getuservalue(b)
+  T.setuservalue(u1, 1);
+  T.setuservalue(u2, 2);
+  T.setuservalue(u3, 1);
+  T.setmetatable(u1, {__eq = function (a, b)
+    return T.getuservalue(a) == T.getuservalue(b)
   end})
-  debug.setmetatable(u2, {__eq = function (a, b)
+  T.setmetatable(u2, {__eq = function (a, b)
     return true
   end})
   assert(u1 == u3 and u3 == u1 and u1 ~= u2)
@@ -348,7 +346,7 @@ else
   assert(rawequal(u1, u1) and not rawequal(u1, u3))
 
   local mirror = {}
-  debug.setmetatable(u3, {__index = mirror, __newindex = mirror})
+  T.setmetatable(u3, {__index = mirror, __newindex = mirror})
   for i = 1, 10 do u3[i] = i end
   for i = 1, 10 do assert(u3[i] == i) end
 end
@@ -468,35 +466,37 @@ assert(a.x == 1 and rawget(a, "x", 3) == 1)
 print '+'
 
 -- testing metatables for basic types
-mt = {__index = function (a,b) return a+tonumber(b) end,
-      __len = function (x) return math.floor(x) end}
-debug.setmetatable(10, mt)
-assert(getmetatable(-2) == mt)
-assert((10)[3] == 13)
-assert((10)["3"] == 13)
-assert(#3.45 == 3)
-debug.setmetatable(23, nil)
-assert(getmetatable(-2) == nil)
+local function checktypemetatables ()
+  local mt = {__index = function (a,b) return a+tonumber(b) end,
+              __len = function (x) return math.floor(x) end}
+  T.setmetatable(10, mt)
+  assert(getmetatable(-2) == mt)
+  assert((10)[3] == 13)
+  assert((10)["3"] == 13)
+  assert(#3.45 == 3)
+  T.setmetatable(23, nil)
+  assert(getmetatable(-2) == nil)
 
-debug.setmetatable(true, mt)
-assert(getmetatable(false) == mt)
-mt.__index = function (a,b) return a or b end
-assert((true)[false] == true)
-assert((false)[false] == false)
-debug.setmetatable(false, nil)
-assert(getmetatable(true) == nil)
+  T.setmetatable(true, mt)
+  assert(getmetatable(false) == mt)
+  mt.__index = function (a,b) return a or b end
+  assert((true)[false] == true)
+  assert((false)[false] == false)
+  T.setmetatable(false, nil)
+  assert(getmetatable(true) == nil)
 
-debug.setmetatable(nil, mt)
-assert(getmetatable(nil) == mt)
-mt.__add = function (a,b) return (a or 1) + (b or 2) end
-assert(10 + nil == 12)
-assert(nil + 23 == 24)
-assert(nil + nil == 3)
-debug.setmetatable(nil, nil)
-assert(getmetatable(nil) == nil)
+  T.setmetatable(nil, mt)
+  assert(getmetatable(nil) == mt)
+  mt.__add = function (a,b) return (a or 1) + (b or 2) end
+  assert(10 + nil == 12)
+  assert(nil + 23 == 24)
+  assert(nil + nil == 3)
+  T.setmetatable(nil, nil)
+  assert(getmetatable(nil) == nil)
 
-debug.setmetatable(nil, {})
-
+  T.setmetatable(nil, {})
+end
+if T then checktypemetatables() end
 
 -- loops in delegation
 a = {}; setmetatable(a, a); a.__index = a; a.__newindex = a

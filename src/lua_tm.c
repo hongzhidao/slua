@@ -109,7 +109,7 @@ void lua_tm_callTM (lua_State *L, const TValue *f, const TValue *p1,
   setobj2s(L, func + 3, p3);  /* 3rd argument */
   L->top.p = func + 4;
   /* metamethod may yield only when called from Lua code */
-  if (isLuacode(L->ci))
+  if (isLua(L->ci))
     lua_do_call(L, func, 0);
   else
     lua_do_callnoyield(L, func, 0);
@@ -125,7 +125,7 @@ lu_byte lua_tm_callTMres (lua_State *L, const TValue *f, const TValue *p1,
   setobj2s(L, func + 2, p2);  /* 2nd argument */
   L->top.p += 3;
   /* metamethod may yield only when called from Lua code */
-  if (isLuacode(L->ci))
+  if (isLua(L->ci))
     lua_do_call(L, func, 1);
   else
     lua_do_callnoyield(L, func, 1);

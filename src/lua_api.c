@@ -77,7 +77,7 @@ static TValue *index2value (lua_State *L, int idx) {
       return (idx <= func->nupvalues) ? &func->upvalue[idx-1]
                                       : &L->nilvalue;
     }
-    else {  /* light C function or Lua function (through a hook)?) */
+    else {  /* light C function */
       api_check(L, ttislcf(s2v(ci->func.p)), "caller not a C function");
       return &L->nilvalue;  /* no upvalues */
     }
@@ -125,6 +125,11 @@ LUA_API lua_CFunction lua_atpanic (lua_State *L, lua_CFunction panicf) {
   old = L->panic;
   L->panic = panicf;
   return old;
+}
+
+
+LUA_API void lua_setinterruptflag (lua_State *L, volatile sig_atomic_t *flag) {
+  L->interrupt = flag;
 }
 
 
@@ -924,8 +929,6 @@ LUA_API int lua_setiuservalue (lua_State *L, int idx, int n) {
 LUA_API void lua_callk (lua_State *L, int nargs, int nresults,
                         lua_KContext ctx, lua_KFunction k) {
   StkId func;
-  api_check(L, k == NULL || !isLua(L->ci),
-    "cannot use continuations inside hooks");
   api_checkpop(L, nargs + 1);
   api_check(L, L->status == LUA_OK, "cannot do calls on non-normal state");
   checkresults(L, nargs, nresults);
@@ -963,8 +966,6 @@ LUA_API int lua_pcallk (lua_State *L, int nargs, int nresults, int errfunc,
   struct CallS c;
   TStatus status;
   ptrdiff_t func;
-  api_check(L, k == NULL || !isLua(L->ci),
-    "cannot use continuations inside hooks");
   api_checkpop(L, nargs + 1);
   api_check(L, L->status == LUA_OK, "cannot do calls on non-normal state");
   checkresults(L, nargs, nresults);
@@ -988,7 +989,6 @@ LUA_API int lua_pcallk (lua_State *L, int nargs, int nresults, int errfunc,
     ci->u2.funcidx = cast_int(c.func - L->stack.p);
     ci->u.c.old_errfunc = L->errfunc;
     L->errfunc = func;
-    setoah(ci, L->allowhook);  /* save value of 'allowhook' */
     ci->callstatus |= CIST_YPCALL;  /* function can do error recovery */
     lua_do_call(L, c.func, nresults);  /* do the call */
     ci->callstatus &= ~CIST_YPCALL;

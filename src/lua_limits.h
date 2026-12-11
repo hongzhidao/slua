@@ -345,12 +345,6 @@ typedef unsigned long l_uint32;
 #define lua_writeline()        (lua_writestring("\n", 1), fflush(stdout))
 #endif
 
-/* print an error message */
-#if !defined(lua_writestringerror)
-#define lua_writestringerror(s,p) \
-        (fprintf(stderr, (s), (p)), fflush(stderr))
-#endif
-
 /* }================================================================== */
 
 #endif

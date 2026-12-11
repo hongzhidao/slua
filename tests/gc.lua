@@ -3,8 +3,6 @@
 
 print('testing incremental garbage collection')
 
-local debug = debug
-
 assert(collectgarbage("isrunning"))
 
 collectgarbage()
@@ -403,12 +401,12 @@ if T==nil then
 else
 
   local function newproxy(u)
-    return debug.setmetatable(T.newuserdata(0), debug.getmetatable(u))
+    return T.setmetatable(T.newuserdata(0), getmetatable(u))
   end
 
   collectgarbage("stop")   -- stop collection
   local u = newproxy(nil)
-  debug.setmetatable(u, {__gc = true})
+  T.setmetatable(u, {__gc = true})
   local s = 0
   local a = {[u] = 0}; setmetatable(a, {__mode = 'vk'})
   for i=1,10 do a[newproxy(u)] = i end
@@ -525,7 +523,7 @@ if T then
   local x = {}
   assert(T.gccolor(u) == "black")   -- userdata is "old" (black)
   assert(T.gccolor(x) == "white")   -- table is "new" (white)
-  debug.setuservalue(u, x)          -- trigger barrier
+  T.setuservalue(u, x)          -- trigger barrier
   assert(T.gccolor(u) == "gray")   -- userdata changed back to gray
   collectgarbage"restart"
 
@@ -534,12 +532,11 @@ end
 
 
 if T then
-  local debug = debug
   collectgarbage("stop")
   local x = T.newuserdata(0)
   local y = T.newuserdata(0)
-  debug.setmetatable(y, {__gc = nop})   -- bless the new udata before...
-  debug.setmetatable(x, {__gc = nop})   -- ...the old one
+  T.setmetatable(y, {__gc = nop})   -- bless the new udata before...
+  T.setmetatable(x, {__gc = nop})   -- ...the old one
   assert(T.gccolor(y) == "white")
   T.checkmemory()
   collectgarbage("restart")

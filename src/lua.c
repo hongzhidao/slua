@@ -6,17 +6,17 @@
 
 #define lua_c
 
-#include "lua_prefix.h"
-
+/* Make sigaction visible before including any system header. */
+#if !defined(LUA_USE_C89) && !defined(_POSIX_C_SOURCE) && !defined(_XOPEN_SOURCE)
+#define _POSIX_C_SOURCE 200112L
+#endif
 
 #include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
 
 #include "lua.h"
-
 #include "lauxlib.h"
-#include "lua_limits.h"
 
 
 #if !defined(LUA_PROGNAME)
@@ -24,7 +24,7 @@
 #endif
 
 
-static lua_State *globalL = NULL;
+static volatile sig_atomic_t interrupted;
 
 
 #if defined(LUA_USE_POSIX)   /* { */
@@ -47,26 +47,10 @@ static void setsignal (int sig, void (*handler)(int)) {
 #endif                               /* } */
 
 
-/*
-** Hook set by signal function to stop the interpreter.
-*/
-static void lstop (lua_State *L, lua_Debug *ar) {
-  (void)ar;  /* unused arg. */
-  lua_sethook(L, NULL, 0, 0);  /* reset hook */
-  luaL_error(L, "interrupted!");
-}
-
-
-/*
-** Function to be called at a C signal. Because a C signal cannot
-** just change a Lua state (as there is no proper synchronization),
-** this function only sets a hook that, when called, will stop the
-** interpreter.
-*/
+/* Defer the Lua error until the VM is at a safe point. */
 static void laction (int i) {
-  int flag = LUA_MASKCALL | LUA_MASKRET | LUA_MASKLINE | LUA_MASKCOUNT;
   setsignal(i, SIG_DFL); /* if another SIGINT happens, terminate process */
-  lua_sethook(globalL, lstop, flag, 1);
+  interrupted = 1;
 }
 
 
@@ -101,11 +85,11 @@ static int pmain (lua_State *L) {
   lua_pushcfunction(L, msghandler);
   if (luaL_loadfile(L, script) != LUA_OK)
     return lua_error(L);
-  globalL = L;
+  lua_setinterruptflag(L, &interrupted);
   setsignal(SIGINT, laction);
   status = lua_pcall(L, 0, 0, -2);  /* no script arguments or results */
   setsignal(SIGINT, SIG_DFL);
-  globalL = NULL;
+  lua_setinterruptflag(L, NULL);
   if (status != LUA_OK)
     return lua_error(L);
   return 0;

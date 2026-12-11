@@ -926,10 +926,10 @@ static void GCTM (lua_State *L) {
   if (!notm(tm)) {  /* is there a finalizer? */
     TStatus status;
     TStatus oldstatus = L->status;
-    lu_byte oldah = L->allowhook;
+    volatile sig_atomic_t *interrupt = L->interrupt;
     lu_byte oldgcstp  = gc->stopflags;
     gc->stopflags |= GCSTPGC;  /* avoid GC steps */
-    L->allowhook = 0;  /* stop debug hooks during GC metamethod */
+    L->interrupt = NULL;  /* defer SIGINT: finalizer errors become warnings */
     setobj2s(L, L->top.p++, tm);  /* push finalizer... */
     setobj2s(L, L->top.p++, &v);  /* ... and its argument */
     L->ci->callstatus |= CIST_FIN;  /* will run a finalizer */
@@ -937,7 +937,7 @@ static void GCTM (lua_State *L) {
     status = lua_do_pcall(L, dothecall, NULL, savestack(L, L->top.p - 2), 0);
     L->status = oldstatus;
     L->ci->callstatus &= ~CIST_FIN;  /* not running a finalizer anymore */
-    L->allowhook = oldah;  /* restore hooks */
+    L->interrupt = interrupt;
     gc->stopflags = oldgcstp;  /* restore state */
     if (l_unlikely(status != LUA_OK)) {  /* error while running __gc? */
       lua_state_warnerror(L, "__gc");

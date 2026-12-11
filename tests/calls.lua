@@ -5,8 +5,6 @@ global <const> *
 
 print("testing functions and calls")
 
-local debug = debug
-
 -- get the opportunity to test 'type' too ;)
 
 assert(type(1<2) == 'boolean')
@@ -91,9 +89,8 @@ fat = nil
 print('+')
 
 local function err_on_n (n)
-  if n==0 then error(); exit(1);
-  else err_on_n (n-1); exit(1);
-  end
+  if n == 0 then error() end
+  err_on_n(n - 1)
 end
 
 do
@@ -207,8 +204,8 @@ do   print"testing chains of '__call'"
   assert(Res[N + 1] == "a" and Res[N + 2] == "b" and Res[N + 3] == "c")
 
   local function u (...)
-    local n = debug.getinfo(1, 't').extraargs
-    assert(select("#", ...) == n)
+    local n = select("#", ...)
+    if T then assert(T.extraargs() == n) end
     return n
   end
 
@@ -219,9 +216,9 @@ do   print"testing chains of '__call'"
 end
 
 
-do   -- extraargs in tail calls (bug in 5.5.1)
+if T then   -- extraargs in tail calls (bug in 5.5.1)
   local function f1 ()
-    return debug.getinfo(1, "t").extraargs
+    return (T.extraargs())
   end
 
   -- tail-call f1, with no extra args
@@ -355,7 +352,6 @@ end
 
 a = assert(load(read1(x), "modname", "t", _G))
 assert(a() == "\0" and _G.x == 33)
-assert(debug.getinfo(a).source == "modname")
 -- cannot read text in binary mode
 cannotload("attempt to load a text chunk", load(read1(x), "modname", "b", {}))
 cannotload("attempt to load a text chunk", load(x, "modname", "b"))
@@ -438,9 +434,11 @@ local function h ()
 end
 local d = string.dump(h)
 x = load(d, "", "b")
-assert(debug.getupvalue(x, 2) == '_ENV')
-debug.setupvalue(x, 2, _G)
-assert(x() == 123)
+if T then
+  assert(select(2, T.upvalue(x, 2)) == '_ENV')
+  T.upvalue(x, 2, _G)
+  assert(x() == 123)
+end
 
 assert(assert(load("return XX + ...", nil, nil, {XX = 13}))(4) == 17)
 XX = nil
@@ -472,14 +470,16 @@ x = load(string.dump(function (x)
   end
 end), "", "b", nil)
 assert(x() == nil)
-assert(debug.setupvalue(x, 1, "hi") == "a")
+if T then
+assert(T.upvalue(x, 1, "hi") == "a")
 assert(x() == "hi")
-assert(debug.setupvalue(x, 2, 13) == "b")
-assert(not debug.setupvalue(x, 3, 10))   -- only 2 upvalues
+assert(T.upvalue(x, 2, 13) == "b")
+assert(not T.upvalue(x, 3, 10))   -- only 2 upvalues
 x("set")
 assert(x() == 23)
 x("set")
 assert(x() == 24)
+end
 
 -- test for dump/undump with many upvalues
 do
@@ -497,12 +497,7 @@ do
   assert(f() == sum)
 
   f = load(string.dump(f))   -- main chunk now has many upvalues
-  local a = 10
-  local h = function () return a end
-  for i = 1, nup do
-    debug.upvaluejoin(f, i, h, 1)
-  end
-  assert(f() == 10 * nup)
+
 end
 
 -- test for long method names

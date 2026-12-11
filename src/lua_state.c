@@ -58,7 +58,6 @@ CallInfo *lua_state_extendCI (lua_State *L, int err) {
   L->ci->next = ci;
   if (ci->next)
     ci->next->previous = ci;
-  ci->u.l.trap = 0;
   L->nci++;
   return ci;
 }
@@ -133,7 +132,6 @@ static void resetCI (lua_State *L) {
   ci->u.c.k = NULL;
   ci->callstatus = CIST_C;
   L->status = LUA_OK;
-  L->allowhook = 1;
   L->errfunc = 0;  /* stack unwind can "throw away" the error function */
 }
 
@@ -209,16 +207,11 @@ static void preinit_state (lua_State *L) {
   L->nCcalls = 0;
   incnny(L);  /* host calls are non-yieldable outside lua_resume */
   L->errorJmp = NULL;
-  L->hook = NULL;
-  L->hookmask = 0;
-  L->basehookcount = 0;
-  L->allowhook = 1;
-  resethookcount(L);
+  L->interrupt = NULL;
   L->openupval = NULL;
   L->status = LUA_OK;
   L->errfunc = 0;
   L->randseeded = 0;
-  L->oldpc = 0;
   L->base_ci.previous = L->base_ci.next = NULL;
   L->warnf = NULL;
   L->ud_warn = NULL;

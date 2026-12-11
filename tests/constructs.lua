@@ -3,7 +3,6 @@
 
 ;;print "testing syntax";;
 
-local debug = debug
 
 
 local function checkload (s, msg)
@@ -303,7 +302,7 @@ do
 end
 
 local function F (a)
-  assert(debug.getinfo(1, "n").name == 'F')
+  assert(string.find(debug.traceback(), "'F'", 1, true))
   return a,2,3
 end
 

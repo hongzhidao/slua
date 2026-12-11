@@ -123,16 +123,6 @@ struct lua_longjmp;  /* defined in lua_do.c */
 
 
 /*
-** Atomic type (relative to signals) to better ensure that 'lua_sethook'
-** is thread safe
-*/
-#if !defined(l_signalT)
-#include <signal.h>
-#define l_signalT	sig_atomic_t
-#endif
-
-
-/*
 ** Extra stack space to handle TM calls and some other extras. This
 ** space is not included in 'stack_last'. It is used only to avoid stack
 ** checks, either because the element will be promptly popped or because
@@ -191,7 +181,6 @@ struct CallInfo {
   union {
     struct {  /* only for Lua functions */
       const Instruction *savedpc;
-      volatile l_signalT trap;  /* function is tracing lines/counts */
       int nextraargs;  /* # of extra arguments in vararg functions */
     } l;
     struct {  /* only for C functions */
@@ -237,18 +226,12 @@ struct CallInfo {
 #define CIST_CLSRET	(CIST_FRESH << 1)
 /* function has tbc variables to close */
 #define CIST_TBC	(CIST_CLSRET << 1)
-/* original value of 'allowhook' */
-#define CIST_OAH	(CIST_TBC << 1)
-/* call is running a debug hook */
-#define CIST_HOOKED	(CIST_OAH << 1)
 /* doing a yieldable protected call */
-#define CIST_YPCALL	(CIST_HOOKED << 1)
+#define CIST_YPCALL	(CIST_TBC << 1)
 /* call was tail called */
 #define CIST_TAIL	(CIST_YPCALL << 1)
-/* last hook called yielded */
-#define CIST_HOOKYIELD	(CIST_TAIL << 1)
 /* function "called" a finalizer */
-#define CIST_FIN	(CIST_HOOKYIELD << 1)
+#define CIST_FIN	(CIST_TAIL << 1)
 
 
 #define get_nresults(cs)  (cast_int((cs) & CIST_NRESULTS) - 1)
@@ -269,14 +252,8 @@ struct CallInfo {
 /* active function is a Lua function */
 #define isLua(ci)	(!((ci)->callstatus & CIST_C))
 
-/* call is running Lua code (not a hook) */
-#define isLuacode(ci)	(!((ci)->callstatus & (CIST_C | CIST_HOOKED)))
-
-
-#define setoah(ci,v)  \
-  ((ci)->callstatus = ((v) ? (ci)->callstatus | CIST_OAH  \
-                           : (ci)->callstatus & ~CIST_OAH))
-#define getoah(ci)  (((ci)->callstatus & CIST_OAH) ? 1 : 0)
+/* The standalone interpreter attaches its SIGINT flag while running a script. */
+#define interruptpending(L)  ((L)->interrupt != NULL && *(L)->interrupt)
 
 
 /* Garbage collector for one VM. */
@@ -338,7 +315,6 @@ typedef struct Rand64 {
 
 struct lua_State {
   CommonHeader;
-  lu_byte allowhook;
   TStatus status;
   lu_byte randseeded;  /* whether randstate has been initialized */
   StkIdRel top;  /* first free slot in the stack */
@@ -350,18 +326,10 @@ struct lua_State {
   GCObject *gclist;  /* link when this stack is on a gray list */
   struct lua_longjmp *errorJmp;  /* current error recover point */
   CallInfo base_ci;  /* CallInfo for first level (C host) */
-  volatile lua_Hook hook;
+  volatile sig_atomic_t *interrupt;
   ptrdiff_t errfunc;  /* current error handling function (stack index) */
   l_uint32 nCcalls;  /* number of nested non-yieldable or C calls */
-  int oldpc;  /* last pc traced */
   int nci;  /* number of items in 'ci' list */
-  int basehookcount;
-  int hookcount;
-  volatile l_signalT hookmask;
-  struct {  /* info about transferred values (for call/return hooks) */
-    int ftransfer;  /* offset of first value transferred */
-    int ntransfer;  /* number of values transferred */
-  } transferinfo;
   GC gc;
   lua_Alloc frealloc;  /* function to reallocate memory */
   void *ud;  /* auxiliary data to 'frealloc' */

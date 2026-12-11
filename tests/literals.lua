@@ -7,9 +7,6 @@ print('testing scanner')
 
 global <const> *
 
-local debug = debug
-
-
 local function dostring (x) return assert(load(x), "")() end
 
 dostring("x \v\f = \t\r 'a\0a' \v\f\f")
@@ -37,7 +34,7 @@ assert("\x00\x05\x10\x1f\x3C\xfF\xe8" == "\0\5\16\31\60\255\232")
 
 local function lexstring (x, y, n)
   local f = assert(load('return ' .. x ..
-            ', debug.getinfo(1).currentline', ''))
+            ', tonumber(string.match(debug.traceback(), ":(%d+):"))', ''))
   local s, l = f()
   assert(s == y and l == n)
 end
@@ -248,7 +245,7 @@ hi
 y = "\
 hello\r\n\
 "
-return debug.getinfo(1).currentline
+return tonumber(string.match(debug.traceback(), ":(%d+):"))
 ]]
 
 for _, n in pairs{"\n", "\r", "\n\r", "\r\n"} do

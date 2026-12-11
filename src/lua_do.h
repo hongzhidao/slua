@@ -72,9 +72,7 @@ LUAI_FUNC void lua_do_seterrorobj (lua_State *L, TStatus errcode, StkId oldtop);
 LUAI_FUNC TStatus lua_do_protectedparser (lua_State *L, ZIO *z,
                                                   const char *name,
                                                   const char *mode);
-LUAI_FUNC void lua_do_hook (lua_State *L, int event, int line,
-                                        int fTransfer, int nTransfer);
-LUAI_FUNC void lua_do_hookcall (lua_State *L, CallInfo *ci);
+LUAI_FUNC l_noret lua_do_interrupt (lua_State *L);
 LUAI_FUNC int lua_do_pretailcall (lua_State *L, CallInfo *ci, StkId func,
                                               int narg1, int delta);
 LUAI_FUNC CallInfo *lua_do_precall (lua_State *L, StkId func, int nResults);

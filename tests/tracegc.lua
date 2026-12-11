@@ -6,10 +6,8 @@ local M = {}
 -- import list
 local collectgarbage = collectgarbage
 
--- the debug version of setmetatable does not create any object (such as
--- a '__metatable' string), and so it is more appropriate to be used in
--- a finalizer
-local setmetatable = debug.setmetatable
+-- The raw C operation needs no allocation when the memory tests force OOM.
+local setmetatable = T and T.setmetatable or setmetatable
 
 global none
 

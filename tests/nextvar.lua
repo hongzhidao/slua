@@ -659,13 +659,12 @@ if not T then
   (Message or print)
     ('\n >>> testC not active: skipping tests for table library on non-tables <<<\n')
 else --[
-  local debug = debug
   local tab = {10, 20, 30}
   local mt = {}
   local u = T.newuserdata(0)
   checkerror("table expected", table.insert, u, 40)
   checkerror("table expected", table.remove, u)
-  debug.setmetatable(u, mt)
+  T.setmetatable(u, mt)
   checkerror("table expected", table.insert, u, 40)
   checkerror("table expected", table.remove, u)
   mt.__index = tab
@@ -685,7 +684,7 @@ else --[
   mt.__len = nil
   local tab2 = {}
   local u2 = T.newuserdata(0)
-  debug.setmetatable(u2, {__newindex = function (_, k, v) tab2[k] = v end})
+  T.setmetatable(u2, {__newindex = function (_, k, v) tab2[k] = v end})
   table.move(u, 1, 4, 1, u2)
   assert(#tab2 == 4 and tab2[1] == tab[1] and tab2[4] == tab[4])
 

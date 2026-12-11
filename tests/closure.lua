@@ -235,45 +235,4 @@ end
 t()
 
 
--- test for debug manipulation of upvalues
-local debug = debug
-
-local foo1, foo2, foo3
-do
-  local a , b, c = 3, 5, 7
-  foo1 = function () return a+b end;
-  foo2 = function () return b+a end;
-  do
-    local a = 10
-    foo3 = function () return a+b end;
-  end
-end
-
-assert(debug.upvalueid(foo1, 1))
-assert(debug.upvalueid(foo1, 2))
-assert(not debug.upvalueid(foo1, 3))
-assert(debug.upvalueid(foo1, 1) == debug.upvalueid(foo2, 2))
-assert(debug.upvalueid(foo1, 2) == debug.upvalueid(foo2, 1))
-assert(debug.upvalueid(foo3, 1))
-assert(debug.upvalueid(foo1, 1) ~= debug.upvalueid(foo3, 1))
-assert(debug.upvalueid(foo1, 2) == debug.upvalueid(foo3, 2))
-
-assert(debug.upvalueid(string.gmatch("x", "x"), 1) ~= nil)
-
-assert(foo1() == 3 + 5 and foo2() == 5 + 3)
-debug.upvaluejoin(foo1, 2, foo2, 2)
-assert(foo1() == 3 + 3 and foo2() == 5 + 3)
-assert(foo3() == 10 + 5)
-debug.upvaluejoin(foo3, 2, foo2, 1)
-assert(foo3() == 10 + 5)
-debug.upvaluejoin(foo3, 2, foo2, 2)
-assert(foo3() == 10 + 3)
-
-assert(not pcall(debug.upvaluejoin, foo1, 3, foo2, 1))
-assert(not pcall(debug.upvaluejoin, foo1, 1, foo2, 3))
-assert(not pcall(debug.upvaluejoin, foo1, 0, foo2, 1))
-assert(not pcall(debug.upvaluejoin, print, 1, foo2, 1))
-assert(not pcall(debug.upvaluejoin, {}, 1, foo2, 1))
-assert(not pcall(debug.upvaluejoin, foo1, 1, print, 1))
-
 print'OK'

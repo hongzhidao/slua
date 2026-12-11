@@ -1117,31 +1117,20 @@ void lua_vm_finishOp (lua_State *L) {
 
 
 
-#define updatetrap(ci)  (trap = cast_int(ci->u.l.trap))
-
 #define updatebase(ci)	(base = ci->func.p + 1)
 
-
-#define updatestack(ci)  \
-	{ if (l_unlikely(trap)) { updatebase(ci); ra = RA(i); } }
-
-
-/*
-** Execute a jump instruction. The 'updatetrap' allows signals to stop
-** tight loops. (Without it, the local copy of 'trap' could never change.)
-*/
-#define dojump(ci,i,e)	{ pc += GETARG_sJ(i) + e; updatetrap(ci); }
+#define dojump(i,e)	(pc += GETARG_sJ(i) + (e))
 
 
 /* for test instructions, execute the jump instruction that follows it */
-#define donextjump(ci)	{ Instruction ni = *pc; dojump(ci, ni, 1); }
+#define donextjump()	{ Instruction ni = *pc; dojump(ni, 1); }
 
 /*
 ** do a conditional jump: skip next instruction if 'cond' is not what
 ** was expected (parameter 'k'), else do next instruction, which must
 ** be a jump.
 */
-#define docondjump()	if (cond != GETARG_k(i)) pc++; else donextjump(ci);
+#define docondjump()	if (cond != GETARG_k(i)) pc++; else donextjump();
 
 
 /*
@@ -1158,32 +1147,38 @@ void lua_vm_finishOp (lua_State *L) {
 
 
 /*
-** Protect code that, in general, can raise errors, reallocate the
-** stack, and change the hooks.
+** Protect code that can raise errors or move the stack.
 */
-#define Protect(exp)  (savestate(L,ci), (exp), updatetrap(ci))
+#define Protect(exp)  (savestate(L,ci), (exp), updatebase(ci))
 
 /* special version that does not change the top */
-#define ProtectNT(exp)  (savepc(ci), (exp), updatetrap(ci))
+#define ProtectNT(exp)  (savepc(ci), (exp), updatebase(ci))
 
 /*
 ** Protect code that can only raise errors. (That is, it cannot change
-** the stack or hooks.)
+** the stack.)
 */
 #define halfProtect(exp)  (savestate(L,ci), (exp))
 
 /* 'c' is the limit of live values in the stack. */
 #define checkGC(L,c)  \
-  lua_gc_condGC(L, (savepc(ci), L->top.p = (c)), updatetrap(ci))
+  lua_gc_condGC(L, (savepc(ci), L->top.p = (c)), updatebase(ci))
 
 
-/* fetch an instruction and prepare its execution */
-#define vmfetch()	{ \
-  if (l_unlikely(trap)) {  /* stack reallocation or hooks? */ \
-    trap = lua_debug_traceexec(L, pc);  /* handle hooks */ \
-    updatebase(ci);  /* correct stack */ \
-  } \
+/* Keep all live slots visible to the collector while raising the error,
+** including open results consumed by the next instruction. */
+static l_noret interruptvm (lua_State *L, CallInfo *ci, const Instruction *pc) {
+  ci->u.l.savedpc = pc;
+  if (!lua_opcodes_isIT(*(pc - 1)) || L->top.p < ci->top.p)
+    L->top.p = ci->top.p;
+  lua_do_interrupt(L);
+}
+
+
+#define vmfetch() { \
   i = *(pc++); \
+  if (l_unlikely(interruptpending(L)) && GET_OPCODE(i) != OP_VARARGPREP) \
+    interruptvm(L, ci, pc);  /* let vararg frames finish initialization */ \
 }
 
 #define vmdispatch(o)	switch(o)
@@ -1196,18 +1191,13 @@ void lua_vm_execute (lua_State *L, CallInfo *ci) {
   TValue *k;
   StkId base;
   const Instruction *pc;
-  int trap;
 #if LUA_USE_JUMPTABLE
 #include "lua_jumptab.h"
 #endif
  startfunc:
-  trap = cast_int(L->hookmask);
- returning:  /* trap already set */
   cl = ci_func(ci);
   k = cl->p->k;
   pc = ci->u.l.savedpc;
-  if (l_unlikely(trap))
-    trap = lua_debug_tracecall(L);
   base = ci->func.p + 1;
   /* main loop of interpreter */
   for (;;) {
@@ -1640,7 +1630,7 @@ void lua_vm_execute (lua_State *L, CallInfo *ci) {
         vmbreak;
       }
       vmcase(OP_JMP) {
-        dojump(ci, i, 0);
+        dojump(i, 0);
         vmbreak;
       }
       vmcase(OP_EQ) {
@@ -1709,7 +1699,7 @@ void lua_vm_execute (lua_State *L, CallInfo *ci) {
           pc++;
         else {
           setobj2s(L, ra, rb);
-          donextjump(ci);
+          donextjump();
         }
         vmbreak;
       }
@@ -1723,7 +1713,7 @@ void lua_vm_execute (lua_State *L, CallInfo *ci) {
         /* else previous instruction set top */
         savepc(ci);  /* in case of errors */
         if ((newci = lua_do_precall(L, ra, nresults)) == NULL)
-          updatetrap(ci);  /* C call; nothing else to be done */
+          updatebase(ci);  /* C call may have moved the stack */
         else {  /* Lua call: run function in this same C frame */
           ci = newci;
           goto startfunc;
@@ -1752,7 +1742,6 @@ void lua_vm_execute (lua_State *L, CallInfo *ci) {
         else {  /* C function? */
           ci->func.p -= delta;  /* restore 'func' (if vararg) */
           lua_do_poscall(L, ci, n);  /* finish caller */
-          updatetrap(ci);  /* 'lua_do_poscall' can change hooks */
           goto ret;  /* caller returns after the tail call */
         }
       }
@@ -1768,60 +1757,41 @@ void lua_vm_execute (lua_State *L, CallInfo *ci) {
           if (L->top.p < ci->top.p)
             L->top.p = ci->top.p;
           lua_func_close(L, base, CLOSEKTOP, 1);
-          updatetrap(ci);
-          updatestack(ci);
+          updatebase(ci);
+          ra = RA(i);
         }
         if (nparams1)  /* vararg function? */
           ci->func.p -= ci->u.l.nextraargs + nparams1;
         L->top.p = ra + n;  /* set call for 'lua_do_poscall' */
         lua_do_poscall(L, ci, n);
-        updatetrap(ci);  /* 'lua_do_poscall' can change hooks */
         goto ret;
       }
       vmcase(OP_RETURN0) {
-        if (l_unlikely(L->hookmask)) {
-          StkId ra = RA(i);
-          L->top.p = ra;
-          savepc(ci);
-          lua_do_poscall(L, ci, 0);  /* no hurry... */
-          trap = 1;
-        }
-        else {  /* do the 'poscall' here */
-          int nres = get_nresults(ci->callstatus);
-          L->ci = ci->previous;  /* back to caller */
-          L->top.p = base - 1;
-          for (; l_unlikely(nres > 0); nres--)
-            setnilvalue(s2v(L->top.p++));  /* all results are nil */
-        }
+        int nres = get_nresults(ci->callstatus);
+        L->ci = ci->previous;  /* back to caller */
+        L->top.p = base - 1;
+        for (; l_unlikely(nres > 0); nres--)
+          setnilvalue(s2v(L->top.p++));  /* all results are nil */
         goto ret;
       }
       vmcase(OP_RETURN1) {
-        if (l_unlikely(L->hookmask)) {
+        int nres = get_nresults(ci->callstatus);
+        L->ci = ci->previous;  /* back to caller */
+        if (nres == 0)
+          L->top.p = base - 1;  /* asked for no results */
+        else {
           StkId ra = RA(i);
-          L->top.p = ra + 1;
-          savepc(ci);
-          lua_do_poscall(L, ci, 1);  /* no hurry... */
-          trap = 1;
-        }
-        else {  /* do the 'poscall' here */
-          int nres = get_nresults(ci->callstatus);
-          L->ci = ci->previous;  /* back to caller */
-          if (nres == 0)
-            L->top.p = base - 1;  /* asked for no results */
-          else {
-            StkId ra = RA(i);
-            setobjs2s(L, base - 1, ra);  /* at least this result */
-            L->top.p = base;
-            for (; l_unlikely(nres > 1); nres--)
-              setnilvalue(s2v(L->top.p++));  /* complete missing results */
-          }
+          setobjs2s(L, base - 1, ra);  /* at least this result */
+          L->top.p = base;
+          for (; l_unlikely(nres > 1); nres--)
+            setnilvalue(s2v(L->top.p++));  /* complete missing results */
         }
        ret:  /* return from a Lua function */
         if (ci->callstatus & CIST_FRESH)
           return;  /* end this frame */
         else {
           ci = ci->previous;
-          goto returning;  /* continue running caller in this frame */
+          goto startfunc;  /* continue running caller in this frame */
         }
       }
       vmcase(OP_FORLOOP) {
@@ -1839,7 +1809,6 @@ void lua_vm_execute (lua_State *L, CallInfo *ci) {
         }
         else if (floatforloop(L, ra))  /* float loop */
           pc -= GETARG_Bx(i);  /* jump back */
-        updatetrap(ci);  /* allows a signal to break the loop */
         vmbreak;
       }
       vmcase(OP_FORPREP) {
@@ -1882,9 +1851,9 @@ void lua_vm_execute (lua_State *L, CallInfo *ci) {
         setobjs2s(L, ra + 3, ra);  /* copy function */
         L->top.p = ra + 3 + 3;
         ProtectNT(lua_do_call(L, ra + 3, GETARG_C(i)));  /* do the call */
-        updatestack(ci);  /* stack may have changed */
+        lua_assert(GETARG_A(*pc) == GETARG_A(i));  /* same iterator */
         i = *(pc++);  /* go to next instruction */
-        lua_assert(GET_OPCODE(i) == OP_TFORLOOP && ra == RA(i));
+        lua_assert(GET_OPCODE(i) == OP_TFORLOOP);
         goto l_tforloop;
       }}
       vmcase(OP_TFORLOOP) {
@@ -1950,11 +1919,6 @@ void lua_vm_execute (lua_State *L, CallInfo *ci) {
       }
       vmcase(OP_VARARGPREP) {
         ProtectNT(lua_tm_adjustvarargs(L, ci, cl->p));
-        if (l_unlikely(trap)) {  /* previous "Protect" updated trap */
-          lua_do_hookcall(L, ci);
-          L->oldpc = 1;  /* next opcode will be seen as a "new" line */
-        }
-        updatebase(ci);  /* function has new base after adjustment */
         vmbreak;
       }
       vmcase(OP_EXTRAARG) {

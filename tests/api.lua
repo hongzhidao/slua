@@ -24,7 +24,7 @@ end
 print('testing C API')
 
 local a = T.testC("pushvalue R; return 1")
-assert(a == debug.getregistry())
+assert(type(a) == "table")
 
 
 -- absindex
@@ -363,7 +363,7 @@ end
 
 local null = T.pushuserdata(0)
 local hfunc = string.gmatch("", "")    -- a "heavy C function" (with upvalues)
-assert(debug.getupvalue(hfunc, 1))
+assert(select("#", T.upvalue(hfunc, 1)) == 2)
 assert(to("tostring", {}) == nil)
 assert(to("tostring", "alo") == "alo")
 assert(to("tostring", 12) == "12")
@@ -750,40 +750,40 @@ end
 
 -- testing get/setuservalue
 -- bug in 5.1.2
-checkerr("got number", debug.setuservalue, 3, {})
-checkerr("got nil", debug.setuservalue, nil, {})
-checkerr("got light userdata", debug.setuservalue, T.pushuserdata(1), {})
+checkerr("got number", T.setuservalue, 3, {})
+checkerr("got nil", T.setuservalue, nil, {})
+checkerr("got light userdata", T.setuservalue, T.pushuserdata(1), {})
 
 -- testing multiple user values
 local b = T.newuserdata(0, 10)
 for i = 1, 10 do
-  local v, p = debug.getuservalue(b, i)
+  local v, p = T.getuservalue(b, i)
   assert(v == nil and p)
 end
 do   -- indices out of range
-  local v, p = debug.getuservalue(b, -2)
+  local v, p = T.getuservalue(b, -2)
   assert(v == nil and not p)
-  local v, p = debug.getuservalue(b, 11)
+  local v, p = T.getuservalue(b, 11)
   assert(v == nil and not p)
 end
 local t = {true, false, 4.56, print, {}, b, "XYZ"}
 for k, v in ipairs(t) do
-  debug.setuservalue(b, v, k)
+  T.setuservalue(b, v, k)
 end
 for k, v in ipairs(t) do
-  local v1, p = debug.getuservalue(b, k)
+  local v1, p = T.getuservalue(b, k)
   assert(v1 == v and p)
 end
 
-assert(not debug.getuservalue(4))
+checkerr("got number", T.getuservalue, 4)
 
-debug.setuservalue(b, function () return 10 end, 10)
+T.setuservalue(b, function () return 10 end, 10)
 collectgarbage()   -- function should not be collected
-assert(debug.getuservalue(b, 10)() == 10)
+assert(T.getuservalue(b, 10)() == 10)
 
-debug.setuservalue(b, 134)
+T.setuservalue(b, 134)
 collectgarbage()   -- number should not be a problem for collector
-assert(debug.getuservalue(b) == 134)
+assert(T.getuservalue(b) == 134)
 
 
 -- test barrier for uservalues
@@ -791,23 +791,23 @@ do
   local oldmode = collectgarbage("incremental")
   T.gcstate("enteratomic")
   assert(T.gccolor(b) == "black")
-  debug.setuservalue(b, {x = 100})
+  T.setuservalue(b, {x = 100})
   T.gcstate("pause")  -- complete collection
-  assert(debug.getuservalue(b).x == 100)  -- uvalue should be there
+  assert(T.getuservalue(b).x == 100)  -- uvalue should be there
   collectgarbage(oldmode)
 end
 
 -- long chain of userdata
 for i = 1, 1000 do
   local bb = T.newuserdata(0, 1)
-  debug.setuservalue(bb, b)
+  T.setuservalue(bb, b)
   b = bb
 end
 collectgarbage()     -- nothing should not be collected
 for i = 1, 1000 do
-  b = debug.getuservalue(b)
+  b = T.getuservalue(b)
 end
-assert(debug.getuservalue(b).x == 100)
+assert(T.getuservalue(b).x == 100)
 b = nil
 
 
@@ -872,14 +872,14 @@ F = function (x)
   table.insert(cl, udval)
   local d = T.newuserdata(100)   -- create garbage
   d = nil
-  assert(debug.getmetatable(x).__gc == F)
+  assert(getmetatable(x).__gc == F)
   assert(load("table.insert({}, {})"))()   -- create more garbage
   assert(not collectgarbage())    -- GC during GC (no op)
   local dummy = {}    -- create more garbage during GC
   if A ~= nil then
     assert(type(A) == "userdata")
     assert(T.udataval(A) == B)
-    debug.getmetatable(A)    -- just access it
+    getmetatable(A)    -- just access it
   end
   A = x   -- resurrect userdata
   B = udval
@@ -911,7 +911,7 @@ do
   x = collectgarbage("count")
   collectgarbage("stop")
   a = {__gc = function () end}
-  for i=1,1000 do debug.setmetatable(T.newuserdata(0), a) end
+  for i=1,1000 do T.setmetatable(T.newuserdata(0), a) end
   assert(collectgarbage("count") >= x+10)
   collectgarbage()  -- this collection only calls TM, without freeing memory
   assert(collectgarbage("count") >= x+10)
@@ -924,16 +924,16 @@ end
 collectgarbage("stop")
 
 -- create 3 userdatas with tag `tt'
-a = T.newuserdata(0); debug.setmetatable(a, tt); local na = T.udataval(a)
-b = T.newuserdata(0); debug.setmetatable(b, tt); local nb = T.udataval(b)
-c = T.newuserdata(0); debug.setmetatable(c, tt); local nc = T.udataval(c)
+a = T.newuserdata(0); T.setmetatable(a, tt); local na = T.udataval(a)
+b = T.newuserdata(0); T.setmetatable(b, tt); local nb = T.udataval(b)
+c = T.newuserdata(0); T.setmetatable(c, tt); local nc = T.udataval(c)
 
 -- create userdata without meta table
 x = T.newuserdata(4)
 y = T.newuserdata(0)
 
 
-assert(debug.getmetatable(x) == nil and debug.getmetatable(y) == nil)
+assert(getmetatable(x) == nil and getmetatable(y) == nil)
 
 -- Test references in an arbitrary table
 local reftable = {}
@@ -952,7 +952,7 @@ collectgarbage()
 assert(#cl == 1 and cl[1] == nc)
 
 x = T.getref(d, reftable)
-assert(type(x) == 'userdata' and debug.getmetatable(x) == tt)
+assert(type(x) == 'userdata' and getmetatable(x) == tt)
 x =nil
 tt.b = b  -- create cycle
 tt=nil    -- frees tt for GC
@@ -960,7 +960,7 @@ A = nil
 b = nil
 T.unref(d, reftable);
 local n5 = T.newuserdata(0)
-debug.setmetatable(n5, {__gc=F})
+T.setmetatable(n5, {__gc=F})
 n5 = T.udataval(n5)
 collectgarbage()
 assert(#cl == 4)
@@ -988,7 +988,7 @@ collectgarbage"restart"
 a, na = {}, {}
 for i=30,1,-1 do
   a[i] = T.newuserdata(0)
-  debug.setmetatable(a[i], {__gc=F})
+  T.setmetatable(a[i], {__gc=F})
   na[i] = T.udataval(a[i])
 end
 cl = {}
@@ -1002,7 +1002,7 @@ for i=2,Lim,2 do   -- unlock the other half
   T.unref(Arr[i])
 end
 
-x = T.newuserdata(41); debug.setmetatable(x, {__gc=F})
+x = T.newuserdata(41); T.setmetatable(x, {__gc=F})
 assert(T.testC("objsize 2; return 1", x) == 41)
 cl = {}
 a = {[x] = 1}
@@ -1028,7 +1028,7 @@ do
   local t = {__eq = function (a,b) return map[a] == map[b] end}
   local function f(x)
     local u = T.newuserdata(0)
-    debug.setmetatable(u, t)
+    T.setmetatable(u, t)
     map[u] = x
     return u
   end
@@ -1044,30 +1044,6 @@ print'+'
 
 
 
--- testing changing hooks during hooks
-_G.TT = {}
-T.sethook([[
-  # set a line hook after 3 count hooks
-  sethook 4 0 '
-    getglobal TT;
-    pushvalue -3; append -2
-    pushvalue -2; append -2
-  ']], "c", 3)
-local a = 1   -- counting
-a = 1   -- counting
-a = 1   -- count hook (set line hook)
-a = 1   -- line hook
-a = 1   -- line hook
-debug.sethook()
-local t = _G.TT
-assert(t[1] == "line")
-local line = t[2]
-assert(t[3] == "line" and t[4] == line + 1)
-assert(t[5] == "line" and t[6] == line + 2)
-assert(t[7] == nil)
-_G.TT = nil
-
-
 -------------------------------------------------------------------------
 do   -- testing errors during GC
   warn("@off")
@@ -1077,11 +1053,11 @@ do   -- testing errors during GC
     a[i] = T.newuserdata(i)   -- creates several udata
   end
   for i=1,20,2 do   -- mark half of them to raise errors during GC
-    debug.setmetatable(a[i],
+    T.setmetatable(a[i],
       {__gc = function (x) error("@expected error in gc") end})
   end
   for i=2,20,2 do   -- mark the other half to count and to create more garbage
-    debug.setmetatable(a[i], {__gc = function (x) load("A=A+1")() end})
+    T.setmetatable(a[i], {__gc = function (x) load("A=A+1")() end})
   end
   a = nil
   _G.A = 0
@@ -1376,12 +1352,5 @@ res1, res2, top = T.testC([[testudata -1 xuxu
 			    gettop
 			    return 3]], y)
 assert(not res1 and not res2 and top == 4)
-
--- erase metatables
-do
-  local r = debug.getregistry()
-  assert(r.xuxu == mt_xuxu and r.xuxu1 == d)
-  r.xuxu = nil; r.xuxu1 = nil
-end
 
 print'OK'

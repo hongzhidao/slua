@@ -1289,6 +1289,44 @@ static int upvalue (lua_State *L) {
 }
 
 
+static int setmetatable (lua_State *L) {
+  int t = lua_type(L, 2);
+  luaL_argexpected(L, t == LUA_TNIL || t == LUA_TTABLE, 2, "nil or table");
+  lua_settop(L, 2);
+  lua_setmetatable(L, 1);
+  return 1;
+}
+
+
+static int extraargs (lua_State *L) {
+  lua_Debug ar;
+  if (!lua_getstack(L, 1, &ar)) return 0;
+  lua_getinfo(L, "t", &ar);
+  lua_pushinteger(L, ar.extraargs);
+  return 1;
+}
+
+
+static int getuservalue (lua_State *L) {
+  int n = cast_int(luaL_optinteger(L, 2, 1));
+  luaL_checktype(L, 1, LUA_TUSERDATA);
+  if (lua_getiuservalue(L, 1, n) == LUA_TNONE)
+    return 1;  /* nil, no such slot */
+  lua_pushboolean(L, 1);
+  return 2;
+}
+
+
+static int setuservalue (lua_State *L) {
+  int n = cast_int(luaL_optinteger(L, 3, 1));
+  luaL_checktype(L, 1, LUA_TUSERDATA);
+  luaL_checkany(L, 2);
+  lua_settop(L, 2);
+  lua_pushboolean(L, lua_setiuservalue(L, 1, n));
+  return 1;
+}
+
+
 static int newuserdata (lua_State *L) {
   size_t size = cast_sizet(luaL_optinteger(L, 1, 0));
   int nuv = cast_int(luaL_optinteger(L, 2, 0));
@@ -1490,8 +1528,6 @@ static int externstr (lua_State *L) {
 ** =====================================================================
 */
 
-
-static void sethookaux (lua_State *L, int mask, int count, const char *code);
 
 static const char *const delimits = " \t\n,;";
 
@@ -1889,12 +1925,6 @@ static int runC (lua_State *L, const char *pc) {
       const char *s = getstring;
       lua_setglobal(L, s);
     }
-    else if EQ("sethook") {
-      int mask = getnum;
-      int count = getnum;
-      const char *s = getstring;
-      sethookaux(L, mask, count, s);
-    }
     else if EQ("setmetatable") {
       int idx = getindex;
       lua_setmetatable(L, idx);
@@ -2023,65 +2053,6 @@ static int makeCfunc (lua_State *L) {
 /* }====================================================== */
 
 
-/*
-** {======================================================
-** tests for C hooks
-** =======================================================
-*/
-
-/*
-** C hook that runs the C script stored in registry.C_HOOK
-*/
-static void Chook (lua_State *L, lua_Debug *ar) {
-  const char *scpt;
-  const char *const events [] = {"call", "ret", "line", "count", "tailcall"};
-  lua_getfield(L, LUA_REGISTRYINDEX, "C_HOOK");
-  scpt = lua_tostring(L, -1);
-  lua_pop(L, 1);  /* script is anchored in the registry */
-  lua_pushstring(L, events[ar->event]);  /* may be used by script */
-  lua_pushinteger(L, ar->currentline);  /* may be used by script */
-  runC(L, scpt);
-}
-
-
-/*
-** Store the script for 'Chook' and install the hook.
-*/
-static void sethookaux (lua_State *L, int mask, int count, const char *scpt) {
-  if (*scpt == '\0') {  /* no script? */
-    lua_sethook(L, NULL, 0, 0);  /* turn off hooks */
-    lua_pushnil(L);
-    lua_setfield(L, LUA_REGISTRYINDEX, "C_HOOK");
-    return;
-  }
-  lua_pushstring(L, scpt);
-  lua_setfield(L, LUA_REGISTRYINDEX, "C_HOOK");
-  lua_sethook(L, Chook, mask, count);
-}
-
-
-static int sethook (lua_State *L) {
-  if (lua_isnoneornil(L, 1))
-    sethookaux(L, 0, 0, "");
-  else {
-    const char *scpt = luaL_checkstring(L, 1);
-    const char *smask = luaL_checkstring(L, 2);
-    int count = cast_int(luaL_optinteger(L, 3, 0));
-    int mask = 0;
-    if (strchr(smask, 'c')) mask |= LUA_MASKCALL;
-    if (strchr(smask, 'r')) mask |= LUA_MASKRET;
-    if (strchr(smask, 'l')) mask |= LUA_MASKLINE;
-    if (count > 0) mask |= LUA_MASKCOUNT;
-    sethookaux(L, mask, count, scpt);
-  }
-  return 0;
-}
-
-
-/* }====================================================== */
-
-
-
 static const struct luaL_Reg tests_funcs[] = {
   {"checkmemory", lua_checkmemory},
   {"closestate", closestate},
@@ -2106,6 +2077,10 @@ static const struct luaL_Reg tests_funcs[] = {
   {"checkpanic", checkpanic},
   {"newstate", newstate},
   {"newuserdata", newuserdata},
+  {"extraargs", extraargs},
+  {"getuservalue", getuservalue},
+  {"setuservalue", setuservalue},
+  {"setmetatable", setmetatable},
   {"num2int", num2int},
   {"makeseed", makeseed},
   {"pushuserdata", pushuserdata},
@@ -2116,7 +2091,6 @@ static const struct luaL_Reg tests_funcs[] = {
   {"applyparam", test_applyparam},
   {"ref", tref},
   {"s2d", s2d},
-  {"sethook", sethook},
   {"stacklevel", stacklevel},
   {"resetCI", test_resetCI},
   {"reallocstack", reallocstack},

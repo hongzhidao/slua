@@ -2,7 +2,7 @@
 -- See Copyright Notice in file lua.h
 
 
-local tracegc = ...
+local tracegc = ... or dofile("tracegc.lua")
 
 print"testing stack overflow detection"
 
@@ -124,8 +124,6 @@ do
   -- to happen in a very specific point; any change in the stack contents
   -- can invalidate it.
 
-  local debug = debug
-
   -- binary search to find stack "size"
   local i, j = 1, (1 << 22)
   while j - i > 1 do
@@ -146,10 +144,8 @@ do
   -- message handler
   local function err (msg)
     -- stack overflow entering 'foo'
-    assert(string.find(msg, "stack overflow") and
-           debug.getinfo(2, "n").name == "foo")
-    -- varargs not set yet: Access should return nil
-    return debug.getlocal(2, -10000) or 2001
+    assert(string.find(msg, "stack overflow"))
+    return 2001
   end
 
   local st, msg = xpcall(function () foo(table.unpack({}, 1, i - 40)) end, err)

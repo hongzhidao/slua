@@ -9,6 +9,7 @@
 #ifndef lua_h
 #define lua_h
 
+#include <signal.h>
 #include <stdarg.h>
 #include <stddef.h>
 
@@ -136,12 +137,6 @@ typedef struct lua_Debug lua_Debug;
 
 
 /*
-** Functions to be called by the debugger in specific events
-*/
-typedef void (*lua_Hook) (lua_State *L, lua_Debug *ar);
-
-
-/*
 ** generic extra include file
 */
 #if defined(LUA_USER_H)
@@ -163,6 +158,7 @@ LUA_API void       (lua_close) (lua_State *L);
 LUA_API int        (lua_resetstate) (lua_State *L);
 
 LUA_API lua_CFunction (lua_atpanic) (lua_State *L, lua_CFunction panicf);
+LUA_API void (lua_setinterruptflag) (lua_State *L, volatile sig_atomic_t *flag);
 
 
 LUA_API lua_Number (lua_version) (lua_State *L);
@@ -437,25 +433,6 @@ LUA_API void (lua_closeslot) (lua_State *L, int idx);
 */
 
 
-/*
-** Event codes
-*/
-#define LUA_HOOKCALL	0
-#define LUA_HOOKRET	1
-#define LUA_HOOKLINE	2
-#define LUA_HOOKCOUNT	3
-#define LUA_HOOKTAILCALL 4
-
-
-/*
-** Event masks
-*/
-#define LUA_MASKCALL	(1 << LUA_HOOKCALL)
-#define LUA_MASKRET	(1 << LUA_HOOKRET)
-#define LUA_MASKLINE	(1 << LUA_HOOKLINE)
-#define LUA_MASKCOUNT	(1 << LUA_HOOKCOUNT)
-
-
 LUA_API int (lua_getstack) (lua_State *L, int level, lua_Debug *ar);
 LUA_API int (lua_getinfo) (lua_State *L, const char *what, lua_Debug *ar);
 LUA_API const char *(lua_getlocal) (lua_State *L, const lua_Debug *ar, int n);
@@ -467,14 +444,7 @@ LUA_API void *(lua_upvalueid) (lua_State *L, int fidx, int n);
 LUA_API void  (lua_upvaluejoin) (lua_State *L, int fidx1, int n1,
                                                int fidx2, int n2);
 
-LUA_API void (lua_sethook) (lua_State *L, lua_Hook func, int mask, int count);
-LUA_API lua_Hook (lua_gethook) (lua_State *L);
-LUA_API int (lua_gethookmask) (lua_State *L);
-LUA_API int (lua_gethookcount) (lua_State *L);
-
-
 struct lua_Debug {
-  int event;
   const char *name;	/* (n) */
   const char *namewhat;	/* (n) 'global', 'local', 'field', 'method' */
   const char *what;	/* (S) 'Lua', 'C', 'main', 'tail' */
@@ -488,8 +458,8 @@ struct lua_Debug {
   char isvararg;        /* (u) */
   unsigned char extraargs;  /* (t) number of extra arguments */
   char istailcall;	/* (t) */
-  int ftransfer;   /* (r) index of first value transferred */
-  int ntransfer;   /* (r) number of transferred values */
+  int ftransfer;   /* (r) always zero */
+  int ntransfer;   /* (r) always zero */
   char short_src[LUA_IDSIZE]; /* (S) */
   /* private part */
   struct CallInfo *i_ci;  /* active function */

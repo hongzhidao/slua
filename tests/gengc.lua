@@ -3,8 +3,6 @@
 
 print('testing generational garbage collection')
 
-local debug = debug
-
 assert(collectgarbage("isrunning"))
 
 collectgarbage()
@@ -132,23 +130,23 @@ do
   assert(T.gcage(U) == "old")
 
   -- U refers to a new table, so it becomes 'touched1'
-  debug.setuservalue(U, {x = {234}})
+  T.setuservalue(U, {x = {234}})
   assert(T.gcage(U) == "touched1" and
-         T.gcage(debug.getuservalue(U)) == "new")
+         T.gcage(T.getuservalue(U)) == "new")
 
   -- both U and the table survive one more collection
   collectgarbage("step")
   assert(T.gcage(U) == "touched2" and
-         T.gcage(debug.getuservalue(U)) == "survival")
+         T.gcage(T.getuservalue(U)) == "survival")
 
   -- both U and the table survive yet another collection
   -- now everything is old
   collectgarbage("step")
   assert(T.gcage(U) == "old" and
-         T.gcage(debug.getuservalue(U)) == "old1")
+         T.gcage(T.getuservalue(U)) == "old1")
 
   -- data was not corrupted
-  assert(debug.getuservalue(U).x[1] == 234)
+  assert(T.getuservalue(U).x[1] == 234)
 end
 
 -- just to make sure

@@ -180,6 +180,33 @@ static void independent (lua_State *L) {
   checkresume(L, 0, LUA_OK, 0);
 }
 
+static volatile sig_atomic_t interrupted;
+
+static int requestinterrupt (lua_State *L) {
+  (void)L;
+  interrupted = 1;
+  return 0;
+}
+
+static void checkinterrupt (lua_State *L) {
+  assert(luaL_loadstring(L,
+    "local interrupt = ...; local ok, err = pcall(interrupt);"
+    "assert(not ok and string.find(err, 'interrupted!', 1, true));"
+    "local finished = false; collectgarbage('stop');"
+    "setmetatable({}, {__gc = function() interrupt(); finished = true end});"
+    "ok, err = pcall(collectgarbage, 'collect');"
+    "assert(finished and not ok and string.find(err, 'interrupted!', 1, true));"
+    "collectgarbage('restart')") == LUA_OK);
+  lua_pushcfunction(L, requestinterrupt);
+  lua_setinterruptflag(L, &interrupted);
+  assert(lua_pcall(L, 1, 0, 0) == LUA_OK);
+  assert(interrupted == 0);
+  lua_setinterruptflag(L, NULL);
+  interrupted = 1;
+  assert(luaL_dostring(L, "return") == LUA_OK && interrupted == 1);
+  interrupted = 0;
+}
+
 static lua_Integer drawrandom (lua_State *L, int lib) {
   lua_Integer result;
   lua_getfield(L, lib, "random");
@@ -217,12 +244,6 @@ static void checkrandomstate (void) {
   lua_close(states[1]);
 }
 
-static void yieldhook (lua_State *L, lua_Debug *ar) {
-  assert(ar->event == LUA_HOOKLINE);
-  lua_sethook(L, NULL, 0, 0);
-  lua_yield(L, 0);
-}
-
 int main (void) {
   lua_State *L = luaL_newstate();
   assert(L != NULL);
@@ -238,13 +259,8 @@ int main (void) {
   checkreset(L, 1);
   checkclosing(L);
   independent(L);
+  checkinterrupt(L);
   checkrandomstate();
-  lua_sethook(L, yieldhook, LUA_MASKLINE, 0);
-  assert(luaL_loadstring(L, "return 123") == LUA_OK);
-  checkresume(L, 0, LUA_YIELD, 0);
-  checkresume(L, 0, LUA_OK, 1);
-  assert(lua_tointeger(L, -1) == 123);
-  lua_pop(L, 1);
   assert(luaL_loadstring(L,
     "local ok, e = pcall(table.sort, {1,2}, waitforhost);"
     "assert(not ok and string.find(e, 'yield'))") == LUA_OK);

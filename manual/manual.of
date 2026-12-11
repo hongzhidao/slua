@@ -426,8 +426,7 @@ Lua queries metamethods in metatables using a raw access @seeF{rawget}.
 
 You can replace the metatable of tables
 using the @Lid{setmetatable} function.
-You cannot change the metatable of other types from Lua code,
-except by using the @link{debuglib|debug library}.
+Lua code cannot change the metatable of other types.
 
 Tables and full userdata have individual metatables,
 although multiple tables and userdata can share their metatables.
@@ -682,8 +681,7 @@ An object is considered @def{dead}
 as soon as the collector can be sure the object
 will not be accessed again in the normal execution of the program.
 (@Q{Normal execution} here excludes finalizers,
-which resurrect dead objects @see{finalizers},
-and it excludes also some operations using the debug library.)
+which resurrect dead objects @see{finalizers}.)
 Note that the time when the collector can be sure that an object
 is dead may not coincide with the programmer's expectations.
 The only guarantees are that Lua will not collect an object
@@ -4317,6 +4315,18 @@ for the @Q{newindex} event @see{metatable}.
 
 }
 
+@APIEntry{void lua_setinterruptflag (lua_State *L, volatile sig_atomic_t *flag);|
+@apii{0,0,-}
+
+Registers a host-owned interrupt flag for this state.
+The host must keep the flag alive until it is replaced or unregistered.
+A signal handler can request an interrupt by setting the flag to 1.
+When the VM observes a nonzero flag at a safe point, it clears the flag
+and raises the Lua error @St{interrupted!}.
+Passing @id{NULL} unregisters the flag; a new state has no flag registered.
+
+}
+
 @APIEntry{int lua_setiuservalue (lua_State *L, int index, int n);|
 @apii{1,0,-}
 
@@ -4716,19 +4726,7 @@ Moreover,
 the continuation function receives the value @id{ctx}
 that was passed to @Lid{lua_yieldk}.
 
-Usually, this function does not return;
-when execution resumes,
-it continues executing the continuation function.
-However, there is one special case,
-which is when this function is called
-from inside a line or a count hook @see{debugI}.
-In that case, @id{lua_yieldk} should be called with no continuation
-(probably in the form of @Lid{lua_yield}) and no results,
-and the hook should return immediately after the call.
-Lua will yield and,
-when execution resumes,
-it will continue the normal execution
-of the (Lua) function that triggered the hook.
+This function does not return to its caller.
 
 This function raises an error outside a call started by @Lid{lua_resume},
 or when yielding would cross a non-yieldable C call.
@@ -4739,17 +4737,12 @@ or when yielding would cross a non-yieldable C call.
 
 @sect2{debugI| @title{The Debug Interface}
 
-Lua has no built-in debugging facilities.
-Instead, it offers a special interface
-by means of functions and @emph{hooks}.
-This interface allows the construction of different
-kinds of debuggers, profilers, and other tools
-that need @Q{inside information} from the interpreter.
-
+C hosts can inspect functions, active stack frames, locals, and upvalues.
+Use @Lid{lua_getstack} to select a frame and @Lid{lua_getinfo} to query it.
+The auxiliary library provides @Lid{luaL_traceback} for formatting a traceback.
 
 @APIEntry{
 typedef struct lua_Debug {
-  int event;
   const char *name;           /* (n) */
   const char *namewhat;       /* (n) */
   const char *what;           /* (S) */
@@ -4763,8 +4756,8 @@ typedef struct lua_Debug {
   char isvararg;              /* (u) */
   unsigned char extraargs;    /* (t) number of extra arguments */
   char istailcall;            /* (t) */
-  int ftransfer;              /* (r) index of first value transferred */
-  int ntransfer;              /* (r) number of transferred values */
+  int ftransfer;              /* (r) always zero */
+  int ntransfer;              /* (r) always zero */
   char short_src[LUA_IDSIZE]; /* (S) */
   /* private part */
   @rep{other fields}
@@ -4872,46 +4865,11 @@ true if the function is a variadic function
 (always true for @N{C functions}).
 }
 
-@item{@id{ftransfer}|
-the index in the stack of the first value being @Q{transferred},
-that is, parameters in a call or return values in a return.
-(The other values are in consecutive indices.)
-Using this index, you can access and modify these values
-through @Lid{lua_getlocal} and @Lid{lua_setlocal}.
-This field is only meaningful during a
-call hook, denoting the first parameter,
-or a return hook, denoting the first value being returned.
-(For call hooks, this value is always 1.)
-}
-
-@item{@id{ntransfer}|
-The number of values being transferred (see previous item).
-(For calls of Lua functions,
-this value is always equal to @id{nparams}.)
+@item{@id{ftransfer}, @id{ntransfer}|
+These compatibility fields are both zero.
 }
 
 }
-
-}
-
-@APIEntry{lua_Hook lua_gethook (lua_State *L);|
-@apii{0,0,-}
-
-Returns the current hook function.
-
-}
-
-@APIEntry{int lua_gethookcount (lua_State *L);|
-@apii{0,0,-}
-
-Returns the current hook count.
-
-}
-
-@APIEntry{int lua_gethookmask (lua_State *L);|
-@apii{0,0,-}
-
-Returns the current hook mask.
 
 }
 
@@ -4922,8 +4880,7 @@ Gets information about a specific function or function invocation.
 
 To get information about a function invocation,
 the parameter @id{ar} must be a valid activation record that was
-filled by a previous call to @Lid{lua_getstack} or
-given as argument to a hook @seeC{lua_Hook}.
+filled by a previous call to @Lid{lua_getstack}.
 
 To get information about a function, you push it onto the stack
 and start the @id{what} string with the character @Char{>}.
@@ -4974,8 +4931,7 @@ fills in the fields @id{source}, @id{srclen}, @id{short_src},
 
 @item{@Char{L}|
 pushes onto the stack a table whose indices are
-the lines on the function with some associated code,
-that is, the lines where you can put a break point.
+the lines of the function with some associated code.
 (Lines with no code include empty lines and comments.)
 If this option is given together with option @Char{f},
 its table is pushed after the function.
@@ -4997,11 +4953,11 @@ of a given activation record or a given function.
 
 In the first case,
 the parameter @id{ar} must be a valid activation record that was
-filled by a previous call to @Lid{lua_getstack} or
-given as argument to a hook @seeC{lua_Hook}.
-The index @id{n} selects which local variable to inspect;
-see @Lid{debug.getlocal} for details about variable indices
-and names.
+filled by a previous call to @Lid{lua_getstack}.
+The index @id{n} selects which local variable to inspect.
+Indices start at 1 and follow declaration order, counting only active
+parameters and locals. Optimized-away constants do not have slots.
+Names starting with @Char{(} denote internal variables or temporaries.
 
 @Lid{lua_getlocal} pushes the variable's value onto the stack
 and returns its name.
@@ -5045,83 +5001,8 @@ and returns its name.
 Returns @id{NULL} (and pushes nothing)
 when the index @id{n} is greater than the number of upvalues.
 
-See @Lid{debug.getupvalue} for more information about upvalues.
-
-}
-
-@APIEntry{typedef void (*lua_Hook) (lua_State *L, lua_Debug *ar);|
-
-Type for debugging hook functions.
-
-Whenever a hook is called, its @id{ar} argument has its field
-@id{event} set to the specific event that triggered the hook.
-Lua identifies these events with the following constants:
-@defid{LUA_HOOKCALL}, @defid{LUA_HOOKRET},
-@defid{LUA_HOOKTAILCALL}, @defid{LUA_HOOKLINE},
-and @defid{LUA_HOOKCOUNT}.
-Moreover, for line events, the field @id{currentline} is also set.
-To get the value of any other field in @id{ar},
-the hook must call @Lid{lua_getinfo}.
-
-For call events, @id{event} can be @id{LUA_HOOKCALL},
-the normal value, or @id{LUA_HOOKTAILCALL}, for a tail call;
-in this case, there will be no corresponding return event.
-
-While Lua is running a hook, it disables other calls to hooks.
-Therefore, if a hook calls back Lua to execute a function or a chunk,
-this execution occurs without any calls to hooks.
-
-Hook functions cannot have continuations,
-that is, they cannot call @Lid{lua_yieldk},
-@Lid{lua_pcallk}, or @Lid{lua_callk} with a non-null @id{k}.
-
-Hook functions can yield under the following conditions:
-Only count and line events can yield;
-to yield, a hook function must finish its execution
-calling @Lid{lua_yield} with @id{nresults} equal to zero
-(that is, with no values).
-
-}
-
-@APIEntry{void lua_sethook (lua_State *L, lua_Hook f, int mask, int count);|
-@apii{0,0,-}
-
-Sets the debugging hook function.
-
-Argument @id{f} is the hook function.
-@id{mask} specifies on which events the hook will be called:
-it is formed by a bitwise OR of the constants
-@defid{LUA_MASKCALL},
-@defid{LUA_MASKRET},
-@defid{LUA_MASKLINE},
-and @defid{LUA_MASKCOUNT}.
-The @id{count} argument is only meaningful when the mask
-includes @id{LUA_MASKCOUNT}.
-For each event, the hook is called as explained below:
-@description{
-
-@item{The call hook| is called when the interpreter calls a function.
-The hook is called just after Lua enters the new function.
-}
-
-@item{The return hook| is called when the interpreter returns from a function.
-The hook is called just before Lua leaves the function.
-}
-
-@item{The line hook| is called when the interpreter is about to
-start the execution of a new line of code,
-or when it jumps back in the code (even to the same line).
-This event only happens while Lua is executing a Lua function.
-}
-
-@item{The count hook| is called after the interpreter executes every
-@T{count} instructions.
-This event only happens while Lua is executing a Lua function.
-}
-
-}
-
-Hooks are disabled by setting @id{mask} to zero.
+For Lua functions, upvalues are external locals captured by the closure.
+For C functions, all upvalue names are the empty string.
 
 }
 
@@ -6604,9 +6485,6 @@ raises an error.
 
 This function returns @id{table}.
 
-To change the metatable of other types from Lua code,
-you must use the @link{debuglib|debug library}.
-
 }
 
 @LibEntry{tonumber (e [, base])|
@@ -7937,242 +7815,7 @@ but with values inside their valid ranges.
 
 @sect2{debuglib| @title{The Debug Library}
 
-This library provides
-the functionality of the @link{debugI|debug interface} to Lua programs.
-
-You should exert care when using this library.
-Several of its functions
-violate basic assumptions about Lua code
-(e.g., that variables local to a function
-cannot be accessed from outside;
-that userdata metatables cannot be changed by Lua code;
-that Lua programs do not crash)
-and therefore can compromise otherwise secure code.
-More precisely,
-malicious use of this library can lead
-to @emph{undefined behavior} at the @N{C level}
-(@Q{nasal demons}),
-with all its consequences.
-Moreover, some functions in this library may be slow.
-It is good practice to restrict its use as much as possible.
-
-All functions in this library are provided
-inside the @defid{debug} table.
-
-
-@LibEntry{debug.debug ()|
-
-Enters an interactive mode with the user,
-running each string that the user enters.
-Using simple commands and other debug facilities,
-the user can inspect global and local variables,
-change their values, evaluate expressions, and so on.
-A line containing only the word @id{cont} finishes this function,
-so that the caller continues its execution.
-
-Note that commands for @id{debug.debug} are not lexically nested
-within any function and so have no direct access to local variables.
-
-}
-
-@LibEntry{debug.gethook ()|
-
-Returns the current hook settings, as three values:
-the current hook function, the current hook mask,
-and the current hook count,
-as set by the @Lid{debug.sethook} function.
-
-Returns @fail if there is no active hook.
-
-}
-
-@LibEntry{debug.getinfo (f [, what])|
-
-Returns a table with information about a function.
-You can give the function directly
-or you can give a number as the value of @id{f},
-which means the function running at level @id{f} of the call stack:
-@N{level 0} is the current function (@id{getinfo} itself);
-@N{level 1} is the function that called @id{getinfo}
-(except for tail calls, which do not count in the stack);
-and so on.
-If @id{f} is a number greater than the number of active functions,
-then @id{getinfo} returns @fail.
-
-The returned table can contain all the fields returned by @Lid{lua_getinfo},
-with the string @id{what} describing which fields to fill in.
-The default for @id{what} is to get all information available,
-except the table of valid lines.
-The option @Char{f}
-adds a field named @id{func} with the function itself.
-The option @Char{L} adds a field named @id{activelines}
-with the table of valid lines,
-provided the function is a Lua function.
-If the function has no debug information,
-the table is empty.
-
-For instance, the expression @T{debug.getinfo(1,"n").name} returns
-a name for the current function,
-if a reasonable name can be found,
-and the expression @T{debug.getinfo(print)}
-returns a table with all available information
-about the @Lid{print} function.
-
-}
-
-@LibEntry{debug.getlocal (f, local)|
-
-This function returns the name and the value of the local variable
-with index @id{local} of the function at level @id{f} of the stack.
-This function accesses not only explicit local variables,
-but also parameters and temporary values.
-
-The first parameter or local variable has @N{index 1}, and so on,
-following the order that they are declared in the code,
-counting only the variables that are active
-in the current scope of the function.
-Compile-time constants may not appear in this listing,
-if they were optimized away by the compiler.
-Negative indices refer to vararg arguments;
-@num{-1} is the first vararg argument.
-These negative indices are only available when the vararg table
-has been optimized away;
-otherwise, the vararg arguments are available in the vararg table.
-
-The function returns @fail
-if there is no variable with the given index,
-and raises an error when called with a level out of range.
-(You can call @Lid{debug.getinfo} to check whether the level is valid.)
-
-Variable names starting with @Char{(} (open parenthesis) @C{)}
-represent variables with no known names
-(internal variables such as loop control variables,
-and variables from chunks saved without debug information).
-
-The parameter @id{f} may also be a function.
-In that case, @id{getlocal} returns only the name of function parameters.
-
-}
-
-@LibEntry{debug.getmetatable (value)|
-
-Returns the metatable of the given @id{value}
-or @nil if it does not have a metatable.
-
-}
-
-@LibEntry{debug.getregistry ()|
-
-Returns the registry table @see{registry}.
-
-}
-
-@LibEntry{debug.getupvalue (f, up)|
-
-This function returns the name and the value of the upvalue
-with index @id{up} of the function @id{f}.
-The function returns @fail
-if there is no upvalue with the given index.
-
-(For Lua functions,
-upvalues are the external local variables that the function uses,
-and that are consequently included in its closure.)
-
-For @N{C functions}, this function uses the empty string @T{""}
-as a name for all upvalues.
-
-Variable name @Char{?} (interrogation mark)
-represents variables with no known names
-(variables from chunks saved without debug information).
-
-}
-
-@LibEntry{debug.getuservalue (u, n)|
-
-Returns the @id{n}-th user value associated
-to the userdata @id{u} plus a boolean,
-@false if the userdata does not have that value.
-
-}
-
-@LibEntry{debug.sethook (hook, mask [, count])|
-
-Sets the given function as the debug hook.
-The string @id{mask} and the number @id{count} describe
-when the hook will be called.
-The string mask may have any combination of the following characters,
-with the given meaning:
-@description{
-@item{@Char{c}| the hook is called every time Lua calls a function;}
-@item{@Char{r}| the hook is called every time Lua returns from a function;}
-@item{@Char{l}| the hook is called every time Lua enters a new line of code.}
-}
-Moreover,
-with a @id{count} different from zero,
-the hook is called also after every @id{count} instructions.
-
-When called without arguments,
-@Lid{debug.sethook} turns off the hook.
-
-When the hook is called, its first parameter is a string
-describing the event that has triggered its call:
-@T{"call"}, @T{"tail call"}, @T{"return"},
-@T{"line"}, and @T{"count"}.
-For line events,
-the hook also gets the new line number as its second parameter.
-Inside a hook,
-you can call @id{getinfo} with @N{level 2} to get more information about
-the running function.
-(@N{Level 0} is the @id{getinfo} function,
-and @N{level 1} is the hook function.)
-
-}
-
-@LibEntry{debug.setlocal (level, local, value)|
-
-This function assigns the value @id{value} to the local variable
-with index @id{local} of the function at level @id{level} of the stack.
-The function returns @fail if there is no local
-variable with the given index,
-and raises an error when called with a @id{level} out of range.
-(You can call @id{getinfo} to check whether the level is valid.)
-Otherwise, it returns the name of the local variable.
-
-See @Lid{debug.getlocal} for more information about
-variable indices and names.
-
-}
-
-@LibEntry{debug.setmetatable (value, table)|
-
-Sets the metatable for the given @id{value} to the given @id{table}
-(which can be @nil).
-Returns @id{value}.
-
-}
-
-@LibEntry{debug.setupvalue (f, up, value)|
-
-This function assigns the value @id{value} to the upvalue
-with index @id{up} of the function @id{f}.
-The function returns @fail if there is no upvalue
-with the given index.
-Otherwise, it returns the name of the upvalue.
-
-See @Lid{debug.getupvalue} for more information about upvalues.
-
-}
-
-@LibEntry{debug.setuservalue (udata, value, n)|
-
-Sets the given @id{value} as
-the @id{n}-th user value associated to the given @id{udata}.
-@id{udata} must be a full userdata.
-
-Returns @id{udata},
-or @fail if the userdata does not have that value.
-
-}
+The @defid{debug} table provides stack tracebacks.
 
 @LibEntry{debug.traceback ([message [, level]])|
 
@@ -8185,27 +7828,6 @@ at the beginning of the traceback.
 An optional @id{level} number tells at which level
 to start the traceback
 (default is 1, the function calling @id{traceback}).
-
-}
-
-@LibEntry{debug.upvalueid (f, n)|
-
-Returns a unique identifier (as a light userdata)
-for the upvalue numbered @id{n}
-from the given function.
-
-These unique identifiers allow a program to check whether different
-closures share upvalues.
-Lua closures that share an upvalue
-(that is, that access a same external local variable)
-will return identical ids for those upvalue indices.
-
-}
-
-@LibEntry{debug.upvaluejoin (f1, n1, f2, n2)|
-
-Make the @id{n1}-th upvalue of the Lua closure @id{f1}
-refer to the @id{n2}-th upvalue of the Lua closure @id{f2}.
 
 }
 
@@ -8235,7 +7857,6 @@ If no path is given or there are additional arguments,
 the interpreter prints its usage and exits with a nonzero status.
 It does not read a script from standard input or run startup code
 from the environment.
-The script can still read data from standard input.
 
 The script is called with no arguments.
 

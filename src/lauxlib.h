@@ -14,6 +14,13 @@
 #include "luaconf.h"
 #include "lua.h"
 
+/* Error output shared by the auxiliary library and the standalone interpreter. */
+#if !defined(lua_writestringerror)
+#include <stdio.h>
+#define lua_writestringerror(s,p) \
+        (fprintf(stderr, (s), (p)), fflush(stderr))
+#endif
+
 
 /* global table */
 #define LUA_GNAME	"_G"

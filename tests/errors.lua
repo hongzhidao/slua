@@ -255,15 +255,6 @@ checkmessage("for i = 1, {} do end", "limit")
 checkmessage("for i = 1, 10, print do end", "step")
 checkmessage("for i = 1, 10, print do end", "function")
 
--- passing light userdata instead of full userdata
-_G.D = debug
-checkmessage([[
-  -- create light udata
-  local x = D.upvalueid(function () return debug end, 1)
-  D.setuservalue(x, {})
-]], "light userdata")
-_G.D = nil
-
 do   -- named objects (field '__name')
   _G.XX = setmetatable({}, {__name = "My Type"})
   assert(string.find(tostring(XX), "^My Type"))
@@ -519,7 +510,7 @@ if not _soft then
   print"testing stack overflow"
   local C = 0
   -- get line where stack overflow will happen
-  local l = debug.getinfo(1, "l").currentline + 1
+  local l = tonumber(string.match(debug.traceback(), ':(%d+):')) + 1
   local function auxy () C=C+1; auxy() end     -- produce a stack overflow
   function YY ()
     collectgarbage("stop")   -- avoid running finalizers without stack space
@@ -543,7 +534,7 @@ if not _soft then
   -- error lines in stack overflow
   local l1
   local function g(x)
-    l1 = debug.getinfo(x, "l").currentline + 2
+    l1 = tonumber(string.match(debug.traceback(nil, x), ':(%d+):')) + 2
     collectgarbage("stop")   -- avoid running finalizers without stack space
     auxy()
     collectgarbage("restart")
@@ -637,7 +628,7 @@ do
   -- 'assert' with no message
   res, msg = pcall(function () assert(false) end)
   local line = string.match(msg, "%w+%.lua:(%d+): assertion failed!$")
-  assert(tonumber(line) == debug.getinfo(1, "l").currentline - 2)
+  assert(tonumber(line) == tonumber(string.match(debug.traceback(), ':(%d+):')) - 2)
 
   -- 'assert' with non-string messages
   res, msg = pcall(assert, false, t)

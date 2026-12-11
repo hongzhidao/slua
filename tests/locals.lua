@@ -7,7 +7,7 @@ print('testing local variables and environments')
 
 local debug = debug
 
-local tracegc = ...
+local tracegc = ... or dofile("tracegc.lua")
 
 
 -- bug in 5.1:
@@ -74,16 +74,7 @@ f(2)
 assert(type(f) == 'function')
 
 
-local function getenv (f)
-  local a,b = debug.getupvalue(f, 1)
-  assert(a == '_ENV')
-  return b
-end
-
--- test for global table of loaded chunks
-assert(getenv(load"a=3") == _G)
 local c = {}; local f = load("a = 3", nil, nil, c)
-assert(getenv(f) == c)
 assert(c.a == nil)
 f()
 assert(c.a == 3)
@@ -166,7 +157,6 @@ do local _ENV = mt
     return function (x) return A .. x end
   end
 end
-assert(getenv(foo) == mt)
 x = foo('hi'); assert(mt.A == 'hi' and A == 1000)
 assert(x('*') == mt.A .. '*')
 
@@ -285,7 +275,6 @@ do
     local _<close> = func2close(function (_, msg)
       -- without errors, enclosing function should be still active when
       -- __close is called
-      assert(debug.getinfo(2).name == "foo")
       assert(msg == nil)
     end)
     local  _<close> = closescope
@@ -477,13 +466,11 @@ do print("testing errors in __close")
       func2close(function (self, msg)
         -- after error, 'foo' was discarded, so caller now
         -- must be 'pcall'
-        assert(debug.getinfo(2).name == "pcall")
         assert(string.find(msg, "@x1"))
       end)
 
     local x1 <close> =
       func2close(function (self, msg)
-        assert(debug.getinfo(2).name == "pcall")
         assert(string.find(msg, "@y"))
         error("@x1")
       end)
@@ -492,7 +479,6 @@ do print("testing errors in __close")
 
     local y <close> =
       func2close(function (self, msg)
-        assert(debug.getinfo(2).name == "pcall")
         assert(string.find(msg, "@z"))
         error("@y")
       end)
@@ -500,7 +486,6 @@ do print("testing errors in __close")
     local first = true
     local z <close> =
       func2close(function (self, msg)
-        assert(debug.getinfo(2).name == "pcall")
         -- 'z' close is called once
         assert(first and msg == 4)
         first = false
@@ -800,86 +785,6 @@ if rawget(_G, "T") then
   end
 
 
-  do
-    -- '__close' vs. return hooks in C functions
-    local trace = {}
-
-    local function hook (event)
-      trace[#trace + 1] = event .. " " .. (debug.getinfo(2).name or "?")
-    end
-
-    -- create tbc variables to be used by C function
-    local x = func2close(function (_,msg)
-      trace[#trace + 1] = "x"
-    end)
-
-    local y = func2close(function (_,msg)
-      trace[#trace + 1] = "y"
-    end)
-
-    debug.sethook(hook, "r")
-    local t = {T.testC([[
-       toclose 2      # x
-       pushnum 10
-       pushint 20
-       toclose 3      # y
-       return 2
-    ]], x, y)}
-    debug.sethook()
-
-    -- hooks ran before return hook from 'testC'
-    checktable(trace,
-       {"return sethook", "y", "return ?", "x", "return ?", "return testC"})
-    -- results are correct
-    checktable(t, {10, 20})
-  end
-end
-
-
-do   -- '__close' vs. return hooks in Lua functions
-  local trace = {}
-
-  local function hook (event)
-    trace[#trace + 1] = event .. " " .. debug.getinfo(2).name
-  end
-
-  local function foo (...)
-    local x <close> = func2close(function (_,msg)
-      trace[#trace + 1] = "x"
-    end)
-
-    local y <close> = func2close(function (_,msg)
-      debug.sethook(hook, "r")
-    end)
-
-    return ...
-  end
-
-  local t = {foo(10,20,30)}
-  debug.sethook()
-  checktable(t, {10, 20, 30})
-  checktable(trace,
-    {"return sethook", "return close", "x", "return close", "return foo"})
-end
-
-
-do
-  -- detail in scopes of variables in the loop of 'repeat-until'
-  local res = {}
-  local function foo (a)
-    repeat
-      local x
-      local i <close> = setmetatable({}, {__close = function ()
-              res[#res + 1] = debug.getlocal(2, 2)   -- get 'x'
-              res[#res + 1] = debug.getlocal(2, 3)   -- get 'i'
-              a = true
-            end})
-    until a
-  end
-  foo(false)
-  -- loop variables still in scope when closing 'i', both when 'repeat'
-  -- repeats and when 'repeat' stops.
-  assert(res[1] == "x" and res[2] == "i" and res[3] == "x" and res[4] == "i")
 end
 
 

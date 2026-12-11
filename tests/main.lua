@@ -163,9 +163,9 @@ false
 
 -- test for error objects
 prepfile[[
-m = {x=0}
+local m = {x=0}
 setmetatable(m, {__tostring = function(x)
-  return tostring(debug.getinfo(4).currentline + x.x)
+  return tostring(tonumber(string.match(debug.traceback(nil, 4), ":(%d+):")) + x.x)
 end})
 error(m)
 ]]

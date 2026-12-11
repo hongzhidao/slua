@@ -18,8 +18,6 @@
 #define ci_func(ci)		(clLvalue(s2v((ci)->func.p)))
 
 
-#define resethookcount(L)	(L->hookcount = L->basehookcount)
-
 /*
 ** mark for entries in 'lineinfo' array that has absolute information in
 ** 'abslineinfo' array
@@ -58,8 +56,6 @@ LUAI_FUNC l_noret lua_debug_runerror (lua_State *L, const char *fmt, ...);
 LUAI_FUNC const char *lua_debug_addinfo (lua_State *L, const char *msg,
                                                   TString *src, int line);
 LUAI_FUNC l_noret lua_debug_errormsg (lua_State *L);
-LUAI_FUNC int lua_debug_traceexec (lua_State *L, const Instruction *pc);
-LUAI_FUNC int lua_debug_tracecall (lua_State *L);
 
 
 #endif
