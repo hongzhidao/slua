@@ -6227,7 +6227,7 @@ Currently, Lua has the following standard libraries:
 
 @item{@link{mathlib|mathematical functions} (sin, log, etc.);}
 
-@item{@link{oslib|operating system facilities};}
+@item{@link{oslib|date and time};}
 
 @item{@link{debuglib|debug facilities}.}
 
@@ -6950,13 +6950,8 @@ x = string.gsub("hello world", "%w+", "%0 %0", 1)
 x = string.gsub("hello world from Lua", "(%w+)%s*(%w+)", "%2 %1")
 -- x="world hello Lua from"
 
-x = string.gsub("home = $HOME, user = $USER", "%$(%w+)", os.getenv)
--- x="home = /home/roberto, user = roberto"
-
-x = string.gsub("4+5 = $return 4+5$", "%$(.-)%$", function (s)
-      return load(s)()
-    end)
--- x="4+5 = 9"
+x = string.gsub("4 + 5", "%d+", function (s) return tonumber(s) * 2 end)
+-- x="8 + 10"
 
 local t = {name="lua", version="5.5"}
 x = string.gsub("$name-$version.tar.gz", "%$(%w+)", t)
@@ -7870,18 +7865,11 @@ they are compared as @x{unsigned integers}.
 
 }
 
-@sect2{oslib| @title{Operating System Facilities}
+@sect2{oslib| @title{Date and Time}
 
-This library is implemented through table @defid{os}.
+The @defid{os} table provides three functions:
+@Lid{os.date}, @Lid{os.difftime}, and @Lid{os.time}.
 
-
-@LibEntry{os.clock ()|
-
-Returns an approximation of the amount in seconds of CPU time
-used by the program,
-as returned by the underlying @ANSI{clock}.
-
-}
 
 @LibEntry{os.date ([format [, time]])|
 
@@ -7931,102 +7919,6 @@ this value is exactly @id{t2}@M{-}@id{t1}.
 
 }
 
-@LibEntry{os.execute ([command])|
-
-This function is equivalent to the @ANSI{system}.
-It passes @id{command} to be executed by an operating system shell.
-Its first result is @true
-if the command terminated successfully,
-or @fail otherwise.
-After this first result
-the function returns a string plus a number,
-as follows:
-@description{
-
-@item{@St{exit}|
-the command terminated normally;
-the following number is the exit status of the command.
-}
-
-@item{@St{signal}|
-the command was terminated by a signal;
-the following number is the signal that terminated the command.
-}
-
-}
-
-When called without a @id{command},
-@id{os.execute} returns a boolean that is true if a shell is available.
-
-}
-
-@LibEntry{os.exit ([code [, close]])|
-
-Calls the @ANSI{exit} to terminate the host program.
-If @id{code} is @true,
-the returned status is @idx{EXIT_SUCCESS};
-if @id{code} is @false,
-the returned status is @idx{EXIT_FAILURE};
-if @id{code} is a number,
-the returned status is this number.
-The default value for @id{code} is @true.
-
-If the optional second argument @id{close} is true,
-the function closes the Lua state before exiting @seeF{lua_close}.
-
-}
-
-@LibEntry{os.getenv (varname)|
-
-Returns the value of the process environment variable @id{varname}
-or @fail if the variable is not defined.
-
-}
-
-@LibEntry{os.remove (filename)|
-
-Deletes the file (or empty directory, on @x{POSIX} systems)
-with the given name.
-If this function fails, it returns @fail
-plus a string describing the error and the error code.
-Otherwise, it returns true.
-
-}
-
-@LibEntry{os.rename (oldname, newname)|
-
-Renames the file or directory named @id{oldname} to @id{newname}.
-If this function fails, it returns @fail,
-plus a string describing the error and the error code.
-Otherwise, it returns true.
-
-}
-
-@LibEntry{os.setlocale (locale [, category])|
-
-Sets the current locale of the program.
-@id{locale} is a system-dependent string specifying a locale;
-@id{category} is an optional string describing which category to change:
-@T{"all"}, @T{"collate"}, @T{"ctype"},
-@T{"monetary"}, @T{"numeric"}, or @T{"time"};
-the default category is @T{"all"}.
-The function returns the name of the new locale,
-or @fail if the request cannot be honored.
-
-If @id{locale} is the empty string,
-the current locale is set to an implementation-defined native locale.
-If @id{locale} is the string @St{C},
-the current locale is set to the standard C locale.
-
-When called with @nil as the first argument,
-this function only returns the name of the current locale
-for the given category.
-
-This function may be not @x{thread-safe}
-because of its reliance on @CId{setlocale}.
-
-}
-
 @LibEntry{os.time ([table])|
 
 Returns the current local time when called without arguments,
@@ -8060,23 +7952,6 @@ When called with a table,
 documented in the @Lid{os.date} function,
 so that they represent the same time as before the call
 but with values inside their valid ranges.
-
-}
-
-@LibEntry{os.tmpname ()|
-
-Returns a string with a file name that can
-be used for a temporary file.
-The file must be explicitly opened before its use
-and explicitly removed when no longer needed.
-
-In @x{POSIX} systems,
-this function also creates a file with that name,
-to avoid security risks.
-(Someone else might create the file with wrong permissions
-in the time between getting the name and creating the file.)
-You still have to open the file to use it
-and to remove it (even if you do not use it).
 
 }
 
@@ -8399,8 +8274,6 @@ they are simply printed in the standard error output.
 When finishing normally,
 the interpreter closes its main Lua state
 @seeF{lua_close}.
-The script can avoid this step by
-calling @Lid{os.exit} to terminate.
 
 To allow the use of Lua as a
 script interpreter in Unix systems,

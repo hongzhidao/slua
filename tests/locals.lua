@@ -528,7 +528,7 @@ do print("testing errors in __close")
           error("@X")
         end)
     end
-    os.exit(false)    -- should not run
+    error("unreachable")
   end
 
   local st, msg = xpcall(foo, debug.traceback)
@@ -548,7 +548,7 @@ end
 do   -- errors due to non-closable values
   local function foo ()
     local x <close> = {}
-    os.exit(false)    -- should not run
+    error("unreachable")
   end
   local stat, msg = pcall(foo)
   assert(not stat and

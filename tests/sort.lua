@@ -1,6 +1,8 @@
 -- $Id: tests/sort.lua $
 -- See Copyright Notice in file lua.h
 
+local clock = ...
+
 print "testing (parts of) table library"
 
 local maxI = math.maxinteger
@@ -292,9 +294,9 @@ perm{1,2,3,4,5,6}
 perm{2,2,3,3,5,6}
 
 local function timesort (a, n, func, msg, pre)
-  local x = os.clock()
+  local x = clock()
   table.sort(a, func)
-  x = (os.clock() - x) * 1000
+  x = (clock() - x) * 1000
   pre = pre or ""
   print(string.format("%ssorting %d %s elements in %.2f msec.", pre, n, msg, x))
   check(a, func)
@@ -317,9 +319,9 @@ for i=1,limit do
   a[i] = math.random()
 end
 
-local x = os.clock(); local i = 0
+local x = clock(); local i = 0
 table.sort(a, function(x,y) i=i+1; return y<x end)
-x = (os.clock() - x) * 1000
+x = (clock() - x) * 1000
 print(string.format("Invert-sorting other %d elements in %.2f msec., with %i comparisons",
       limit, x, i))
 check(a, function(x,y) return y<x end)

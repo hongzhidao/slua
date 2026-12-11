@@ -1,6 +1,8 @@
 -- $Id: tests/strings.lua $
 -- See Copyright Notice in file lua.h
 
+local setlocale = ...
+
 -- ISO Latin encoding
 
 global <const> *
@@ -431,7 +433,7 @@ if not _port then
   local locales = { "ptb", "pt_BR.iso88591", "ISO-8859-1" }
   local function trylocale (w)
     for i = 1, #locales do
-      if os.setlocale(locales[i], w) then
+      if setlocale(locales[i], w) then
         print(string.format("'%s' locale set to '%s'", w, locales[i]))
         return locales[i]
       end
@@ -451,9 +453,9 @@ if not _port then
     assert(string.upper"·¡È{xuxu}Á„o" == "¡¡…{XUXU}«√O")
   end
 
-  os.setlocale("C")
-  assert(os.setlocale() == 'C')
-  assert(os.setlocale(nil, "numeric") == 'C')
+  setlocale("C")
+  assert(setlocale() == 'C')
+  assert(setlocale(nil, "numeric") == 'C')
 
 end
 

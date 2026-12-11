@@ -441,9 +441,11 @@ end
 local u = setmetatable({}, {__gc = true})
 -- __gc metamethod should be collected before running
 setmetatable(getmetatable(u), {__mode = "v"})
-getmetatable(u).__gc = function (o) os.exit(1) end  -- cannot happen
+local called = false
+getmetatable(u).__gc = function () called = true end
 u = nil
 collectgarbage()
+assert(not called)
 
 local u = setmetatable({}, {__gc = true})
 local m = getmetatable(u)

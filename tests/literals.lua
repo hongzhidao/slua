@@ -1,6 +1,8 @@
 -- $Id: tests/literals.lua $
 -- See Copyright Notice in file lua.h
 
+local setlocale = ...
+
 print('testing scanner')
 
 global <const> *
@@ -294,7 +296,7 @@ gen("", len)
 
 
 -- testing decimal point locale
-if os.setlocale("pt_BR") or os.setlocale("ptb") then
+if setlocale("pt_BR") or setlocale("ptb") then
   assert(tonumber("3,4") == 3.4 and tonumber"3.4" == 3.4)
   assert(tonumber("  -.4  ") == -0.4)
   assert(tonumber("  +0x.41  ") == 0X0.41)
@@ -313,7 +315,7 @@ if os.setlocale("pt_BR") or os.setlocale("ptb") then
   local a,b = load("return 4.5.")
   assert(string.find(b, "'4%.5%.'"))
 
-  assert(os.setlocale("C"))
+  assert(setlocale("C"))
 else
   (Message or print)(
    '\n >>> pt_BR locale not available: skipping decimal point tests <<<\n')

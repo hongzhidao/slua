@@ -1,6 +1,9 @@
 /* Run the suite with host-side file access for its test fixtures. */
+#include <errno.h>
+#include <locale.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <time.h>
 
 #include "lua.h"
 #include "lauxlib.h"
@@ -46,10 +49,31 @@ static int writefile (lua_State *L) {
   return luaL_fileresult(L, ok, name);
 }
 
+static int runcommand (lua_State *L) {
+  const char *command = luaL_checkstring(L, 1);
+  errno = 0;
+  return luaL_execresult(L, system(command));
+}
+
+static int cpuclock (lua_State *L) {
+  lua_pushnumber(L, (lua_Number)clock() / (lua_Number)CLOCKS_PER_SEC);
+  return 1;
+}
+
+static int testlocale (lua_State *L) {
+  static const char *const names[] = {"all", "collate", "ctype", "numeric", NULL};
+  static const int categories[] = {LC_ALL, LC_COLLATE, LC_CTYPE, LC_NUMERIC};
+  const char *name = luaL_optstring(L, 1, NULL);
+  int category = luaL_checkoption(L, 2, "all", names);
+  lua_pushstring(L, setlocale(categories[category], name));
+  return 1;
+}
+
 static int runsuite (lua_State *L) {
   char **argv = (char **)lua_touserdata(L, 1);
   static const luaL_Reg fixtures[] = {
     {"readfile", readfile}, {"writefile", writefile},
+    {"run", runcommand}, {"clock", cpuclock}, {"setlocale", testlocale},
     {NULL, NULL}
   };
   luaL_openlibs(L);

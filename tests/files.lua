@@ -44,7 +44,7 @@ local function checkcommands ()
   print("\n(some error messages are expected now)")
   local x, y, z
   for _, v in ipairs(tests) do
-    x, y, z = os.execute(v[1])
+    x, y, z = host.run(v[1])
     if v[2] == "ok" then
       assert(x and y == 'exit' and z == 0)
     else

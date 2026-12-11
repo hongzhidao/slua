@@ -51,12 +51,12 @@ local function command (p, file, output)
 end
 
 local function RUN (p, file, output)
-  assert(os.execute(command(p, file, output)))
+  assert(host.run(command(p, file, output)))
 end
 
 local function NoRun (msg, p, file)
   local s = command(p, file) .. ' >' .. quote(out) .. ' 2>&1'
-  assert(not os.execute(s))
+  assert(not host.run(s))
   assert(string.find(getoutput(), msg, 1, true))  -- check error message
 end
 
@@ -148,7 +148,6 @@ setmetatable({}, {__gc = function ()
   -- created after 'lua_close' has been called
   setmetatable({}, {__gc = function () print(3) end})
   print(collectgarbage() or false)    -- cannot call collector here
-  os.exit(0, true)
 end})
 ]]
 RUN('lua %s > %s', prog, out)
@@ -184,19 +183,6 @@ prepfile("#comment\n" .. string.dump(load("print(3)")), true)
 RUN('lua %s > %s', prog, out)
 checkout('3\n')
 
--- testing os.exit
-prepfile("os.exit(nil, true)")
-RUN('lua %s', prog)
-prepfile("os.exit(0, true)")
-RUN('lua %s', prog)
-prepfile("os.exit(true, true)")
-RUN('lua %s', prog)
-prepfile("os.exit(1, true)")
-NoRun("", "lua %s", prog)   -- no message
-prepfile("os.exit(false, true)")
-NoRun("", "lua %s", prog)   -- no message
-
-
 -- to-be-closed variables in main chunk
 prepfile[[
   local x <close> = setmetatable({},
@@ -205,7 +191,6 @@ prepfile[[
                      print("Ok")
                    end})
   local e1 <close> = setmetatable({}, {__close = function () print(120) end})
-  os.exit(true, true)
 ]]
 RUN('lua %s > %s', prog, out)
 checkprogout("120\nOk\n")
@@ -241,7 +226,7 @@ end
 print('+')
 
 print('testing Ctrl C')
-assert(os.execute('sh sigint.sh ' .. quote(progname)))
+assert(host.run('sh sigint.sh ' .. quote(progname)))
 
 local missing = host.tmpdir .. '/missing'
 NoRun("cannot open " .. missing, "lua %s", missing)

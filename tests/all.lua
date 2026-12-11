@@ -62,7 +62,7 @@ end
 assert(require == nil and package == nil and io == nil)
 
 
-local initclock = os.clock()
+local initclock = host.clock()
 local lastclock = initclock
 local walltime = os.time()
 
@@ -79,7 +79,7 @@ global function Message (m)
   end
 end
 
-assert(os.setlocale"C")
+assert(host.setlocale"C")
 
 local T,print,format,assert,type,unpack,floor =
       T,print,string.format,assert,type,table.unpack,math.floor
@@ -142,7 +142,7 @@ local function report (n) print("\n***** FILE '"..n.."'*****") end
 local olddofile = dofile
 local dofile = function (n, strip, ...)
   showmem()
-  local c = os.clock()
+  local c = host.clock()
   print(string.format("time: %g (+%g)", c - initclock, c - lastclock))
   lastclock = c
   report(n)
@@ -165,8 +165,8 @@ f()
 dofile('db.lua')
 assert(dofile('calls.lua') == deep and deep)
 _G.deep = nil
-olddofile('strings.lua')
-olddofile('literals.lua')
+assert(loadfile('strings.lua'))(host.setlocale)
+assert(loadfile('literals.lua'))(host.setlocale)
 dofile('tpack.lua')
 assert(dofile('attrib.lua') == 27)
 dofile('gengc.lua')
@@ -189,7 +189,7 @@ dofile('closure.lua')
 dofile('goto.lua', true)
 dofile('errors.lua')
 dofile('math.lua')
-dofile('sort.lua', true)
+dofile('sort.lua', true, host.clock)
 dofile('bitwise.lua')
 assert(dofile('verybig.lua', true) == 10); collectgarbage()
 dofile('files.lua', false, host)
@@ -224,7 +224,7 @@ end   --)
 
 local _G, showmem, print, format, clock, time, difftime,
       assert, warn =
-      _G, showmem, print, string.format, os.clock, os.time, os.difftime,
+      _G, showmem, print, string.format, host.clock, os.time, os.difftime,
       assert, warn
 
 -- file with time of last performed test
