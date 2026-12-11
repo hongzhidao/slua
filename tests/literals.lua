@@ -306,7 +306,7 @@ if setlocale("pt_BR") or setlocale("ptb") then
   assert(assert(load("return 4."))() == 4.)
   assert(assert(load("return 4.+.5"))() == 4.5)
 
-  assert(" 0x.1 " + " 0x,1" + "-0X.1\t" == 0x0.1)
+  assert(tonumber(" 0x.1 ") + tonumber(" 0x,1") + tonumber("-0X.1\t") == 0x0.1)
 
   assert(not tonumber"inf" and not tonumber"NAN")
 

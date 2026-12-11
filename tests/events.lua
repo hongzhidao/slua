@@ -55,7 +55,7 @@ a = setmetatable({}, t)
 function f(t, i, v) rawset(t, i, v-3) end
 setmetatable(t, t)   -- causes a bug in 5.1 !
 t.__newindex = f
-a[1] = 30; a.x = "101"; a[5] = 200
+a[1] = 30; a.x = 101; a[5] = 200
 assert(a[1] == 27 and a.x == 98 and a[5] == 197)
 
 do    -- bug in Lua 5.3.2
@@ -468,7 +468,7 @@ assert(a.x == 1 and rawget(a, "x", 3) == 1)
 print '+'
 
 -- testing metatables for basic types
-mt = {__index = function (a,b) return a+b end,
+mt = {__index = function (a,b) return a+tonumber(b) end,
       __len = function (x) return math.floor(x) end}
 debug.setmetatable(10, mt)
 assert(getmetatable(-2) == mt)

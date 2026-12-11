@@ -90,12 +90,7 @@ end
 assert(0e12 == 0 and .0 == 0 and 0. == 0 and .2e2 == 20 and 2.E-1 == 0.2)
 
 do
-  local a,b,c = "2", " 3e0 ", " 10  "
-  assert(a+b == 5 and -b == -3 and b+"2" == 5 and "10"-c == 0)
-  assert(type(a) == 'string' and type(b) == 'string' and type(c) == 'string')
-  assert(a == "2" and b == " 3e0 " and c == " 10  " and -c == -"  10 ")
-  assert(c%a == 0 and a^b == 08)
-  a = 0
+  local a = 0
   assert(a == -a and 0 == -0)
 end
 
@@ -308,9 +303,9 @@ local function checkcompt (msg, code)
 end
 checkcompt("divide by zero", "return 2 // 0")
 checkcompt(msgf2i, "return 2.3 >> 0")
-checkcompt(msgf2i, ("return 2.0^%d & 1"):format(intbits - 1))
+checkcompt(msgf2i, string.format("return 2.0^%d & 1", intbits - 1))
 checkcompt("field 'huge'", "return math.huge << 1")
-checkcompt(msgf2i, ("return 1 | 2.0^%d"):format(intbits - 1))
+checkcompt(msgf2i, string.format("return 1 | 2.0^%d", intbits - 1))
 checkcompt(msgf2i, "return 2.3 ~ 0.0")
 
 
@@ -348,10 +343,10 @@ assert(f2i(minint + 0.0) == minint)
 
 -- testing numeric strings
 
-assert("2" + 1 == 3)
-assert("2 " + 1 == 3)
-assert(" -2 " + 1 == -1)
-assert(" -0xa " + 1 == -9)
+assert(not pcall(function () return "2" + 1 end))
+assert(tonumber("2 ") + 1 == 3)
+assert(tonumber(" -2 ") + 1 == -1)
+assert(tonumber(" -0xa ") + 1 == -9)
 
 
 -- Literal integer Overflows (new behavior in 5.3.3)
@@ -529,11 +524,11 @@ assert(0E+1 == 0 and 0xE+1 == 15 and 0xe-1 == 13)
 assert(tonumber('  0x2.5  ') == 0x25/16)
 assert(tonumber('  -0x2.5  ') == -0x25/16)
 assert(tonumber('  +0x0.51p+8  ') == 0x51)
-assert(0x.FfffFFFF == 1 - '0x.00000001')
-assert('0xA.a' + 0 == 10 + 10/16)
+assert(0x.FfffFFFF == 1 - tonumber('0x.00000001'))
+assert(tonumber('0xA.a') == 10 + 10/16)
 assert(0xa.aP4 == 0XAA)
 assert(0x4P-2 == 1)
-assert(0x1.1 == '0x1.' + '+0x.1')
+assert(0x1.1 == tonumber('0x1.') + tonumber('+0x.1'))
 assert(0Xabcdef.0 == 0x.ABCDEFp+24)
 
 -- bug in internal implementation of hexadecimal floats:
@@ -548,7 +543,7 @@ assert(0x0.00000000000000000000000000000000001p-2147483629 == 0)
 assert(1.1 == 1.+.1)
 assert(100.0 == 1E2 and .01 == 1e-2)
 assert(1111111111 - 1111111110 == 1000.00e-03)
-assert(1.1 == '1.'+'.1')
+assert(1.1 == tonumber('1.') + tonumber('.1'))
 assert(tonumber'1111111111' - tonumber'1111111110' ==
        tonumber"  +0.001e+3 \n\t")
 
@@ -803,11 +798,6 @@ do    -- testing max/min
   assert(eqT(math.min(maxint, maxint - 1), maxint - 1))
   assert(eqT(math.min(maxint - 2, maxint, maxint - 1), maxint - 2))
 end
--- testing implicit conversions
-
-local a,b = '10', '20'
-assert(a*b == 200 and a+b == 30 and a-b == -10 and a/b == 0.5 and -b == -20)
-assert(a == '10' and b == '20')
 
 
 do

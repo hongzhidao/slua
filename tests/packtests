@@ -13,7 +13,6 @@ $NAME/sigint.sh  \
 $NAME/attrib.lua  \
 $NAME/big.lua  \
 $NAME/bitwise.lua  \
-$NAME/bwcoercion.lua  \
 $NAME/calls.lua  \
 $NAME/closure.lua  \
 $NAME/code.lua  \

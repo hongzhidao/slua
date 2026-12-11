@@ -247,7 +247,7 @@ int main (void) {
   lua_pop(L, 1);
   assert(luaL_loadstring(L,
     "local ok, e = pcall(table.sort, {1,2}, waitforhost);"
-    "assert(not ok and e:find('yield'))") == LUA_OK);
+    "assert(not ok and string.find(e, 'yield'))") == LUA_OK);
   checkresume(L, 0, LUA_OK, 0);
   lua_getglobal(L, "waitforhost");
   assert(lua_pcall(L, 0, 0, 0) == LUA_ERRRUN);

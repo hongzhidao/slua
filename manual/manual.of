@@ -434,8 +434,7 @@ although multiple tables and userdata can share their metatables.
 Values of all other types share one single metatable per type;
 that is, there is a single metatable for all numbers,
 one for all strings, etc.
-By default, a value has no metatable,
-but the string library sets a metatable for the string type @see{strlib}.
+By default, a value has no metatable.
 
 A detailed list of operations controlled by metatables is given next.
 Each event is identified by its corresponding key.
@@ -1729,8 +1728,6 @@ the operation is performed following the machine's rules
 for floating-point arithmetic
 (usually the @x{IEEE 754} standard),
 and the result is a float.
-(The string library coerces strings to numbers in
-arithmetic operations; see @See{coercion} for details.)
 
 Exponentiation and float division (@T{/})
 always convert their operands to floats
@@ -1801,22 +1798,8 @@ it is in the range of integer representation).
 If it does, that representation is the result.
 Otherwise, the conversion fails.
 
-Several places in Lua coerce strings to numbers when necessary.
-In particular,
-the string library sets metamethods that try to coerce
-strings to numbers in all arithmetic operations.
-If the conversion fails,
-the library calls the metamethod of the other operand
-(if present) or it raises an error.
-Note that bitwise operators do not do this coercion.
-
-It is always good practice not to rely on the
-implicit coercions from strings to numbers,
-as they are not always applied;
-in particular, @T{"1"==1} is false and @T{"1"<1} raises an error
-@see{rel-ops}.
-These coercions exist mainly for compatibility and may be removed
-in future versions of the language.
+Arithmetic and bitwise operators do not convert strings to numbers.
+Use @Lid{tonumber} for an explicit conversion.
 
 A string is converted to an integer or a float
 following its syntax and the rules of the Lua lexer.
@@ -6723,7 +6706,7 @@ except that it sets a new @x{message handler} @id{msgh}.
 
 This library provides generic functions for string manipulation,
 such as finding and extracting substrings, and pattern matching.
-When indexing a string in Lua, the first character is at @N{position 1}
+In string library functions, the first character is at @N{position 1}
 (not @N{at 0}, as in C).
 Indices are allowed to be negative and are interpreted as indexing backwards,
 from the end of the string.
@@ -6731,11 +6714,6 @@ Thus, the last character is at position @num{-1}, and so on.
 
 The string library provides all its functions inside the table
 @defid{string}.
-It also sets a @x{metatable for strings}
-where the @idx{__index} field points to the @id{string} table.
-Therefore, you can use the string functions in object-oriented style.
-For instance, @T{string.byte(s,i)}
-can be written as @T{s:byte(i)}.
 
 The string library assumes one-byte character encodings.
 

@@ -195,10 +195,6 @@ assert(T.testC("pushnum 10; pushnum 20; arith /; return 1") == 0.5)
 assert(T.testC("pushnum 10; pushnum 20; arith -; return 1") == -10)
 assert(T.testC("pushnum 10; pushnum -20; arith *; return 1") == -200)
 assert(T.testC("pushnum 10; pushnum 3; arith ^; return 1") == 1000)
-assert(T.testC("pushnum 10; pushstring 20; arith /; return 1") == 0.5)
-assert(T.testC("pushstring 10; pushnum 20; arith -; return 1") == -10)
-assert(T.testC("pushstring 10; pushstring -20; arith *; return 1") == -200)
-assert(T.testC("pushstring 10; pushstring 3; arith ^; return 1") == 1000)
 assert(T.testC("arith /; return 1", 2, 0) == 10.0/0)
 a = T.testC("pushnum 10; pushint 3; arith \\; return 1")
 assert(a == 3.0 and math.type(a) == "float")
@@ -209,7 +205,7 @@ assert(a == 13 and math.type(a) == "integer")
 a = assert(T.testC("pushnum 10; pushint 3; arith +; return 1"))
 assert(a == 13 and math.type(a) == "float")
 a,b,c = T.testC([[pushnum 1;
-                  pushstring 10; arith _;
+                  pushint 10; arith _;
                   pushstring 5; return 3]])
 assert(a == 1 and b == -10 and c == "5")
 local mt = {
@@ -744,7 +740,7 @@ do
             "pushcclosure 255; return 1"
   A = T.testC(A)
   for i=1,255 do
-    assert(A(("pushvalue U%d; return 1"):format(i)) == 10)
+    assert(A(string.format("pushvalue U%d; return 1", i)) == 10)
   end
   assert(A("isnull U256; return 1"))
   assert(not A("isnil U256; return 1"))

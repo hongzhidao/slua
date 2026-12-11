@@ -3,8 +3,6 @@
 
 print("testing bitwise operations")
 
-dofile("bwcoercion.lua")
-
 local numbits = string.packsize('j') * 8
 
 assert(~0 == -1)
@@ -23,7 +21,7 @@ assert(a >> 4 == ~a)
 a = 0xF0; b = 0xCC; c = 0xAA; d = 0xFD
 assert(a | b ~ c & d == 0xF4)
 
-a = 0xF0.0; b = 0xCC.0; c = "0xAA.0"; d = "0xFD.0"
+a = 0xF0.0; b = 0xCC.0; c = 0xAA.0; d = 0xFD.0
 assert(a | b ~ c & d == 0xF4)
 
 a = 0xF0000000; b = 0xCC000000;
@@ -68,33 +66,8 @@ assert((2^30 - 1) >> 2^30 == 0)
 assert(1 >> -3 == 1 << 3 and 1000 >> 5 == 1000 << -5)
 
 
--- coercion from strings to integers
-assert("0xffffffffffffffff" | 0 == -1)
-assert("0xfffffffffffffffe" & "-1" == -2)
-assert(" \t-0xfffffffffffffffe\n\t" & "-1" == 2)
-assert("   \n  -45  \t " >> "  -2  " == -45 * 4)
-assert("1234.0" << "5.0" == 1234 * 32)
-assert("0xffff.0" ~ "0xAAAA" == 0x5555)
-assert(~"0x0.000p4" == -1)
-
-assert(("7" .. 3) << 1 == 146)
-assert(0xffffffff >> (1 .. "9") == 0x1fff)
-assert(10 | (1 .. "9") == 27)
-
-do
-  local st, msg = pcall(function () return 4 & "a" end)
-  assert(string.find(msg, "'band'"))
-
-  local st, msg = pcall(function () return ~"a" end)
-  assert(string.find(msg, "'bnot'"))
-end
-
-
 -- out of range number
-assert(not pcall(function () return "0xffffffffffffffff.0" | 0 end))
-
--- embedded zeros
-assert(not pcall(function () return "0xffffffffffffffff\0" | 0 end))
+assert(not pcall(function () return 0xffffffffffffffff.0 | 0 end))
 
 print'+'
 

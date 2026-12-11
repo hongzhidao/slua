@@ -844,7 +844,7 @@ do
 
   local function checkdeep (total, start)
     local s = deep(total, start)
-    s = s:gsub("\n\t%(%.%.%.tail calls%.%.%.%)", "")  -- count frames only
+    s = string.gsub(s, "\n\t%(%.%.%.tail calls%.%.%.%)", "")  -- count frames only
     local rest = string.match(s, "^message\nstack traceback:\n(.*)$")
     local cl = countlines(rest)
     -- at most 10 lines in first part, 11 in second, plus '...'

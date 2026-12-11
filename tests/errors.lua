@@ -165,9 +165,6 @@ checkmessage("local function foo (...t) return t.xx + 1 end; foo()",
 -- bug in 5.4.6
 checkmessage("a = {_ENV = {}}; print(a._ENV.x + 1)", "field 'x'")
 
--- a similar bug, since 5.4.0
-checkmessage("print(('_ENV').x + 1)", "field 'x'")
-
 _G.aaa, _G.bbbb = nil
 
 -- calls
@@ -370,10 +367,10 @@ main()
 ]], "global 'NoSuchName'")
 print'+'
 
-aaa = {}; setmetatable(aaa, {__index = string})
+aaa = {join = table.concat}; setmetatable(aaa, {__index = string})
 checkmessage("aaa:sub()", "bad self")
 checkmessage("string.sub('a', {})", "#2")
-checkmessage("('a'):sub{}", "#1")
+checkmessage("aaa:join({})", "#1")
 
 checkmessage("table.sort({1,2,3}, table.sort)", "'table.sort'")
 checkmessage("string.gsub('s', 's', setmetatable)", "'setmetatable'")
@@ -388,7 +385,7 @@ local function checksize (source)
   -- syntax error
   local _, msg = load("x", source)
   msg = string.match(msg, "^([^:]*):")   -- get source (1st part before ':')
-  assert(msg:len() <= idsize)
+  assert(string.len(msg) <= idsize)
 end
 
 for i = 60 - 10, 60 + 10 do   -- check border cases around 60
