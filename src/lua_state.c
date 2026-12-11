@@ -17,6 +17,7 @@
 #include "lua_do.h"
 #include "lua_func.h"
 #include "lua_gc.h"
+#include "lua_api.h"
 #include "lua_mem.h"
 #include "lua_parser.h"
 #include "lua_state.h"
@@ -192,6 +193,16 @@ static void f_luaopen (lua_State *L, void *ud) {
   L->gc.stopflags = 0;  /* allow gc */
   setnilvalue(&L->nilvalue);  /* now state is complete */
   luai_userstateopen(L);
+}
+
+
+Table *lua_state_globals (lua_State *L) {
+  TValue globals;
+  lu_byte tag = lua_table_getint(hvalue(&L->l_registry), LUA_RIDX_GLOBALS,
+                                &globals);
+  api_check(L, novariant(tag) == LUA_TTABLE, "global table must exist");
+  (void)tag;
+  return hvalue(&globals);
 }
 
 

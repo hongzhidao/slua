@@ -1,11 +1,10 @@
 -- $Id: tests/closure.lua $
 -- See Copyright Notice in file lua.h
 
-global <const> *
-
 print "testing closures"
 
 do  -- bug in 5.4.7
+  local _ENV = {assert = assert}
   _ENV[true] = 10
   local function aux () return _ENV[1 < 2] end
   assert(aux() == 10)
@@ -55,11 +54,11 @@ assert(B.g == 19)
 -- testing equality
 a = {}
 
-for i = 1, 5 do  a[i] = function (x) return i + a + _ENV end  end
+for i = 1, 5 do  a[i] = function (x) return i + a[x] end  end
 assert(a[3] ~= a[4] and a[4] ~= a[5])
 
 do
-  local a = function (x)  return math.sin(_ENV[x])  end
+  local a = function (x)  return math.sin(x)  end
   local function f()
     return a
   end
@@ -73,7 +72,7 @@ for i=1,10 do
   a[i] = function () return i end
   if i == 3 then break end
 end
-assert(a[4] == undef)
+assert(a[4] == nil)
 assert(a[2]() == 2)
 assert(a[3]() == 3)
 

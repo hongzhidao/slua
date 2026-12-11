@@ -10,7 +10,7 @@ local function checkerr (msg, f, ...)
   assert(not stat and string.find(err, msg))
 end
 
-if T==nil then
+if not T then
   (Message or print)
       ('\n >>> testC not active: skipping memory error tests <<<\n')
   return
@@ -193,7 +193,7 @@ return true
 ]]
 
 -- testing memory x dofile
-_G.AA = nil
+AA = false
 local t = host.tmpdir .. "/fixture"
 assert(host.writefile(t, testprog))
 testamem("dofile", function ()
@@ -201,7 +201,7 @@ testamem("dofile", function ()
   return a and a()
 end)
 
-assert(_G.AA == "aaax")
+assert(AA == "aaax")
 
 
 -- other generic tests
@@ -211,7 +211,7 @@ testamem("gsub", function ()
   return (a == 'ablo ablo')
 end)
 
-_G.AA = nil
+AA = false
 
 testamem("table creation", function ()
   local a, lim = {}, 10
@@ -251,7 +251,6 @@ end)
 
 collectgarbage()
 collectgarbage()
-global T, setmetatable, collectgarbage, print
 
 testamem("finalizers", function ()
   local X = false
@@ -265,7 +264,6 @@ end)
 
 -- }==================================================================
 
-global <const> assert, string, pcall, math, setmetatable
 
 do   -- memory error while formating error message
   local name = string.rep("a", 300)  -- long enough to need extra buffer

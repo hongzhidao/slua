@@ -436,10 +436,6 @@ int luaopen_base (lua_State *L) {
       lua_rawset(L, -3);
     }
   }
-  if (luaL_pushabsentkey(L, LUA_GNAME)) {
-    lua_pushvalue(L, -2);
-    lua_rawset(L, -3);
-  }
   if (luaL_pushabsentkey(L, "_VERSION")) {
     lua_pushliteral(L, LUA_VERSION);
     lua_rawset(L, -3);

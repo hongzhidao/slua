@@ -22,10 +22,6 @@
 #endif
 
 
-/* global table */
-#define LUA_GNAME	"_G"
-
-
 typedef struct luaL_Buffer luaL_Buffer;
 
 

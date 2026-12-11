@@ -2,11 +2,6 @@
 -- $Id: tests/all.lua $
 -- See Copyright Notice in file lua.h
 
-global <const> *
-
-global _soft, _port, _nomsg
-global T
-
 local host = ...
 local version = "Lua 5.5"
 if _VERSION ~= version then
@@ -18,18 +13,7 @@ end
 warn("@on")
 
 
--- next variables control the execution of some tests
--- true means no test (so an undefined variable does not skip a test)
--- defaults are for Linux; test everything.
--- Make true to avoid long or memory consuming tests
-_soft = rawget(_G, "_soft") or false
--- Make true to avoid non-portable tests
-_port = rawget(_G, "_port") or false
--- Make true to avoid messages about tests not performed
-_nomsg = rawget(_G, "_nomsg") or false
-
-
-local usertests = rawget(_G, "_U")
+local usertests = _U
 
 if usertests then
   _soft = true   -- avoid tests that take too long
@@ -38,12 +22,7 @@ if usertests then
 end
 
 
-if usertests then
-  T = nil    -- no "internal" tests for user tests
-else
-  T = rawget(_G, "T")  -- avoid problems with 'strict' module
-end
-
+if usertests then T = false end
 
 --[=[
   example of a long [comment],
@@ -59,7 +38,10 @@ do
   print(string.format("random seeds: %d, %d", random_x, random_y))
 end
 
-assert(require == nil and package == nil and io == nil)
+for _, name in ipairs{"require", "package", "io"} do
+  local f, msg = host.compile("return " .. name)
+  assert(not f and string.find(msg, "unknown global '" .. name .. "'", 1, true))
+end
 
 
 local initclock = host.clock()
@@ -67,12 +49,13 @@ local lastclock = initclock
 local walltime = os.time()
 
 local collectgarbage = collectgarbage
+local showmem
 
 do   -- (
 
 -- track messages for tests not performed
 local msgs = {}
-global function Message (m)
+Message = function (m)
   if not _nomsg then
     print(m)
     msgs[#msgs+1] = string.sub(m, 3, -3)
@@ -102,7 +85,6 @@ end
 
 local Cstacklevel
 
-local showmem
 if not T then
   local max = 0
   showmem = function ()
@@ -162,7 +144,7 @@ f(host)
 
 dofile('db.lua')
 assert(dofile('calls.lua') == deep and deep)
-_G.deep = nil
+deep = false
 assert(loadfile('strings.lua'))(host)
 assert(loadfile('literals.lua'))(host)
 dofile('tpack.lua')
@@ -171,7 +153,7 @@ dofile('gengc.lua')
 assert(dofile('locals.lua', tracegc) == 5)
 dofile('constructs.lua')
 dofile('code.lua')
-if not _G._soft then
+if not _soft then
   report('big.lua')
   assert(assert(loadfile('big.lua'))(host) == 'a')
 end
@@ -210,18 +192,15 @@ print(string.format("%d-bit integers, %d-bit floats",
         string.packsize("j") * 8, string.packsize("n") * 8))
 
 
--- to survive outside block
-_G.showmem = showmem
-
 
 assert(Cstack == Cstacklevel(),
   "should be at the same C-stack level it was when started the tests")
 
 end   --)
 
-local _G, showmem, print, format, clock, time, difftime,
+local print, format, clock, time, difftime,
       assert, warn =
-      _G, showmem, print, string.format, host.clock, os.time, os.difftime,
+      print, string.format, host.clock, os.time, os.difftime,
       assert, warn
 
 -- file with time of last performed test
@@ -232,15 +211,6 @@ if not usertests then
   -- open file with time of last performed test
   lasttime = tonumber((host.readfile(fname)))
 end
-
--- erase (almost) all globals
-print('cleaning all!!!!')
-for n in pairs(_G) do
-  if not ({___Glob = 1, tostring = 1})[n] then
-    _G[n] = undef
-  end
-end
-
 
 collectgarbage()
 collectgarbage()

@@ -125,7 +125,7 @@ end
 print "testing pack"
 
 a = table.pack()
-assert(a[1] == undef and a.n == 0) 
+assert(a[1] == nil and a.n == 0)
 
 a = table.pack(table)
 assert(a[1] == table and a.n == 1)
@@ -335,17 +335,17 @@ timesort(a, limit,  function(x,y) return nil end, "equal")
 
 for i,v in pairs(a) do assert(v == false) end
 
-AA = {"\xE1lo", "\0first :-)", "alo", "then this one", "45", "and a new"}
+local AA = {"\xE1lo", "\0first :-)", "alo", "then this one", "45", "and a new"}
 table.sort(AA)
 check(AA)
 
 table.sort(AA, function (x, y)
-          load(string.format("AA[%q] = ''", x), "")()
+          load(string.format("local t = ...; t[%q] = ''", x), "")(AA)
           collectgarbage()
           return x<y
         end)
 
-_G.AA = nil
+AA = nil
 
 local tt = {__lt = function (a,b) return a.val < b.val end}
 a = {}

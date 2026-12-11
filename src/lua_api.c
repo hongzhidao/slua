@@ -605,22 +605,9 @@ static int auxgetstr (lua_State *L, const TValue *t, const char *k) {
 }
 
 
-/*
-** The following function assumes that the registry cannot be a weak
-** table; so, an emergency collection while using the global table
-** cannot collect it.
-*/
-static void getGlobalTable (lua_State *L, TValue *gt) {
-  Table *registry = hvalue(&L->l_registry);
-  lu_byte tag = lua_table_getint(registry, LUA_RIDX_GLOBALS, gt);
-  (void)tag;  /* avoid not-used warnings when checks are off */
-  api_check(L, novariant(tag) == LUA_TTABLE, "global table must exist");
-}
-
-
 LUA_API int lua_getglobal (lua_State *L, const char *name) {
   TValue gt;
-  getGlobalTable(L, &gt);
+  sethvalue(L, &gt, lua_state_globals(L));
   return auxgetstr(L, &gt, name);
 }
 
@@ -782,7 +769,7 @@ static void auxsetstr (lua_State *L, const TValue *t, const char *k) {
 
 LUA_API void lua_setglobal (lua_State *L, const char *name) {
   TValue gt;
-  getGlobalTable(L, &gt);
+  sethvalue(L, &gt, lua_state_globals(L));
   auxsetstr(L, &gt, name);
 }
 
@@ -1005,14 +992,6 @@ LUA_API int lua_load (lua_State *L, const char *buff, size_t size,
   api_check(L, buff != NULL || size == 0, "null source with nonzero length");
   if (!chunkname) chunkname = "?";
   status = lua_do_protectedparser(L, buff, size, chunkname, mode);
-  if (status == LUA_OK) {  /* no errors? */
-    LClosure *f = clLvalue(s2v(L->top.p - 1));  /* get new function */
-    TValue gt;
-    lua_assert(f->nupvalues == 1);  /* a main chunk captures _ENV */
-    getGlobalTable(L, &gt);
-    setobj(L, f->upvals[0]->v.p, &gt);
-    lua_gc_barrier(L, f->upvals[0], &gt);
-  }
   return APIstatus(status);
 }
 

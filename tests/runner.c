@@ -9,15 +9,11 @@
 #include "lauxlib.h"
 
 /* Compile fixtures in the suite's state without exposing loaders to scripts. */
-static int compileresult (lua_State *L, int status, int env) {
+static int compileresult (lua_State *L, int status) {
   if (status != LUA_OK) {
     lua_pushnil(L);
     lua_insert(L, -2);
     return 2;
-  }
-  if (env) {
-    lua_pushvalue(L, env);
-    if (!lua_setupvalue(L, -2, 1)) lua_pop(L, 1);
   }
   return 1;
 }
@@ -27,16 +23,14 @@ static int compile (lua_State *L) {
   const char *text = luaL_checklstring(L, 1, &len);
   const char *name = luaL_optstring(L, 2, text);
   const char *mode = luaL_optstring(L, 3, NULL);
-  int env = lua_isnone(L, 4) ? 0 : 4;
   int status = lua_load(L, text, len, name, mode);
-  return compileresult(L, status, env);
+  return compileresult(L, status);
 }
 
 static int compilefile (lua_State *L) {
   const char *name = luaL_checkstring(L, 1);
   const char *mode = luaL_optstring(L, 2, NULL);
-  int env = lua_isnone(L, 3) ? 0 : 3;
-  return compileresult(L, luaL_loadfilex(L, name, mode), env);
+  return compileresult(L, luaL_loadfilex(L, name, mode));
 }
 
 static int readall (lua_State *L) {
@@ -101,6 +95,15 @@ static int testlocale (lua_State *L) {
 }
 
 static int runsuite (lua_State *L) {
+  /* Names shared between independently compiled test chunks. */
+  static const char *const names[] = {
+    "T", "_U", "_soft", "_port", "_nomsg", "Message", "deep", "fat",
+    "_WARN", "___Glob", "traceback_test", "a", "b", "f", "g", "x", "y",
+    "A", "AA", "B", "BB", "X", "XX", "aaa", "bbb", "bbbb", "insert",
+    "NoSuchName", "__A", "xxx", "GLOB1", "IX", "YY", "I", "temp",
+    "_012345678901234567890123456789012345678901234567890123456789", NULL
+  };
+  const char *const *name;
   char **argv = (char **)lua_touserdata(L, 1);
   static const luaL_Reg fixtures[] = {
     {"compile", compile}, {"compilefile", compilefile},
@@ -112,6 +115,14 @@ static int runsuite (lua_State *L) {
 #if defined(luai_openextralibs)
   luai_openextralibs(L);
 #endif
+  for (name = names; *name != NULL; name++) {
+    int missing = lua_getglobal(L, *name) == LUA_TNIL;
+    lua_pop(L, 1);
+    if (missing) {
+      lua_pushboolean(L, 0);
+      lua_setglobal(L, *name);
+    }
+  }
   lua_warning(L, "@on", 0);
   lua_gc(L, LUA_GCGEN);
   if (luaL_loadfile(L, argv[2]) != LUA_OK) return lua_error(L);

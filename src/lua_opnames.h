@@ -24,6 +24,8 @@ static const char *const opnames[] = {
   "LOADNIL",
   "GETUPVAL",
   "SETUPVAL",
+  "GETGLOBAL",
+  "SETGLOBAL",
   "GETTABUP",
   "GETTABLE",
   "GETI",
@@ -95,7 +97,6 @@ static const char *const opnames[] = {
   "CLOSURE",
   "VARARG",
   "GETVARG",
-  "ERRNNIL",
   "VARARGPREP",
   "EXTRAARG",
   NULL

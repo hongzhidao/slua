@@ -1115,6 +1115,15 @@ void lua_vm_finishOp (lua_State *L) {
 #define KC(i)	(k+GETARG_C(i))
 #define RKC(i)	((TESTARG_k(i)) ? k + GETARG_C(i) : s2v(base + GETARG_C(i)))
 
+/* A large global name index is encoded in the following EXTRAARG. */
+l_sinline int globalindex (Instruction i, const Instruction **pc) {
+  int index = GETARG_Bx(i);
+  if (l_unlikely(index == MAXARG_Bx)) {
+    index = GETARG_Ax(**pc);
+    (*pc)++;
+  }
+  return index;
+}
 
 
 #define updatebase(ci)	(base = ci->func.p + 1)
@@ -1911,10 +1920,21 @@ void lua_vm_execute (lua_State *L, CallInfo *ci) {
         lua_tm_getvararg(ci, ra, rc);
         vmbreak;
       }
-      vmcase(OP_ERRNNIL) {
+      vmcase(OP_GETGLOBAL) {
         TValue *ra = vRA(i);
-        if (!ttisnil(ra))
-          halfProtect(lua_debug_errnnil(L, cl, GETARG_Bx(i)));
+        int index = globalindex(i, &pc);
+        TString *name = tsvalue(&k[index]);
+        if (tagisempty(lua_table_getstr(lua_state_globals(L), name, ra)))
+          setnilvalue(ra);
+        vmbreak;
+      }
+      vmcase(OP_SETGLOBAL) {
+        Table *globals = lua_state_globals(L);
+        TValue *ra = vRA(i);
+        int index = globalindex(i, &pc);
+        Protect(lua_table_set(L, globals, &k[index], ra));
+        invalidateTMcache(globals);
+        lua_gc_barrierback(L, obj2gco(globals), vRA(i));
         vmbreak;
       }
       vmcase(OP_VARARGPREP) {

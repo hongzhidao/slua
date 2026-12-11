@@ -3,8 +3,6 @@
 
 local load = (...).compile
 
-global <const> *
-
 print('testing tables, next, and for')
 
 local function checkerror (msg, f, ...)
@@ -49,7 +47,7 @@ local a = {}
 
 -- make sure table has lots of space in hash part
 for i=1,100 do a[i.."+"] = true end
-for i=1,100 do a[i.."+"] = undef end
+for i=1,100 do a[i.."+"] = nil end
 -- fill hash part with numeric indices testing size operator
 for i=1,100 do
   a[i] = true
@@ -243,7 +241,7 @@ local function forcerehash (t)
   repeat
     i = i + 1
     t[i] = true
-    t[i] = undef
+    t[i] = nil
     local nna, nnh = T.querytab(t)
   until nna ~= na or nnh ~= nh
 end
@@ -253,15 +251,15 @@ do
   local a = {}
   for i=1,16 do a[i] = i end
   check(a, 16, 0)
-  for i=1,11 do a[i] = undef end
+  for i=1,11 do a[i] = nil end
   check(a, 16, 0)
   a[30] = true    -- force a rehash
-  a[30] = undef
+  a[30] = nil
   check(a, 0, 8)   -- 5 elements in the hash part: [12]-[16]
   a[10] = 1
   forcerehash(a)
   check(a, 16, 1)
-  for i=1,14 do a[i] = true; a[i] = undef end
+  for i=1,14 do a[i] = true; a[i] = nil end
   check(a, 16, 1)   -- no rehash...
   a[31] = true; a[32] = true   -- force a rehash
   check(a, 0, 4)   -- [15], [16], [31], [32]
@@ -362,6 +360,7 @@ do  print("testing attack on table length")
 end
 
 local nofind = {}
+local entries = {print = print, assert = assert}
 
 
 -- next uses always the same iteration function
@@ -370,15 +369,15 @@ assert(next{} == next{})
 local function find (name)
   local n,v
   while 1 do
-    n,v = next(_G, n)
+    n,v = next(entries, n)
     if not n then return nofind end
-    assert(_G[n] ~= undef)
+    assert(entries[n] ~= nil)
     if n == name then return v end
   end
 end
 
 local function find1 (name)
-  for n,v in pairs(_G) do
+  for n,v in pairs(entries) do
     if n==name then return v end
   end
   return nil  -- not found
@@ -386,14 +385,14 @@ end
 
 
 assert(print==find("print") and print == find1("print"))
-assert(_G["print"]==find("print"))
+assert(entries["print"]==find("print"))
 assert(assert==find1("assert"))
 assert(nofind==find("return"))
 assert(not find1("return"))
-_G["ret" .. "urn"] = undef
+entries["ret" .. "urn"] = nil
 assert(nofind==find("return"))
-_G["xxx"] = 1
-assert(xxx==find("xxx"))
+entries["xxx"] = 1
+assert(entries.xxx==find("xxx"))
 
 -- invalid key to 'next'
 checkerror("invalid key", next, {10,20}, 3)
@@ -419,13 +418,13 @@ end
 assert(n.n == 9000)
 a = nil
 
-do   -- clear global table
+do   -- clear entries from a snapshot while traversing it
   local a = {}
-  for n,v in pairs(_G) do a[n]=v end
+  for n,v in pairs(entries) do a[n]=v end
   for n,v in pairs(a) do
-    if type(v) ~= "table" and type(v) ~= "function" and
+    if type(v) ~= "function" and
        not string.find(n, "^[%u_]") then
-      _G[n] = undef
+      a[n] = nil
     end
     collectgarbage()
   end
@@ -494,7 +493,7 @@ do    -- testing 'next' with all kinds of keys
   }
   local b = {}; for i = 1, 9 do b[i] = true end
   for k, v in pairs(a) do
-    assert(b[v]); b[v] = undef
+    assert(b[v]); b[v] = nil
   end
   assert(next(b) == nil)        -- 'b' now is empty
 end
@@ -508,9 +507,9 @@ local n = 0
 for k, v in pairs( t ) do
   n = n+1
   assert(t[k] == v)
-  t[k] = undef
+  t[k] = nil
   collectgarbage()
-  assert(t[k] == undef)
+  assert(t[k] == nil)
 end
 assert(n == 5)
 
@@ -546,8 +545,8 @@ local function test (a)
   table.insert(a, 1, -1); table.insert(a, 40);
   table.insert(a, #a+1, 50)
   table.insert(a, 2, -2)
-  assert(a[2] ~= undef)
-  assert(a["2"] == undef)
+  assert(a[2] ~= nil)
+  assert(a["2"] == nil)
   assert(not pcall(table.insert, a, 0, 20));
   assert(not pcall(table.insert, a, #a + 2, 20));
   assert(table.remove(a,1) == -1)
@@ -574,7 +573,7 @@ test(a)
 assert(#a == 0 and table.remove(a) == nil and a[-1] == "ban")
 
 a = {[0] = "ban"}
-assert(#a == 0 and table.remove(a) == "ban" and a[0] == undef)
+assert(#a == 0 and table.remove(a) == "ban" and a[0] == nil)
 
 table.insert(a, 1, 10); table.insert(a, 1, 20); table.insert(a, 1, -1)
 assert(table.remove(a) == 10)
@@ -606,7 +605,7 @@ do   -- testing table library with metamethods
     for i = 1, 10 do
       table.insert(proxy, 1, i)
     end
-    assert(#proxy == 10 and #t == 10 and proxy[1] ~= undef)
+    assert(#proxy == 10 and #t == 10 and proxy[1] ~= nil)
     for i = 1, 10 do
       assert(t[i] == 11 - i)
     end
@@ -696,7 +695,7 @@ print('+')
 
 a = {}
 for i=1,1000 do
-  a[i] = i; a[i - 1] = undef
+  a[i] = i; a[i - 1] = nil
 end
 assert(next(a,nil) == 1000 and next(a,1000) == nil)
 

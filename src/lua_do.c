@@ -965,8 +965,7 @@ static void f_parser (lua_State *L, void *ud) {
   sethvalue2s(L, L->top.p++, ps->anchor);
   cl = lua_parse_chunk(ps);
   setclLvalue2s(L, L->top.p - 1, cl);  /* replace the table with the closure */
-  lua_assert(cl->nupvalues == cl->p->sizeupvalues);
-  lua_func_initupvals(L, cl);
+  lua_assert(cl->nupvalues == 0 && cl->p->sizeupvalues == 0);
 }
 
 

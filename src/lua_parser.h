@@ -11,11 +11,6 @@
 #include "lua_value.h"
 
 
-#if !defined(LUA_ENV)
-#define LUA_ENV		"_ENV"
-#endif
-
-
 /*
 ** Expression and variable descriptor.
 ** Code generation for variables and expressions can be delayed to allow
@@ -43,18 +38,13 @@ typedef enum {
               var.vidx = relative index in 'actvar.arr'  */
   VVARGVAR,  /* vararg parameter; var.ridx = register index;
               var.vidx = relative index in 'actvar.arr'  */
-  VGLOBAL,  /* global variable;
-               info = relative index in 'actvar.arr' (or -1 for
-                      implicit declaration) */
+  VGLOBAL,  /* host global; strval = name in the state's global table */
   VUPVAL,  /* upvalue variable; info = index of upvalue in 'upvalues' */
   VCONST,  /* compile-time <const> variable;
               info = absolute index in 'actvar.arr'  */
   VINDEXED,  /* indexed variable;
                 ind.t = table register;
-                ind.idx = key's R index;
-                ind.ro = true if it represents a read-only global;
-                ind.keystr = if key is a string, index in 'k' of that string;
-                             -1 if key is not a string */
+                 ind.idx = key's R index */
   VVARGIND,  /* indexed vararg parameter;
                 ind.* as in VINDEXED */
   VINDEXUP,  /* indexed upvalue;
@@ -89,8 +79,6 @@ typedef struct expdesc {
     struct {  /* for indexed variables */
       short idx;  /* index (R or "long" K) */
       lu_byte t;  /* table (register or upvalue) */
-      lu_byte ro;  /* true if variable is read-only */
-      int keystr;  /* index in 'k' of string key, or -1 if not a string */
     } ind;
     struct {  /* for local variables */
       lu_byte ridx;  /* register holding the variable */
@@ -108,15 +96,9 @@ typedef struct expdesc {
 #define RDKVAVAR	2   /* vararg parameter */
 #define RDKTOCLOSE	3   /* to-be-closed */
 #define RDKCTC		4   /* local compile-time constant */
-#define GDKREG		5   /* regular global */
-#define GDKCONST	6   /* global constant */
 
 /* variables that live in registers */
 #define varinreg(v)	((v)->vd.kind <= RDKTOCLOSE)
-
-/* test for global variables */
-#define varglobal(v)	((v)->vd.kind >= GDKREG)
-
 
 /* description of an active variable */
 typedef union Vardesc {
@@ -181,9 +163,7 @@ typedef struct ParseState {
   size_t bufflen;
   size_t buffsize;
   Table *anchor;  /* keeps strings, the main closure, and constant caches alive */
-  TString *envn;  /* environment variable name */
   TString *brkn;  /* "break" name (used as a label) */
-  TString *glbn;  /* "global" name (when not a reserved word) */
   struct FuncState *fs;  /* current function */
   struct {  /* list of all active local variables */
     Vardesc *arr;

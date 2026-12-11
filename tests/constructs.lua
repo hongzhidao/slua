@@ -78,12 +78,12 @@ do   -- testing operators with different kinds of constants
       for _, o2 in ipairs(operand) do
         local gab = f(o1, o2)
 
-        _ENV.XX = o1
+        XX = o1
         local code = string.format("return XX %s %s", op, o2)
         local res = assert(load(code))()
         assert(res == gab)
 
-        _ENV.XX = o2
+        XX = o2
         code = string.format("return (%s) %s XX", o1, op)
         res = assert(load(code))()
         assert(res == gab)
@@ -94,7 +94,7 @@ do   -- testing operators with different kinds of constants
       end
     end
   end
-  _ENV.XX = nil
+  XX = false
 end
 
 
@@ -315,7 +315,7 @@ a,b = F(nil)==nil; assert(a == true and b == nil)
 ------------------------------------------------------------------
 
 -- sometimes will be 0, sometimes will not...
-_ENV.GLOB1 = math.random(0, 1)
+GLOB1 = math.random(0, 1)
 
 -- basic expressions with their respective values
 local basiccases = {
@@ -323,12 +323,12 @@ local basiccases = {
   {"false", false},
   {"true", true},
   {"10", 10},
-  {"(0==_ENV.GLOB1)", 0 == _ENV.GLOB1},
+  {"(0==GLOB1)", 0 == GLOB1},
 }
 
 local prog
 
-if _ENV.GLOB1 == 0 then
+if GLOB1 == 0 then
   basiccases[2][1] = "F"   -- constant false
 
   prog = [[
@@ -346,7 +346,7 @@ else
   ]]
 end
 
-print('testing short-circuit optimizations (' .. _ENV.GLOB1 .. ')')
+print('testing short-circuit optimizations (' .. GLOB1 .. ')')
 
 
 -- operators with their respective values
@@ -397,7 +397,7 @@ for n = 1, level do
   end
 end
 IX = nil
-_G.GLOB1 = nil
+GLOB1 = nil
 ------------------------------------------------------------------
 
 -- testing some syntax errors (chosen through 'gcov')

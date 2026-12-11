@@ -474,26 +474,6 @@ static void rname (const Proto *p, int pc, int c, const char **name) {
 
 
 /*
-** Check whether table being indexed by instruction 'i' is the
-** environment '_ENV'
-*/
-static const char *isEnv (const Proto *p, int pc, Instruction i, int isup) {
-  int t = GETARG_B(i);  /* table index */
-  const char *name;  /* name of indexed variable */
-  if (isup)  /* is 't' an upvalue? */
-    name = upvalname(p, t);
-  else {  /* 't' is a register */
-    const char *what = basicgetobjname(p, &pc, t, &name);
-    /* 'name' must be the name of a local variable (at the current
-       level or an upvalue) */
-    if (what != strlocal && what != strupval)
-      name = NULL;  /* cannot be the variable _ENV */
-  }
-  return (name && strcmp(name, LUA_ENV) == 0) ? "global" : "field";
-}
-
-
-/*
 ** Extend 'basicgetobjname' to handle table accesses
 */
 static const char *getobjname (const Proto *p, int lastpc, int reg,
@@ -505,24 +485,25 @@ static const char *getobjname (const Proto *p, int lastpc, int reg,
     Instruction i = p->code[lastpc];
     OpCode op = GET_OPCODE(i);
     switch (op) {
-      case OP_GETTABUP: {
+      case OP_GETGLOBAL: {
+        int key = GETARG_Bx(i);
+        if (key == MAXARG_Bx) key = GETARG_Ax(p->code[lastpc + 1]);
+        kname(p, key, name);
+        return "global";
+      }
+      case OP_GETTABUP: case OP_GETFIELD: {
         int k = GETARG_C(i);  /* key index */
         kname(p, k, name);
-        return isEnv(p, lastpc, i, 1);
+        return "field";
       }
       case OP_GETTABLE: case OP_GETVARG: {
         int k = GETARG_C(i);  /* key index */
         rname(p, lastpc, k, name);
-        return isEnv(p, lastpc, i, 0);
+        return "field";
       }
       case OP_GETI: {
         *name = "integer index";
         return "field";
-      }
-      case OP_GETFIELD: {
-        int k = GETARG_C(i);  /* key index */
-        kname(p, k, name);
-        return isEnv(p, lastpc, i, 0);
       }
       case OP_SELF: {
         int k = GETARG_C(i);  /* key index */
@@ -737,14 +718,6 @@ l_noret lua_debug_ordererror (lua_State *L, const TValue *p1, const TValue *p2) 
     lua_debug_runerror(L, "attempt to compare two %s values", t1);
   else
     lua_debug_runerror(L, "attempt to compare %s with %s", t1, t2);
-}
-
-
-l_noret lua_debug_errnnil (lua_State *L, LClosure *cl, int k) {
-  const char *globalname = "?";  /* default name if k == 0 */
-  if (k > 0)
-    kname(cl->p, k - 1, &globalname);
-  lua_debug_runerror(L, "global '%s' already defined", globalname);
 }
 
 

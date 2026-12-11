@@ -6,13 +6,11 @@ local setlocale, load = host.setlocale, host.compile
 
 print('testing scanner')
 
-global <const> *
-
 local function dostring (x) return assert(load(x), "")() end
 
 dostring("x \v\f = \t\r 'a\0a' \v\f\f")
 assert(x == 'a\0a' and string.len(x) == 3)
-_G.x = nil
+x = false
 
 -- escape sequences
 assert('\n\"\'\\' == [[
@@ -124,9 +122,9 @@ lexerror([['alo \98]], "<eof>")
 -- valid characters in variable names
 for i = 0, 255 do
   local s = string.char(i)
-  assert(not string.find(s, "[a-zA-Z_]") == not load(s .. "=1", ""))
+  assert(not string.find(s, "[a-zA-Z_]") == not load("local " .. s .. "=1", ""))
   assert(not string.find(s, "[a-zA-Z_0-9]") ==
-         not load("a" .. s .. "1 = 1", ""))
+         not load("local a" .. s .. "1 = 1", ""))
 end
 
 
@@ -135,13 +133,12 @@ end
 local var1 = string.rep('a', 15000) .. '1'
 local var2 = string.rep('a', 15000) .. '2'
 local prog = string.format([[
-  %s = 5
-  %s = %s + 1
+  local %s = 5
+  local %s = %s + 1
   return function () return %s - %s end
 ]], var1, var2, var1, var1, var2)
 local f = dostring(prog)
-assert(_G[var1] == 5 and _G[var2] == 6 and f() == -1)
-_G[var1], _G[var2] = nil
+assert(f() == -1)
 print('+')
 
 -- escapes --
@@ -168,7 +165,7 @@ print('+')
 a1 = [==[temp = [[an arbitrary value]]; ]==]
 assert(compile(a1))()
 assert(temp == 'an arbitrary value')
-_G.temp = nil
+temp = false
 -- long strings --
 local b = "001234567890123456789012345678901234567891234567890123456789012345678901234567890012345678901234567890123456789012345678912345678901234567890123456789012345678900123456789012345678901234567890123456789123456789012345678901234567890123456789001234567890123456789012345678901234567891234567890123456789012345678901234567890012345678901234567890123456789012345678912345678901234567890123456789012345678900123456789012345678901234567890123456789123456789012345678901234567890123456789001234567890123456789012345678901234567891234567890123456789012345678901234567890012345678901234567890123456789012345678912345678901234567890123456789012345678900123456789012345678901234567890123456789123456789012345678901234567890123456789001234567890123456789012345678901234567891234567890123456789012345678901234567890012345678901234567890123456789012345678912345678901234567890123456789012345678900123456789012345678901234567890123456789123456789012345678901234567890123456789"
 assert(string.len(b) == 960)
@@ -204,10 +201,10 @@ x = 1
 ]=]
 
 print('+')
-_G.x = nil
+x = false
 assert(load(prog))(load)
 assert(x)
-_G.x = nil
+x = false
 
 
 
@@ -253,9 +250,9 @@ return tonumber(string.match(debug.traceback(), ":(%d+):"))
 for _, n in pairs{"\n", "\r", "\n\r", "\r\n"} do
   local prog, nn = string.gsub(prog, "\n", n)
   assert(dostring(prog) == nn)
-  assert(_G.x == "hi\n" and _G.y == "\nhello\r\n\n")
+  assert(x == "hi\n" and y == "\nhello\r\n\n")
 end
-_G.x, _G.y = nil
+x, y = false, false
 
 
 -- testing comments and strings with long brackets

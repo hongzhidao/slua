@@ -25,10 +25,10 @@ collectgarbage("restart")
 
 ;(function ()  -- C-function names in traceback
   local call = pcall
-  pcall = nil
-  _G.traceback_test = {call = call}
+  pcall = false
+  traceback_test = {call = call}
   local st, msg = (function () return call end)()(debug.traceback)
-  _G.traceback_test = nil
+  traceback_test = false
   pcall = call
   assert(st and string.find(msg, "function 'traceback_test.call'", 1, true))
 end)()

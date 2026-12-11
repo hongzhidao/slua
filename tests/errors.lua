@@ -7,11 +7,6 @@ print("testing errors")
 
 local debug = debug
 
--- avoid problems with 'strict' module (which may generate other error messages)
-local mt = getmetatable(_G) or {}
-local oldmm = mt.__index
-mt.__index = nil
-
 local function checkerr (msg, f, ...)
   local st, err = pcall(f, ...)
   assert(not st and string.find(err, msg))
@@ -27,9 +22,9 @@ end
 
 
 local function checkmessage (prog, msg, debug)
-  local m = doit(prog)
+  local ok, m = pcall(assert(load(prog)))
   if debug then print(m, msg) end
-  assert(string.find(m, msg, 1, true))
+  assert(not ok and string.find(m, msg, 1, true), m)
 end
 
 local function checksyntax (prog, extra, token, line)
@@ -96,13 +91,13 @@ if not T then
     ('\n >>> testC not active: skipping tests for messages in C <<<\n')
 else
   print "testing memory error message"
-  local a = {}
-  for i = 1, 10000 do a[i] = true end   -- preallocate array
+  local storage = {}
+  for i = 1, 10000 do storage[i] = true end   -- preallocate array
   collectgarbage()
   T.totalmem(T.totalmem() + 10000)
   -- force a memory error (by a small margin)
   local st, msg = pcall(function()
-    for i = 1, 100000 do a[i] = tostring(i) end
+    for i = 1, 100000 do storage[i] = tostring(i) end
   end)
   T.totalmem(0)
   assert(not st and msg == "not enough" .. " memory")
@@ -132,16 +127,16 @@ else
       return {foo = M}
     end
 
-  _G.a = createobj(1)   -- error in first (extra) argument
+  a = createobj(1)   -- error in first (extra) argument
   checkmessage("a:foo()", "bad extra argument #1")
 
-  _G.a = createobj(2)   -- error in second (extra) argument
+  a = createobj(2)   -- error in second (extra) argument
   checkmessage("a:foo()", "bad extra argument #2")
 
-  _G.a = createobj(3)   -- error in self (after two extra arguments)
+  a = createobj(3)   -- error in self (after two extra arguments)
   checkmessage("a:foo()", "bad self")
 
-  _G.a = createobj(4)  -- error in first regular argument (after self)
+  a = createobj(4)  -- error in first regular argument (after self)
   checkmessage("a:foo()", "bad argument #1")
   end
 end
@@ -167,7 +162,7 @@ checkmessage("local function foo (...t) return t.xx + 1 end; foo()",
 -- bug in 5.4.6
 checkmessage("a = {_ENV = {}}; print(a._ENV.x + 1)", "field 'x'")
 
-_G.aaa, _G.bbbb = nil
+aaa, bbbb = false, false
 
 -- calls
 checkmessage("local a; a(13)", "local 'a'")
@@ -187,7 +182,7 @@ checkmessage("aaa={}; do local aaa=1 end; return aaa:bbbb(3)", "method 'bbbb'")
 checkmessage("aaa = #print", "length of a function value")
 checkmessage("aaa = #3", "length of a number value")
 
-_G.aaa = nil
+aaa = false
 
 checkmessage("aaa.bbb:ddd(9)", "global 'aaa'")
 checkmessage("local aaa={bbb=1}; aaa.bbb:ddd(9)", "field 'bbb'")
@@ -258,12 +253,12 @@ checkmessage("for i = 1, 10, print do end", "step")
 checkmessage("for i = 1, 10, print do end", "function")
 
 do   -- named objects (field '__name')
-  _G.XX = setmetatable({}, {__name = "My Type"})
+  XX = setmetatable({}, {__name = "My Type"})
   assert(string.find(tostring(XX), "^My Type"))
   checkmessage("return XX + 1", "on a My Type value")
   checkmessage("return XX < XX", "two My Type values")
   checkmessage("return {} < XX", "table with My Type")
-  _G.XX = nil
+  XX = false
 
   if T then   -- extra tests for 'luaL_tolstring'
     -- bug in 5.4.3; 'luaL_tolstring' with negative indices
@@ -289,12 +284,12 @@ checkmessage("(collectgarbage or print){}", "collectgarbage")
 -- tests for field accesses after RK limit
 local t = {}
 for i = 1, 1000 do
-  t[i] = "aaa = x" .. i
+  t[i] = "aaa = " .. i .. ".25"
 end
 local s = table.concat(t, "; ")
 t = nil
 checkmessage(s.."; aaa = bbb + 1", "global 'bbb'")
-checkmessage("local _ENV=_ENV;"..s.."; aaa = bbb + 1", "global 'bbb'")
+checkmessage("local _ENV={};"..s.."; aaa = bbb + 1", "global 'bbb'")
 checkmessage(s.."; local t = {}; aaa = t.bbb + 1", "field 'bbb'")
 -- cannot use 'self' opcode
 checkmessage(s.."; local t = {}; t:bbb()", "field 'bbb'")
@@ -316,7 +311,7 @@ if math.sin(1) == 0 then return 3 end    -- return
 x.a()]], "field 'a'")
 
 checkmessage([[
-prefix = nil
+local prefix = nil
 insert = nil
 while 1 do
   local a
@@ -352,7 +347,7 @@ checkmessage("aaa:join({})", "#1")
 checkmessage("table.sort({1,2,3}, table.sort)", "'table.sort'")
 checkmessage("string.gsub('s', 's', setmetatable)", "'setmetatable'")
 
-_G.aaa = nil
+aaa = false
 
 
 -- testing size of 'source' info; size of buffer for that info is
@@ -426,7 +421,7 @@ XX=3;lineerror((p), 3, "a")
 XX=0;lineerror((p), false, "a")
 XX=1;lineerror((p), 2, "a")
 XX=2;lineerror((p), 1, "a")
-_G.XX, _G.g, _G.f = nil
+XX, g, f = false, false, false
 
 
 lineerror([[
@@ -446,8 +441,8 @@ if not b then
 end]], 5, "test")
 
 lineerror([[
-_ENV = 1
-global function foo ()
+local t = 1
+function t.foo ()
   local a = 10
   return a
 end
@@ -482,9 +477,9 @@ stxlineerror([[
 ]], 2, "already defined")
 
 stxlineerror([[
-global none
-local x = b
-]], 2, "not declared")
+local x
+x = no_such_name
+]], 2, "unknown global")
 
 stxlineerror([[
 local <close> a, b
@@ -514,7 +509,7 @@ if not _soft then
   assert(checkstackmessage(doit('YY()')))
   assert(checkstackmessage(doit('YY()')))
 
-  _G.YY = nil
+  YY = nil
 
 
   -- error lines in stack overflow
@@ -636,7 +631,7 @@ assert(not a and type(b) == "table" and c == nil)
 
 
 print("testing tokens in error messages")
-checksyntax("syntax error", "", "error", 1)
+checksyntax("math error", "", "error", 1)
 checksyntax("1.000", "", "1.000", 1)
 checksyntax("[[a]]", "", "[[a]]", 1)
 checksyntax("'aa'", "", "'aa'", 1)
@@ -650,8 +645,8 @@ checksyntax("a\1a = 1", "", "<\\1>", 1)
 checksyntax("\255a = 1", "", "<\\255>", 1)
 
 assert(load('local compile = ...; I = compile("a=9+"); aaa=3'))(load)
-assert(_G.aaa==3 and not _G.I)
-_G.I,_G.aaa = nil
+assert(aaa==3 and not I)
+I,aaa = false, false
 print('+')
 
 local lim = 1000
@@ -693,7 +688,8 @@ testrep("", "function foo () ", "", " end")
 testrep("local a = ''; return ", "a..", "'a'", "", "a")
 testrep("local a = 1; return ", "a^", "a", "", 1)
 
-checkmessage("a = f(x" .. string.rep(",x", 260) .. ")", "too many registers")
+local _, regerr = load("a = f(x" .. string.rep(",x", 260) .. ")")
+assert(string.find(regerr, "too many registers"))
 
 
 -- testing other limits
@@ -730,6 +726,6 @@ s = s.."b\n"
 local a,b = load(s)
 assert(string.find(b, "line 2") and string.find(b, "too many local variables"))
 
-mt.__index = oldmm
+
 
 print('OK')

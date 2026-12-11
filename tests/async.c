@@ -52,7 +52,7 @@ static void roundtrip (lua_State *L, int mode) {
   lua_pushliteral(L, "host value");
   assert(luaL_loadstring(L,
     "checkrunning(); local x = {...}; local get = function() return x[1] end;"
-    "finalized = nil;"
+    "local finalized;"
     "setmetatable({}, {__gc = function() finalized = checkfinalizer() end});"
     "local a,b = call(function() return waitforhost(11, 12) end);"
     "assert(finalized == 'nil' and a == 21 and b == 22);"
@@ -252,6 +252,8 @@ int main (void) {
   lua_register(L, "call", call);
   lua_register(L, "checkfinalizer", checkfinalizer);
   lua_register(L, "checkrunning", checkrunning);
+  lua_pushboolean(L, 0);
+  lua_setglobal(L, "closed");
   checkmemerror(L);
   roundtrip(L, LUA_GCINC);
   roundtrip(L, LUA_GCGEN);

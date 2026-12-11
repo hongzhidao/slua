@@ -62,13 +62,18 @@ end
 
 print(string.format("(temporary program file used in these tests: %s)", prog))
 
-prepfile([[
-  assert(arg == nil)
-  assert(load == nil and loadfile == nil and dofile == nil)
-  assert(string.dump == nil)
-]])
+prepfile("assert(string.dump == nil)")
 RUN('lua %s', prog)
 NoRun("usage:", "lua")
+
+for _, name in ipairs{"arg", "load", "loadfile", "dofile", "_G", "_ENV"} do
+  prepfile("return " .. name)
+  NoRun("unknown global '" .. name .. "'", 'lua %s', prog)
+end
+
+prepfile("error('must not run')\nmisspelled = 1")
+NoRun(":2: unknown global 'misspelled'", 'lua %s', prog)
+
 
 -- testing BOM
 prepfile("\xEF\xBB\xBF")
@@ -128,8 +133,8 @@ warn("@on")
 warn("@allow")
 -- create two objects to be finalized when closing state
 -- the errors in the finalizers must generate warnings
-u1 = setmetatable({}, {__gc = function () error("XYZ") end})
-u2 = setmetatable({}, {__gc = function () error("ZYX") end})
+local u1 = setmetatable({}, {__gc = function () error("XYZ") end})
+local u2 = setmetatable({}, {__gc = function () error("ZYX") end})
 ]]
 RUN('lua %s 2> %s', prog, out)
 checkprogout("ZYX)\nXYZ)\n")

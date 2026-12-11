@@ -205,40 +205,24 @@ of a given value @seeF{type}.
 
 }
 
-@sect2{globalenv| @title{Scopes, Variables, and Environments}
+@sect2{globalenv| @title{Scopes and Variables}
 @index{visibility}
 
-A variable name refers to a global or a local variable according
-to the declaration that is in context at that point of the code.
+A variable name refers to the nearest local declaration in scope.
+If there is no such declaration, the name must already be present in the
+state's global environment when the chunk is compiled. This lookup ignores
+metamethods. Reading or assigning an unknown name is a syntax error, even
+inside a function or branch that never runs. For example, @T{x = 1} updates
+an existing binding; @T{local x = 1} declares one.
 (For the purposes of this discussion,
 a function's formal parameter is equivalent to a local variable.)
-
-All chunks start with an implicit declaration @T{global *},
-which declares all free names as global variables;
-this preambular declaration becomes void inside the scope of any other
-@Rw{global} declaration,
-as the following example illustrates:
-@verbatim{
-X = 1       -- Ok, global by default
-do
-  global Y  -- voids the implicit initial declaration
-  Y = 1     -- Ok, Y declared as global
-  X = 1     -- ERROR, X not declared
-end
-X = 2       -- Ok, global by default again
-}
-So, outside any global declaration,
-Lua works as @x{global-by-default}.
-Inside any global declaration,
-Lua works without a default:
-All variables must be declared.
 
 Lua is a lexically scoped language.
 The scope of a variable declaration begins at the first statement after
 the declaration and lasts until the last non-void statement
 of the innermost block that includes the declaration.
 (@emph{Void statements} are labels and empty statements.)
-The local name declared by a function definition is also visible
+The name declared by a function definition is also visible
 inside its own body @see{func-def}.
 
 A declaration shadows any declaration for the same name that
@@ -246,8 +230,7 @@ is in context at the point of the declaration. Inside this
 shadow, any outer declaration for that name is void.
 See the next example:
 @verbatim{
-global print, x
-x = 10                -- global variable
+x = 10                -- the host has registered x
 do                    -- new block
   local x = x         -- new 'x', with value 10
   print(x)            --> 10
@@ -276,7 +259,7 @@ Notice that each execution of a @Rw{local} statement
 defines new local variables.
 Consider the following example:
 @verbatim{
-a = {}
+local a = {}
 local x = 20
 for i = 1, 10 do
   local y = 0
@@ -288,42 +271,21 @@ The loop creates ten closures
 Each of these closures uses a different @id{y} variable,
 while all of them share the same @id{x}.
 
-As we will discuss further in @refsec{variables} and @refsec{assignment},
-any reference to a global variable @id{var}
-is syntactically translated to @T{_ENV.var}.
-Moreover, every chunk is compiled in the scope of
-an external local variable named @id{_ENV} @see{chunks},
-so @id{_ENV} itself is never a free name in a chunk.
+Each state keeps its own @def{global environment}.
+The host registers global names with @Lid{lua_setglobal};
+opening the standard libraries registers names such as @id{print},
+@id{math}, and @id{string}.
+Lua code can read and update these bindings directly by name.
+Assigning @nil removes the key from the table, so new chunks cannot resolve
+that name. Previously compiled code still reads and writes the same key.
+The value @false is an existing binding.
+These rules do not restrict adding fields to ordinary tables.
 
-Despite the existence of this external @id{_ENV} variable and
-the translation of free names,
-@id{_ENV} is a regular name.
-In particular,
-you can define new variables and parameters with that name.
-(However, you should not define @id{_ENV} as a global variable,
-otherwise @T{_ENV.var} would translate to
-@T{_ENV._ENV.var} and so on, in an infinite loop.)
-Each reference to a global variable name uses the @id{_ENV} that is
-visible at that point in the program.
-
-Any table used as the value of @id{_ENV} is called an @def{environment}.
-
-Lua keeps a distinguished environment called the @def{global environment}.
-This value is kept at a special index in the C registry @see{registry}.
-In Lua, the global variable @Lid{_G} is initialized with this same value.
-(@Lid{_G} is never used internally,
-so changing its value will affect only your own code.)
-
-When Lua loads a chunk,
-the default value for its @id{_ENV} variable
-is the global environment @seeF{lua_load}.
-Therefore, by default,
-global variables in Lua code refer to entries in the global environment
-and, therefore, they act as conventional global variables.
-Moreover, all standard libraries are loaded in the global environment
-and some functions there operate on that environment.
-A C host can set a different environment after loading a main chunk
-by changing its first upvalue with @Lid{lua_setupvalue}.
+The standard libraries do not expose the global environment to Lua as a table.
+C code can access the table with @Lid{lua_pushglobaltable}.
+There is no predefined @id{_G} or implicit @id{_ENV} upvalue.
+Declaring a local variable or parameter named @id{_ENV}
+has no effect on name resolution.
 
 }
 
@@ -692,8 +654,8 @@ that is inaccessible from Lua.
 @emph{inaccessible from Lua} means that neither a variable nor
 another live object refer to the object.)
 Because Lua has no knowledge about @N{C code},
-it never collects objects accessible through the stack or the registry
-@see{registry}, which includes the global environment @see{globalenv}.
+it never collects objects accessible through the stack, the registry
+@see{registry}, or the global environment @see{globalenv}.
 
 
 The garbage collector (GC) in Lua can work in two modes:
@@ -993,9 +955,9 @@ and cannot be used as names:
 @index{reserved words}
 @verbatim{
 and       break     do        else      elseif    end
-false     for       function  global    goto      if
-in        local     nil       not       or        repeat
-return    then      true      until     while
+false     for       function  goto      if        in
+local     nil       not       or        repeat    return
+then      true      until     while
 }
 
 Lua is a case-sensitive language:
@@ -1089,7 +1051,7 @@ As an example, in a system using ASCII
 newline is coded @N{as 10}, and @Char{1} is coded @N{as 49}),
 the five literal strings below denote the same string:
 @verbatim{
-a = 'alo\n123"'
+local a = 'alo\n123"'
 a = "alo\n123\""
 a = '\97lo\10\04923"'
 a = [[alo
@@ -1170,7 +1132,7 @@ Because variables are @emph{lexically scoped},
 local variables can be freely accessed by functions
 defined inside their scope @see{globalenv}.
 
-Before the first assignment to a variable, its value is @nil.
+A local variable declared without an initial value holds @nil.
 
 Square brackets are used to index a table:
 @Produc{
@@ -1185,8 +1147,8 @@ The syntax @id{var.Name} is just syntactic sugar for
 @producname{var}@producbody{prefixexp @bnfter{.} @bnfNter{Name}}
 }
 
-An access to a global variable @id{x}
-is equivalent to @id{_ENV.x}.
+An access to a global variable reads the state's binding for that name
+@see{globalenv}.
 
 }
 
@@ -1268,10 +1230,7 @@ with a variable number of arguments
 @see{func-def}.
 As such, chunks can define local variables,
 receive arguments, and return values.
-Moreover, such anonymous function is compiled as in the
-scope of an external local variable called @id{_ENV} @see{globalenv}.
-The resulting function always has @id{_ENV} as its only external variable,
-even if it does not use that variable.
+The resulting function has no upvalues @see{globalenv}.
 
 A chunk can be stored in a file or in a string inside the host program.
 To execute a chunk,
@@ -1309,7 +1268,7 @@ Lua ensures that all reads get the value of the variable
 before the assignment.
 Thus the code
 @verbatim{
-i = 3
+local i, a = 3, {}
 i, a[i] = i+1, 20
 }
 sets @T{a[3]} to 20, without affecting @T{a[4]}
@@ -1332,13 +1291,10 @@ If a function or a metamethod called during the assignment
 changes the value of a variable,
 Lua gives no guarantees about the order of that access.
 
-An assignment to a global name @T{x = val}
-is equivalent to the assignment
-@T{_ENV.x = val} @see{globalenv}.
-
-The meaning of assignments to table fields and
-global variables (which are actually table fields, too)
-can be changed via metatables @see{metatable}.
+An assignment to a global name @T{x = val} writes the key @St{x}
+in the state's global environment
+@see{globalenv}. Assignments to table fields can invoke metamethods
+@see{metatable}.
 
 }
 
@@ -1529,23 +1485,16 @@ Function calls are explained in @See{functioncall}.
 }
 
 @sect3{localvar| @title{Variable Declarations}
-Local and global variables can be declared anywhere inside a block.
+Local variables can be declared anywhere inside a block.
 The declaration can include an initialization:
 @Produc{
 @producname{stat}@producbody{@Rw{local}
   attnamelist @bnfopt{@bnfter{=} explist}}
-@producname{stat}@producbody{@Rw{global}
-  attnamelist @bnfopt{@bnfter{=} explist}}
 }
 If there is no initialization,
-local variables are initialized with @nil;
-global variables are left unchanged.
+local variables are initialized with @nil.
 Otherwise, the initialization gets the same adjustment
 of a multiple assignment @see{assignment}.
-Moreover, for global variables,
-the initialization will raise a runtime error
-if the variable is already defined,
-that is, it has a non-nil value.
 
 The list of names may be prefixed by an attribute
 (a name between angle brackets)
@@ -1564,49 +1513,7 @@ There are two possible attributes:
 that is, a variable that cannot be used as the left-hand side of an
 assignment,
 and @id{close}, which declares a to-be-closed variable @see{to-be-closed}.
-Only local variables can have the @id{close} attribute.
 A list of variables can contain at most one to-be-closed variable.
-
-Lua offers also a collective declaration for global variables:
-@Produc{
-@producname{stat}@producbody{@Rw{global} @bnfopt{attrib} @bnfter{*}}
-}
-This special form implicitly declares
-as globals all names not explicitly declared previously.
-In particular,
-@T{global<const> *} implicitly declares
-as read-only globals all names not explicitly declared previously;
-see the following example:
-@verbatim{
-global X
-global<const> *
-print(math.pi)   -- Ok, 'print' and 'math' are read-only
-X = 1            -- Ok, declared as read-write
-Y = 1            -- Error, Y is read-only
-}
-
-As noted in @See{globalenv},
-all chunks start with an implicit declaration @T{global *},
-but this preambular declaration becomes void inside
-the scope of any other @Rw{global} declaration.
-Therefore, a program that does not use global declarations
-or start with @T{global *}
-has free read-write access to any global;
-a program that starts with @T{global<const> *}
-has free read-only access to any global;
-and a program that starts with any other global declaration
-(e.g., @T{global none}) can only refer to declared variables.
-
-Note that, for global variables,
-the effect of any declaration is only syntactical
-(except for the optional assignment):
-@verbatim{
-global X <const>, _G
-X = 1           -- ERROR
-_ENV.X = 1      -- Ok
-_G.print(X)     -- Ok
-foo()           -- 'foo' can freely change any global
-}
 
 A chunk is also a block @see{chunks},
 and so variables can be declared in a chunk outside any explicit block.
@@ -2127,7 +2034,6 @@ The following syntactic sugar simplifies function definitions:
 @Produc{
 @producname{stat}@producbody{@Rw{function} funcname funcbody}
 @producname{stat}@producbody{@Rw{local} @Rw{function} @bnfNter{Name} funcbody}
-@producname{stat}@producbody{@Rw{global} @Rw{function} @bnfNter{Name} funcbody}
 @producname{funcname}@producbody{@bnfNter{Name} @bnfrep{@bnfter{.} @bnfNter{Name}} @bnfopt{@bnfter{:} @bnfNter{Name}}}
 }
 The declarations
@@ -2152,17 +2058,6 @@ translates to
 @verbatim{
 t.a.b.c.f = function () @rep{body} end
 }
-
-The explicit global declaration
-@verbatim{
-global function f () @rep{body} end
-}
-translates to
-@verbatim{
-global f; global f = function () @rep{body} end
-}
-The second @Rw{global} makes the assignment an initialization,
-which will raise an error if that global is already defined.
 
 The @emphx{colon} syntax
 is used to emulate @def{methods},
@@ -2220,9 +2115,9 @@ and the value at index @St{n} is the number of extra arguments.
 
 As an example, consider the following definitions:
 @verbatim{
-function f(a, b) end
-function g(a, b, ...) end
-function r() return 1,2,3 end
+local function f(a, b) end
+local function g(a, b, ...) end
+local function r() return 1,2,3 end
 }
 Then, we have the following mapping from arguments to parameters and
 to the vararg table:
@@ -2302,7 +2197,7 @@ for instance @T{foo(e1,e2,e3)} @see{functioncall}.}
 @item{A multiple assignment,
 for instance @T{a,b,c = e1,e2,e3} @see{assignment}.}
 
-@item{A local or global declaration,
+@item{A local declaration,
 which is similar to a multiple assignment.}
 
 @item{The initial values in a generic @rw{for} loop,
@@ -2620,22 +2515,11 @@ As with variable names,
 string keys starting with an underscore followed by
 uppercase letters are reserved for Lua.
 
-The integer keys in the registry are used
-by the reference mechanism @seeC{luaL_ref},
-with some predefined values.
-Therefore, integer keys in the registry
-must not be used for other purposes.
-
-When you create a new Lua state,
-its registry comes with some predefined values.
-These predefined values are indexed with integer keys
-defined as constants in @id{lua.h}.
-The following constants are defined:
-@description{
-@item{@defid{LUA_RIDX_GLOBALS}| At this index the registry has
-the @x{global environment}.
-}
-}
+Integer keys in the registry are reserved for the reference mechanism
+@seeC{luaL_ref} and predefined values. At index @defid{LUA_RIDX_GLOBALS}
+the registry holds the global environment @see{globalenv}.
+If the host replaces this table, subsequent global accesses use the new
+table, even in previously compiled functions.
 
 }
 
@@ -3030,7 +2914,8 @@ Any error while calling and running the function is propagated upwards
 (with a @id{longjmp}).
 
 The following example shows how the host program can do the
-equivalent of this Lua code:
+equivalent of this Lua code, assuming @id{a}, @id{f}, and @id{t} are
+registered globals:
 @verbatim{
 a = f("how", t.x, 14)
 }
@@ -3337,7 +3222,8 @@ but you can recompile Lua with a different size for this area.
 @APIEntry{int lua_getglobal (lua_State *L, const char *name);|
 @apii{0,1,e}
 
-Pushes onto the stack the value of the global @id{name}.
+Pushes onto the stack the value of the field @id{name} in the global table.
+This can invoke the @Q{index} metamethod.
 Returns the type of that value.
 
 }
@@ -3593,8 +3479,8 @@ otherwise, @id{mode} must contain @Char{t}.
 @Lid{LUA_OK}, @Lid{LUA_ERRSYNTAX}, or @Lid{LUA_ERRMEM}.
 If the parser exceeds the nesting limit, it can also return @Lid{LUA_ERRRUN}.
 
-The chunk's @id{_ENV} upvalue is set to the @x{global environment}
-stored at index @id{LUA_RIDX_GLOBALS} in the registry @see{registry}.
+The resulting function has no upvalues. Free names must be present in the
+global environment when this function is compiled @see{globalenv}.
 
 }
 
@@ -3891,7 +3777,7 @@ must form a valid conversion specifier.
 @APIEntry{void lua_pushglobaltable (lua_State *L);|
 @apii{0,1,-}
 
-Pushes the @x{global environment} onto the stack.
+Pushes the global table from the registry onto the stack @see{registry}.
 
 }
 
@@ -4204,8 +4090,9 @@ for the @Q{newindex} event @see{metatable}.
 @APIEntry{void lua_setglobal (lua_State *L, const char *name);|
 @apii{1,0,e}
 
-Pops a value from the stack and
-sets it as the new value of global @id{name}.
+Pops a value from the stack and sets the field @id{name} in the global
+table. This can register or update a binding, or remove it when the value
+is @nil @see{globalenv}. It can invoke the @Q{newindex} metamethod.
 
 }
 
@@ -6129,15 +6016,6 @@ to the message.
 
 }
 
-@LibEntry{_G|
-A global variable (not a function) that
-holds the @x{global environment} @see{globalenv}.
-Lua itself does not use this variable;
-changing its value does not affect any environment,
-nor vice versa.
-
-}
-
 @LibEntry{getmetatable (object)|
 
 If @id{object} does not have a metatable, returns @nil.
@@ -6522,7 +6400,7 @@ As an example, the following loop
 will iterate over all the words from string @id{s},
 printing one per line:
 @verbatim{
-s = "hello world from Lua"
+local s = "hello world from Lua"
 for w in string.gmatch(s, "%a+") do
   print(w)
 end
@@ -6530,8 +6408,8 @@ end
 The next example collects all pairs @T{key=value} from the
 given string into a table:
 @verbatim{
-t = {}
-s = "from=world, to=Lua"
+local t = {}
+local s = "from=world, to=Lua"
 for k, v in string.gmatch(s, "(%w+)=(%w+)") do
   t[k] = v
 end
@@ -6580,7 +6458,7 @@ then there is no replacement
 
 Here are some examples:
 @verbatim{
-x = string.gsub("hello world", "(%w+)", "%1 %1")
+local x = string.gsub("hello world", "(%w+)", "%1 %1")
 -- x="hello hello world world"
 
 x = string.gsub("hello world", "%w+", "%0 %0", 1)
@@ -7713,14 +7591,6 @@ using a new version.
 @itemize{
 
 @item{
-The word @Rw{global} is a reserved word.
-Do not use it as a regular name.
-
-The compilation option @id{LUA_COMPAT_GLOBAL} (see @id{luaconf.h})
-makes @id{global} a regular word.
-}
-
-@item{
 The control variable in @Rw{for} loops is read-only.
 If you need to change it,
 declare a local variable with the same name in the loop body.
@@ -7833,10 +7703,7 @@ and @bnfNter{LiteralString}, see @See{lexical}.)
 @OrNL   @Rw{for} namelist @Rw{in} explist @Rw{do} block @Rw{end}
 @OrNL	@Rw{function} funcname funcbody
 @OrNL	@Rw{local} @Rw{function} @bnfNter{Name} funcbody
-@OrNL	@Rw{global} @Rw{function} @bnfNter{Name} funcbody
 @OrNL	@Rw{local} attnamelist @bnfopt{@bnfter{=} explist}
-@OrNL	@Rw{global} attnamelist @bnfopt{@bnfter{=} explist}
-@OrNL	@Rw{global} @bnfopt{attrib} @bnfter{*}
 }
 
 @producname{attnamelist}@producbody{

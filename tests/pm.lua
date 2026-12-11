@@ -8,8 +8,6 @@ local load = (...).compile
 
 print('testing pattern matching')
 
-global <const> *
-
 local function checkerror (msg, f, ...)
   local s, err = pcall(f, ...)
   assert(not s and string.find(err, msg))
@@ -202,10 +200,9 @@ assert(string.gsub("um (dois) tres (quatro)", "(%(%w+%))", string.upper) ==
             "um (DOIS) tres (QUATRO)")
 
 do
-  local function setglobal (n,v) rawset(_G, n, v) end
-  string.gsub("a=roberto,roberto=a", "(%w+)=(%w%w*)", setglobal)
-  assert(_G.a=="roberto" and _G.roberto=="a")
-  _G.a = nil; _G.roberto = nil
+  local t = {}
+  string.gsub("a=roberto,roberto=a", "(%w+)=(%w%w*)", function (n,v) t[n] = v end)
+  assert(t.a=="roberto" and t.roberto=="a")
 end
 
 function f(a,b) return string.gsub(a,'.',b) end
@@ -220,7 +217,7 @@ assert(string.gsub("alo $a='x'$ novamente $return a$",
 local x = string.gsub("$x=string.gsub('alo', '.', string.upper)$ assim vai para $return x$",
          "$([^$]*)%$", dostring)
 assert(x == ' assim vai para ALO')
-_G.a, _G.x = nil
+
 
 local t = {}
 local s = 'a alo jose  joao'
@@ -251,7 +248,7 @@ assert(t[1] == "first" and t[2] == "second" and t[3] == "word" and t.n == 3)
 t = {n=0}
 assert(string.gsub("first second word", "%w+",
          function (w) t.n=t.n+1; t[t.n] = w end, 2) == "first second word")
-assert(t[1] == "first" and t[2] == "second" and t[3] == undef)
+assert(t[1] == "first" and t[2] == "second" and t[3] == nil)
 
 checkerror("invalid replacement value %(a table%)",
             string.gsub, "alo", ".", {a = {}})

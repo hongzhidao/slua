@@ -50,7 +50,7 @@ enum RESERVED {
   /* terminal symbols denoted by reserved words */
   TK_AND = FIRST_RESERVED, TK_BREAK,
   TK_DO, TK_ELSE, TK_ELSEIF, TK_END, TK_FALSE, TK_FOR, TK_FUNCTION,
-  TK_GLOBAL, TK_GOTO, TK_IF, TK_IN, TK_LOCAL, TK_NIL, TK_NOT, TK_OR,
+  TK_GOTO, TK_IF, TK_IN, TK_LOCAL, TK_NIL, TK_NOT, TK_OR,
   TK_REPEAT, TK_RETURN, TK_THEN, TK_TRUE, TK_UNTIL, TK_WHILE,
   /* other terminal symbols */
   TK_IDIV, TK_CONCAT, TK_DOTS, TK_EQ, TK_GE, TK_LE, TK_NE,
@@ -65,7 +65,7 @@ enum RESERVED {
 
 static const char *const tokennames[] = {
     "and", "break", "do", "else", "elseif",
-    "end", "false", "for", "function", "global", "goto", "if",
+    "end", "false", "for", "function", "goto", "if",
     "in", "local", "nil", "not", "or", "repeat",
     "return", "then", "true", "until", "while",
     "//", "..", "...", "==", ">=", "<=", "~=",
@@ -111,8 +111,6 @@ static void save (ParseState *ps, int c) {
 
 void lua_parse_init (lua_State *L) {
   int i;
-  TString *e = lua_string_newliteral(L, LUA_ENV);  /* create env name */
-  lua_gc_fix(L, obj2gco(e));  /* never collect this name */
   for (i=0; i<NUM_RESERVED; i++) {
     TString *ts = lua_string_new(L, tokennames[i]);
     lua_gc_fix(L, obj2gco(ts));  /* reserved words are never collected */
@@ -892,15 +890,11 @@ static void check_readonly (ParseState *ps, expdesc *e) {
     case VVARGIND: {
       needvatab(fs->f);  /* function will need a vararg table */
       e->k = VINDEXED;
-    }  /* FALLTHROUGH */
-    case VINDEXUP: case VINDEXSTR: case VINDEXED: {  /* global variable */
-      if (e->u.ind.ro)  /* read-only? */
-        varname = tsvalue(&fs->f->k[e->u.ind.keystr]);
       break;
     }
     default:
-      lua_assert(e->k == VINDEXI);  /* this one doesn't need any check */
-      return;  /* integer index cannot be read-only */
+      lua_assert(e->k == VGLOBAL || vkisindexed(e->k));
+      return;
   }
   if (varname)
     semerror(ps, "attempt to assign to const variable '%s'",
@@ -986,36 +980,12 @@ static int newupvalue (FuncState *fs, TString *name, expdesc *v) {
 }
 
 
-/*
-** Look for an active variable with the name 'n' in the
-** function 'fs'. If found, initialize 'var' with it and return
-** its expression kind; otherwise return -1. While searching,
-** var->u.info==-1 means that the preambular global declaration is
-** active (the default while there is no other global declaration);
-** var->u.info==-2 means there is no active collective declaration
-** (some previous global declaration but no collective declaration);
-** and var->u.info>=0 points to the inner-most (the first one found)
-** collective declaration, if there is one.
-*/
+/* Find an active local in this function and describe it in 'var'. */
 static int searchvar (FuncState *fs, TString *n, expdesc *var) {
   int i;
   for (i = cast_int(fs->nactvar) - 1; i >= 0; i--) {
     Vardesc *vd = getlocalvardesc(fs, i);
-    if (varglobal(vd)) {  /* global declaration? */
-      if (vd->vd.name == NULL) {  /* collective declaration? */
-        if (var->u.info < 0)  /* no previous collective declaration? */
-          var->u.info = fs->firstlocal + i;  /* this is the first one */
-      }
-      else {  /* global name */
-        if (eqstr(n, vd->vd.name)) {  /* found? */
-          init_exp(var, VGLOBAL, fs->firstlocal + i);
-          return VGLOBAL;
-        }
-        else if (var->u.info == -1)  /* active preambular declaration? */
-          var->u.info = -2;  /* invalidate preambular declaration */
-      }
-    }
-    else if (eqstr(n, vd->vd.name)) {  /* found? */
+    if (eqstr(n, vd->vd.name)) {  /* found? */
       if (vd->vd.kind == RDKCTC)  /* compile-time constant? */
         init_exp(var, VCONST, fs->firstlocal + i);
       else {  /* local variable */
@@ -1023,10 +993,10 @@ static int searchvar (FuncState *fs, TString *n, expdesc *var) {
         if (vd->vd.kind == RDKVAVAR)  /* vararg parameter? */
           var->k = VVARGVAR;
       }
-      return cast_int(var->k);
+      return 1;
     }
   }
-  return -1;  /* not found */
+  return 0;  /* not found */
 }
 
 
@@ -1056,67 +1026,46 @@ static void marktobeclosed (FuncState *fs) {
 
 /*
 ** Find a variable with the given name 'n'. If it is an upvalue, add
-** this upvalue into all intermediate functions. If it is a global, set
-** 'var' as 'void' as a flag.
+** this upvalue into all intermediate functions. Return VVOID in 'var'
+** if the name is free.
 */
 static void singlevaraux (FuncState *fs, TString *n, expdesc *var, int base) {
-  int v = searchvar(fs, n, var);  /* look up variables at current level */
-  if (v >= 0) {  /* found? */
+  if (searchvar(fs, n, var)) {
     if (!base) {
       if (var->k == VVARGVAR)  /* vararg parameter? */
         lua_code_vapar2local(fs, var);  /* change it to a regular local */
       if (var->k == VLOCAL)
         markupval(fs, var->u.var.vidx);  /* will be used as an upvalue */
     }
-    /* else nothing else to be done */
   }
   else {  /* not found at current level; try upvalues */
     int idx = searchupvalue(fs, n);  /* try existing upvalues */
     if (idx < 0) {  /* not found? */
-      if (fs->prev != NULL)  /* more levels? */
-        singlevaraux(fs->prev, n, var, 0);  /* try upper levels */
-      if (var->k == VLOCAL || var->k == VUPVAL)  /* local or upvalue? */
-        idx  = newupvalue(fs, n, var);  /* will be a new upvalue */
-      else  /* it is a global or a constant */
-        return;  /* don't need to do anything at this level */
+      if (fs->prev == NULL) {
+        init_exp(var, VVOID, 0);
+        return;
+      }
+      singlevaraux(fs->prev, n, var, 0);
+      if (var->k == VVOID || var->k == VCONST)
+        return;  /* free names and compile-time constants need no upvalue */
+      idx = newupvalue(fs, n, var);
     }
     init_exp(var, VUPVAL, idx);  /* new or old upvalue */
   }
 }
 
 
-static void buildglobal (ParseState *ps, TString *varname, expdesc *var) {
-  FuncState *fs = ps->fs;
-  expdesc key;
-  init_exp(var, VGLOBAL, -1);  /* global by default */
-  singlevaraux(fs, ps->envn, var, 1);  /* get environment variable */
-  if (var->k == VGLOBAL)
-    semerror(ps, "%s is global when accessing variable '%s'",
-                      LUA_ENV, getstr(varname));
-  lua_code_exp2anyregup(fs, var);  /* _ENV could be a constant */
-  codestring(&key, varname);  /* key is variable name */
-  lua_code_indexed(fs, var, &key);  /* 'var' represents _ENV[varname] */
-}
-
-
-/*
-** Find a variable with the given name 'n', handling global variables
-** too.
-*/
+/* Resolve lexical names first. A host name must exist at compile time;
+** the generated instruction will read or write its value at run time. */
 static void buildvar (ParseState *ps, TString *varname, expdesc *var) {
-  FuncState *fs = ps->fs;
-  init_exp(var, VGLOBAL, -1);  /* global by default */
-  singlevaraux(fs, varname, var, 1);
-  if (var->k == VGLOBAL) {  /* global name? */
-    int info = var->u.info;
-    /* global by default in the scope of a global declaration? */
-    if (info == -2)
-      semerror(ps, "variable '%s' not declared", getstr(varname));
-    buildglobal(ps, varname, var);
-    if (info != -1 && ps->actvar.arr[info].vd.kind == GDKCONST)
-      var->u.ind.ro = 1;  /* mark variable as read-only */
-    else  /* anyway must be a global */
-      lua_assert(info == -1 || ps->actvar.arr[info].vd.kind == GDKREG);
+  singlevaraux(ps->fs, varname, var, 1);
+  if (var->k == VVOID) {
+    TValue value;
+    Table *globals = lua_state_globals(ps->L);
+    if (tagisempty(lua_table_getstr(globals, varname, &value)))
+      semerror(ps, "unknown global '%s'", getstr(varname));
+    var->k = VGLOBAL;
+    var->u.strval = varname;
   }
 }
 
@@ -1165,10 +1114,9 @@ static void adjust_assign (ParseState *ps, int nvars, int nexps, expdesc *e) {
 */
 static l_noret jumpscopeerror (ParseState *ps, Labeldesc *gt) {
   TString *tsname = getlocalvardesc(ps->fs, gt->nactvar)->vd.name;
-  const char *varname = (tsname != NULL) ? getstr(tsname) : "*";
   semerror(ps,
      "<goto %s> at line %d jumps into the scope of '%s'",
-      getstr(gt->name), gt->line, varname);  /* raise the error */
+      getstr(gt->name), gt->line, getstr(tsname));
 }
 
 
@@ -2091,7 +2039,7 @@ static void restassign (ParseState *ps, struct LHS_assign *lh, int nvars) {
     struct LHS_assign nv;
     nv.prev = lh;
     suffixedexp(ps, &nv.v);
-    if (!vkisindexed(nv.v.k))
+    if (nv.v.k == VLOCAL || nv.v.k == VUPVAL)
       check_conflict(ps, lh, &nv.v);
     enterlevel(ps);  /* control recursion depth */
     restassign(ps, &nv, nvars+1);
@@ -2447,116 +2395,6 @@ static void localstat (ParseState *ps) {
 }
 
 
-static lu_byte getglobalattribute (ParseState *ps, lu_byte df) {
-  lu_byte kind = getvarattribute(ps, df);
-  switch (kind) {
-    case RDKTOCLOSE:
-      semerror(ps, "global variables cannot be to-be-closed");
-      return kind;  /* to avoid warnings */
-    case RDKCONST:
-      return GDKCONST;  /* adjust kind for global variable */
-    default:
-      return kind;
-  }
-}
-
-
-static void checkglobal (ParseState *ps, TString *varname, int line) {
-  FuncState *fs = ps->fs;
-  expdesc var;
-  int k;
-  buildglobal(ps, varname, &var);  /* create global variable in 'var' */
-  k = var.u.ind.keystr;  /* index of global name in 'k' */
-  lua_code_codecheckglobal(fs, &var, k, line);
-}
-
-
-/*
-** Recursively traverse list of globals to be initalized. When
-** going, generate table description for the global. In the end,
-** after all indices have been generated, read list of initializing
-** expressions. When returning, generate the assignment of the value on
-** the stack to the corresponding table description. 'n' is the variable
-** being handled, range [0, nvars - 1].
-*/
-static void initglobal (ParseState *ps, int nvars, int firstidx, int n,
-                        int line) {
-  if (n == nvars) {  /* traversed all variables? */
-    expdesc e;
-    int nexps = explist(ps, &e);  /* read list of expressions */
-    adjust_assign(ps, nvars, nexps, &e);
-  }
-  else {  /* handle variable 'n' */
-    FuncState *fs = ps->fs;
-    expdesc var;
-    TString *varname = getlocalvardesc(fs, firstidx + n)->vd.name;
-    buildglobal(ps, varname, &var);  /* create global variable in 'var' */
-    enterlevel(ps);  /* control recursion depth */
-    initglobal(ps, nvars, firstidx, n + 1, line);
-    leavelevel(ps);
-    checkglobal(ps, varname, line);
-    storevartop(fs, &var);
-  }
-}
-
-
-static void globalnames (ParseState *ps, lu_byte defkind) {
-  FuncState *fs = ps->fs;
-  int nvars = 0;
-  int lastidx;  /* index of last registered variable */
-  do {  /* for each name */
-    TString *vname = str_checkname(ps);
-    lu_byte kind = getglobalattribute(ps, defkind);
-    lastidx = new_varkind(ps, vname, kind);
-    nvars++;
-  } while (testnext(ps, ','));
-  if (testnext(ps, '='))  /* initialization? */
-    initglobal(ps, nvars, lastidx - nvars + 1, 0, ps->linenumber);
-  fs->nactvar = cast_short(fs->nactvar + nvars);  /* activate declaration */
-}
-
-
-static void globalstat (ParseState *ps) {
-  /* globalstat -> (GLOBAL) attrib '*'
-     globalstat -> (GLOBAL) attrib NAME attrib {',' NAME attrib} */
-  FuncState *fs = ps->fs;
-  /* get prefixed attribute (if any); default is regular global variable */
-  lu_byte defkind = getglobalattribute(ps, GDKREG);
-  if (!testnext(ps, '*'))
-    globalnames(ps, defkind);
-  else {
-    /* use NULL as name to represent '*' entries */
-    new_varkind(ps, NULL, defkind);
-    fs->nactvar++;  /* activate declaration */
-  }
-}
-
-
-static void globalfunc (ParseState *ps, int line) {
-  /* globalfunc -> (GLOBAL FUNCTION) NAME body */
-  expdesc var, b;
-  FuncState *fs = ps->fs;
-  TString *fname = str_checkname(ps);
-  new_varkind(ps, fname, GDKREG);  /* declare global variable */
-  fs->nactvar++;  /* enter its scope */
-  buildglobal(ps, fname, &var);
-  body(ps, &b, 0, ps->linenumber);  /* compile and return closure in 'b' */
-  checkglobal(ps, fname, line);
-  lua_code_storevar(fs, &var, &b);
-  lua_code_fixline(fs, line);  /* definition "happens" in the first line */
-}
-
-
-static void globalstatfunc (ParseState *ps, int line) {
-  /* stat -> GLOBAL globalfunc | GLOBAL globalstat */
-  nexttoken(ps);  /* skip 'global' */
-  if (testnext(ps, TK_FUNCTION))
-    globalfunc(ps, line);
-  else
-    globalstat(ps);
-}
-
-
 static void funcstat (ParseState *ps, int line) {
   /* funcstat -> FUNCTION NAME {'.' NAME} [':' NAME] body */
   expdesc v, b;
@@ -2676,10 +2514,6 @@ static void statement (ParseState *ps) {
         localstat(ps);
       break;
     }
-    case TK_GLOBAL: {  /* stat -> globalstatfunc */
-      globalstatfunc(ps, line);
-      break;
-    }
     case TK_DBCOLON: {  /* stat -> label */
       nexttoken(ps);  /* skip double colon */
       labelstat(ps, str_checkname(ps), line);
@@ -2699,22 +2533,6 @@ static void statement (ParseState *ps) {
       gotostat(ps, line);
       break;
     }
-#if LUA_COMPAT_GLOBAL
-    case TK_NAME: {
-      /* compatibility code to parse global keyword when "global"
-         is not reserved */
-      if (ps->t.seminfo.ts == ps->glbn) {  /* current = "global"? */
-        int lk = peektoken(ps);
-        if (lk == '<' || lk == TK_NAME || lk == '*' || lk == TK_FUNCTION) {
-          /* 'global <attrib>' or 'global name' or 'global *' or
-             'global function' */
-          globalstatfunc(ps, line);
-          break;
-        }
-      }  /* else... */
-    }
-#endif
-    /* FALLTHROUGH */
     default: {  /* stat -> func | assignment */
       exprstat(ps);
       break;
@@ -2731,21 +2549,11 @@ static void statement (ParseState *ps) {
 /* }====================================================================== */
 
 
-/*
-** compiles the main function, which is a regular vararg function with an
-** upvalue named LUA_ENV
-*/
+/* The main function is a vararg function with no enclosing scope. */
 static void mainfunc (ParseState *ps, FuncState *fs) {
   BlockCnt bl;
-  Upvaldesc *env;
   open_func(ps, fs, &bl);
   setvararg(fs);  /* main function is always vararg */
-  env = allocupvalue(fs);  /* ...set environment upvalue */
-  env->instack = 1;
-  env->idx = 0;
-  env->kind = VDKREG;
-  env->name = ps->envn;
-  lua_gc_objbarrier(ps->L, fs->f, env->name);
   nexttoken(ps);  /* read first token */
   statlist(ps);  /* parse main body */
   check(ps, TK_EOS);
@@ -2757,7 +2565,7 @@ LClosure *lua_parse_chunk (ParseState *ps) {
   lua_State *L = ps->L;
   FuncState funcstate;
   LClosure *cl;
-  cl = lua_func_newLclosure(L, 1);  /* create main closure */
+  cl = lua_func_newLclosure(L, 0);  /* create main closure */
   lua_do_anchorobj(L, ps->anchor, obj2gco(cl));
   funcstate.f = cl->p = lua_func_newproto(L);
   lua_gc_objbarrier(L, cl, cl->p);
@@ -2765,19 +2573,11 @@ LClosure *lua_parse_chunk (ParseState *ps) {
   lua_gc_objbarrier(L, funcstate.f, ps->source);
   nextchar(ps);
   ps->linenumber = ps->lastline = 1;
-  /* all three strings here ("_ENV", "break", "global") were fixed,
-     so they cannot be collected */
-  ps->envn = lua_string_newliteral(L, LUA_ENV);  /* get env string */
-  ps->brkn = lua_string_newliteral(L, "break");  /* get "break" string */
-#if LUA_COMPAT_GLOBAL
-  /* compatibility mode: "global" is not a reserved word */
-  ps->glbn = lua_string_newliteral(L, "global");  /* get "global" string */
-  ps->glbn->extra = 0;  /* mark it as not reserved */
-#endif
+  ps->brkn = lua_string_newliteral(L, "break");  /* fixed reserved word */
   ps->buff = lua_mem_newvector(L, LUA_MINBUFFER, char);
   ps->buffsize = LUA_MINBUFFER;
   mainfunc(ps, &funcstate);
-  lua_assert(!funcstate.prev && funcstate.nups == 1 && !ps->fs);
+  lua_assert(!funcstate.prev && funcstate.nups == 0 && !ps->fs);
   /* all scopes should be correctly finished */
   lua_assert(ps->actvar.n == 0 && ps->gt.n == 0 && ps->label.n == 0);
   return cl;

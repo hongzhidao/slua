@@ -8,10 +8,8 @@ print("testing numbers and math lib")
 local math = math
 local string = string
 
-global none
 
-global<const> print, assert, pcall, type, pairs
-global<const> tonumber, tostring, select
+
 
 local<const> minint, maxint = math.mininteger, math.maxinteger
 
@@ -188,7 +186,7 @@ do
   for i = -3, 3 do    -- variables avoid constant folding
       for j = -3, 3 do
         -- domain errors (0^(-n)) are not portable
-        if not _ENV._port or i ~= 0 or j > 0 then
+        if not _port or i ~= 0 or j > 0 then
           assert(eq(i^j, 1 / i^(-j)))
        end
     end
@@ -434,7 +432,7 @@ for i = 2,36 do
   assert(tonumber('\t10000000000\t', i) == i10)
 end
 
-if not _ENV._soft then
+if not _soft then
   -- tests with very long numerals
   assert(tonumber("0x"..string.rep("f", 13)..".0") == 2.0^(4*13) - 1)
   assert(tonumber("0x"..string.rep("f", 150)..".0") == 2.0^(4*150) - 1)
@@ -644,7 +642,7 @@ assert(maxint % -2 == -1)
 
 -- non-portable tests because Windows C library cannot compute 
 -- fmod(1, huge) correctly
-if not _ENV._port then
+if not _port then
   local function anan (x) assert(isNaN(x)) end   -- assert Not a Number
   anan(0.0 % 0)
   anan(1.3 % 0)
@@ -691,7 +689,6 @@ assert(eq(math.sin(10), math.sin(10%(2*math.pi))))
 
 
 do  print("testing ldexp/frexp")
-  global ipairs
   for _, x in ipairs{0, 10, 32, -math.pi, 1e10, 1e-10, math.huge, -math.huge} do
     local m, p = math.frexp(x)
     assert(math.ldexp(m, p) == x)
@@ -798,7 +795,6 @@ end
 
 do
   print("testing -0 and NaN")
-  global rawset, undef
   local mz <const> = -0.0
   local z <const> = 0.0
   assert(mz == z)
@@ -823,10 +819,10 @@ do
   assert(NaN ~= NaN1 and not (NaN <= NaN1) and not (NaN1 <= NaN))
   local a = {}
   assert(not pcall(rawset, a, NaN, 1))
-  assert(a[NaN] == undef)
+  assert(a[NaN] == nil)
   a[1] = 1
   assert(not pcall(rawset, a, NaN, 1))
-  assert(a[NaN] == undef)
+  assert(a[NaN] == nil)
   -- strings with same binary representation as 0.0 (might create problems
   -- for constant manipulation in the pre-compiler)
   local a1, a2, a3, a4, a5 = 0, 0, "\0\0\0\0\0\0\0\0", 0, "\0\0\0\0\0\0\0\0"
@@ -1099,7 +1095,6 @@ do
   -- different numbers should print differently.
   -- check pairs of floats with minimum detectable difference
   local p = floatbits - 1
-  global ipairs
   for i = 1, maxexp - 1 do
     for _, i in ipairs{-i, i} do
       local x = 2^i

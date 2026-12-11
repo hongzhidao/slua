@@ -117,10 +117,58 @@ static void checktext (lua_State *L) {
   assert(lua_gettop(L) == top);
 }
 
+static void checkglobals (lua_State *L) {
+  static const char *const invalid[] = {
+    "return _G", "return _ENV", "missing = 1", "function missing.field() end",
+    "if false then return missing end", "global x", NULL
+  };
+  const char *const *p;
+  luaL_openlibs(L);
+  for (p = invalid; *p; p++) {
+    assert(luaL_loadstring(L, *p) == LUA_ERRSYNTAX);
+    lua_pop(L, 1);
+  }
+  lua_pushboolean(L, 0);
+  lua_setglobal(L, "binding");
+  assert(luaL_loadstring(L,
+    "local _G, _ENV, global = 3, {binding = true}, 4;"
+    "assert(binding == false and _G + global == 7);"
+    "do local binding; local function f() return binding end; assert(f() == nil) end;"
+    "math = nil; math = 1; assert(math == 1); binding = nil;"
+    "return function(x) binding = x end") == LUA_OK);
+  assert(lua_getupvalue(L, -1, 1) == NULL);
+  lua_call(L, 0, 1);
+  assert(luaL_loadstring(L, "return binding") == LUA_ERRSYNTAX);
+  assert(strstr(lua_tostring(L, -1), "unknown global 'binding'"));
+  lua_pop(L, 1);
+  lua_pushinteger(L, 42);
+  lua_call(L, 1, 0);  /* the previously compiled setter can write it again */
+  assert(luaL_loadstring(L, "return binding") == LUA_OK);
+  lua_call(L, 0, 1);
+  assert(lua_tointeger(L, -1) == 42);
+  lua_pop(L, 1);
+
+  /* Compiled functions follow the registry slot, without consulting __index. */
+  assert(luaL_loadstring(L, "binding = binding + 1; return binding") == LUA_OK);
+  assert(luaL_loadstring(L, "local old = ...; "
+    "return setmetatable({binding = 9}, {__index = old})") == LUA_OK);
+  lua_pushglobaltable(L);
+  lua_call(L, 1, 1);
+  lua_rawseti(L, LUA_REGISTRYINDEX, LUA_RIDX_GLOBALS);
+  lua_call(L, 0, 1);
+  assert(lua_tointeger(L, -1) == 10);
+  lua_pop(L, 1);
+  assert(lua_getglobal(L, "print") == LUA_TFUNCTION);  /* C API honors __index */
+  lua_pop(L, 1);
+  assert(luaL_loadstring(L, "return print") == LUA_ERRSYNTAX);
+  lua_pop(L, 1);
+}
+
 int main (void) {
   lua_State *L = luaL_newstate();
   assert(L != NULL);
   checktext(L);
+  checkglobals(L);
   checkloader();
   checkfile();
   lua_close(L);

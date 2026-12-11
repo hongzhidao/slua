@@ -12,45 +12,45 @@ print "testing large tables"
 local debug = debug
 
 local lim = 2^18 + 1000
-local prog = { "local y = {0" }
+local prog = { "local env = ...; local y = {0" }
 for i = 1, lim do prog[#prog + 1] = i  end
 prog[#prog + 1] = "}\n"
-prog[#prog + 1] = "X = y\n"
-prog[#prog + 1] = string.format("assert(X[%d] == %d)", lim - 1, lim - 2)
+prog[#prog + 1] = "X = y; env.X = X\n"
+prog[#prog + 1] = string.format("assert(env.X[%d] == %d)", lim - 1, lim - 2)
 prog[#prog + 1] = "return 0"
 prog = table.concat(prog, ";")
 
-local env = {string = string, assert = assert}
-local f = assert(load(prog, nil, nil, env))
+local env = {}
+local f = assert(load(prog))
 
-f()
+f(env)
 assert(env.X[lim] == lim - 1 and env.X[lim + 1] == lim)
-for k in pairs(env) do env[k] = undef end
+for k in pairs(env) do env[k] = nil end
 
 -- accesses larger than K (in RK) through metamethods
-local accesses = {}
+local accesses, values = {}, {}
 setmetatable(env, {
-  __index = function (t, n) accesses[#accesses + 1] = 'g'; return _G[n] end,
-  __newindex = function (t, n, v) accesses[#accesses + 1] = 's'; _G[n] = v end,
+  __index = function (t, n) accesses[#accesses + 1] = 'g'; return values[n] end,
+  __newindex = function (t, n, v) accesses[#accesses + 1] = 's'; values[n] = v end,
 })
 
 X = nil
-assert(f() == 0 and table.concat(accesses) == 'sgg')
+assert(f(env) == 0 and table.concat(accesses) == 'sg')
 
 assert(X[lim] == lim - 1 and X[lim + 1] == lim)
 
 -- errors in accesses larger than K (in RK)
 getmetatable(env).__index = function () end
 getmetatable(env).__newindex = function () end
-local e, m = pcall(f)
-assert(not e and string.find(m, "global 'X'"))
+local e, m = pcall(f, env)
+assert(not e and string.find(m, "field 'X'"))
 
 -- errors in metamethods 
 getmetatable(env).__newindex = function () error("hi") end
-local e, m = xpcall(f, debug.traceback)
+local e, m = xpcall(f, debug.traceback, env)
 assert(not e and string.find(m, "'newindex'"))
 
-f, X = nil
+f, X = nil, false
 
 if 2^32 == 0 then   -- (small integers) {   
 

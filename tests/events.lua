@@ -3,23 +3,20 @@
 
 print('testing metatables')
 
-X = 20; B = 30
-
-_ENV = setmetatable({}, {__index=_G})
-
+local base = {X = 20, B = 30}
+local child = setmetatable({}, {__index = base})
 collectgarbage()
-
-X = X+10
-assert(X == 30 and _G.X == 20)
-B = false
-assert(B == false)
-_ENV["B"] = undef
-assert(B == 30)
+child.X = child.X + 10
+assert(child.X == 30 and base.X == 20)
+child.B = false
+assert(child.B == false)
+child.B = nil
+assert(child.B == 30)
 
 assert(getmetatable{} == nil)
 assert(getmetatable(4) == nil)
 assert(getmetatable(nil) == nil)
-a={name = "NAME"}; setmetatable(a, {__metatable = "xuxu",
+local a={name = "NAME"}; setmetatable(a, {__metatable = "xuxu",
                     __tostring=function(x) return x.name end})
 assert(getmetatable(a) == "xuxu")
 assert(tostring(a) == "NAME")
@@ -36,7 +33,7 @@ assert(getmetatable(a) == nil)
 assert(setmetatable(a,t) == a)
 
 
-function f (t, i, e)
+local function f (t, i, e)
   assert(not e)
   local p = rawget(t, "parent")
   return (p and p[i]+3), "dummy return"
@@ -97,8 +94,8 @@ do  -- newindex
   foi = false; a['a1']=0; assert(not foi)
   foi = false; a['a11']=0; assert(foi)
   foi = false; a[11]=0; assert(foi)
-  foi = false; a[1]=undef; assert(not foi)
-  a[1] = undef
+  foi = false; a[1]=nil; assert(not foi)
+  a[1] = nil
   foi = false; a[1]=nil; assert(foi)
 end
 
@@ -109,15 +106,16 @@ t.__call = f
 
 do
   local x,y = a(table.unpack{'a', 1})
-  assert(x==a and y[1]=='a' and y[2]==1 and y[3]==undef)
+  assert(x==a and y[1]=='a' and y[2]==1 and y[3]==nil)
   x,y = a()
-  assert(x==a and y[1]==undef)
+  assert(x==a and y[1]==nil)
 end
 
 
 local b = setmetatable({}, t)
 setmetatable(b,t)
 
+local cap
 function f(op)
   return function (...) cap = {[0] = op, ...} ; return (...) end
 end
@@ -222,7 +220,7 @@ t.__eq = function (a,b,c)
  return a == b, "dummy"
 end
 
-function Op(x) return setmetatable({x=x}, t) end
+local function Op(x) return setmetatable({x=x}, t) end
 
 local function test (a, b, c)
   assert(not(Op(1)<Op(1)) and (Op(1)<Op(2)) and not(Op(2)<Op(1)))
@@ -270,7 +268,7 @@ end
 t.__lt = function (a,b)
   for k in pairs(a) do
     if not b[k] then return false end
-    b[k] = undef
+    b[k] = nil
   end
   return next(b) ~= nil
 end
@@ -294,7 +292,7 @@ assert(not(Set{1,3} >= Set{3,5}))
 t.__eq = function (a,b)
   for k in pairs(a) do
     if not b[k] then return false end
-    b[k] = undef
+    b[k] = nil
   end
   return next(b) == nil
 end
@@ -309,7 +307,7 @@ assert(Set{1,3,5} ~= Set{3,5,1,6})
 
 -- '__eq' is not used for table accesses
 t[Set{1,3,5}] = 1
-assert(t[Set{1,3,5}] == undef)
+assert(t[Set{1,3,5}] == nil)
 
 
 do   -- test invalidating flags
@@ -352,6 +350,7 @@ else
 end
 
 
+local A
 t.__concat = function (a,b,c)
   assert(c == nil)
   if type(a) == 'table' then a = a.val end
@@ -363,7 +362,7 @@ t.__concat = function (a,b,c)
 end
 
 c = {val="c"}; setmetatable(c, t)
-d = {val="d"}; setmetatable(d, t)
+local d = {val="d"}; setmetatable(d, t)
 
 A = true
 assert(c..d == 'cd')
@@ -371,7 +370,7 @@ assert(0 .."a".."b"..c..d.."e".."f"..(5+3).."g" == "0abcdef8g")
 
 A = false
 assert((c..d..c..d).val == 'cdcd')
-x = c..d
+local x = c..d
 assert(getmetatable(x) == t and x.val == 'cd')
 x = 0 .."a".."b"..c..d.."e".."f".."g"
 assert(x.val == "0abcdefg")
@@ -448,16 +447,9 @@ x = c(3,4,5)
 assert(i == 3 and x[1] == 3 and x[3] == 5)
 
 
-assert(_G.X == 20)
-
-_G.X, _G.B = nil
-
+assert(base.X == 20)
 
 print'+'
-
-local _g = _G
-_ENV = setmetatable({}, {__index=function (_,k) return _g[k] end})
-
 
 a = {}
 rawset(a, "x", 1, 2, 3)
@@ -505,10 +497,10 @@ assert(not pcall(function (a,b,c) a[b] = c end, a, 10, true))
 
 -- bug in 5.1
 local T, K, V = nil
-grandparent = {}
+local grandparent = {}
 grandparent.__newindex = function(t,k,v) T=t; K=k; V=v end
 
-parent = {}
+local parent = {}
 parent.__newindex = parent
 setmetatable(parent, grandparent)
 

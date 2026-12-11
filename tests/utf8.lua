@@ -5,7 +5,6 @@ local load = (...).compile
 
 -- UTF-8 file
 
-global <const> *
 
 print "testing UTF-8 library"
 

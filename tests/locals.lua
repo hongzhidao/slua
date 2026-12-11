@@ -1,8 +1,6 @@
 -- $Id: tests/locals.lua $
 -- See Copyright Notice in file lua.h
 
-global <const> *
-
 print('testing local variables and environments')
 
 local debug = debug
@@ -44,7 +42,7 @@ local f
 local x = 1
 
 do
-  global a; a = nil
+  local a
   load('local a = {}')()
   assert(a == nil)
 end
@@ -88,9 +86,9 @@ do
   assert(print == original)
 end
 
-local c = {}; local f = load("a = 3", nil, nil, c)
+local c = {}; local f = load("local t = ...; t.a = 3")
 assert(c.a == nil)
-f()
+f(c)
 assert(c.a == 3)
 
 -- old test for limits for special instructions
@@ -116,7 +114,7 @@ end
 print'+'
 
 
-if rawget(_G, "T") then
+if T then
   -- testing clearing of dead elements from tables
   collectgarbage("stop")   -- stop GC
   local a = {[{}] = 4, [3] = 0, alo = 1,
@@ -124,10 +122,10 @@ if rawget(_G, "T") then
 
   local t = T.querytab(a)
 
-  for k,_ in pairs(a) do a[k] = undef end
+  for k,_ in pairs(a) do a[k] = nil end
   collectgarbage()   -- restore GC and collect dead fields in 'a'
   for i=0,t-1 do
-    local k = querytab(a, i)
+    local k = T.querytab(a, i)
     assert(k == nil or type(k) == 'number' or k == 'alo')
   end
 
@@ -152,41 +150,16 @@ if rawget(_G, "T") then
 end
 
 
--- testing lexical environments
-
-assert(_ENV == _G)
+-- These are ordinary lexical names; neither changes free-name lookup.
+do
+  local _ENV, _G = {math = false}, 42
+  local function capture() return _ENV.math, _G end
+  local x, y = capture()
+  assert(x == false and y == 42 and math.sqrt(9) == 3)
+end
 
 do
-local dummy
-local _ENV = (function (...) return ... end)(_G, dummy)   -- {
-
-do local _ENV = {assert=assert}; assert(true) end
-local mt = {_G = _G}
-local foo,x
-global A; A = false    -- "declare" A
-do local _ENV = mt
-  foo = function (x)
-    A = x
-    do local _ENV =  _G; A = 1000 end
-    return function (x) return A .. x end
-  end
-end
-x = foo('hi'); assert(mt.A == 'hi' and A == 1000)
-assert(x('*') == mt.A .. '*')
-
-do local _ENV = {assert=assert, A=10};
-  do local _ENV = {assert=assert, A=20};
-    assert(A==20);x=A
-  end
-  assert(A==10 and x==20)
-end
-assert(x==20)
-
-A = nil
-
-
 do   print("testing local constants")
-  global assert<const>, string, X
   X = 1   -- not a constant
   local a<const>, b, c<const> = 10, 20, 30
   b = a + c + b    -- 'b' is not constant
@@ -204,9 +177,6 @@ do   print("testing local constants")
   assert(assert(load("local foo <const> = 10; function foo() return 11 end; return foo()"))() == 11)
   checkro("foo", "local<const> foo = 10; foo = function() end")
   checkro("foo", "local<const> foo <const> = {}; foo = function() end")
-  checkro("foo", "global<const> foo <const>; foo = function() end")
-  checkro("XX", "global XX <const>; XX = 10")
-  checkro("XX", "local _ENV; global XX <const>; XX = 10")
 
   checkro("z", [[
     local a, z <const>, b = 10;
@@ -215,13 +185,9 @@ do   print("testing local constants")
 
   checkro("var1", [[
     local a, var1 <const> = 10;
-    function foo() a = 20; z = function () var1 = 12; end  end
+    function foo() a = 20; local z = function () var1 = 12; end  end
   ]])
 
-  checkro("var1", [[
-    global a, var1 <const>, z;
-    local function foo() a = 20; z = function () var1 = 12; end  end
-  ]])
 end
 
 
@@ -673,7 +639,7 @@ do    -- test for tbc variable high in the stack
 end
 
 
-if rawget(_G, "T") then
+if T then
 
   do
     -- bug in 5.4.3

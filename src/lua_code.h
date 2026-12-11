@@ -67,8 +67,6 @@ LUAI_FUNC int lua_code_codevABCk (FuncState *fs, OpCode o, int A, int B, int C,
 LUAI_FUNC int lua_code_exp2const (FuncState *fs, const expdesc *e, TValue *v);
 LUAI_FUNC void lua_code_fixline (FuncState *fs, int line);
 LUAI_FUNC void lua_code_nil (FuncState *fs, int from, int n);
-LUAI_FUNC void lua_code_codecheckglobal (FuncState *fs, expdesc *var, int k,
-                                                    int line);
 LUAI_FUNC void lua_code_reserveregs (FuncState *fs, int n);
 LUAI_FUNC void lua_code_checkstack (FuncState *fs, int n);
 LUAI_FUNC void lua_code_int (FuncState *fs, int reg, lua_Integer n);

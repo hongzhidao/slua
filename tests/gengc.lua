@@ -114,7 +114,7 @@ do   -- bug introduced in commit 9cf3299fa
 end
 
 
-if T == nil then
+if not T then
   (Message or print)('\n >>> testC not active: \z
                              skipping some generational tests <<<\n')
   print 'OK'

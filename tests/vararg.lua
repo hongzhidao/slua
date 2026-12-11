@@ -42,8 +42,9 @@ assert(a == 55 and b == 2)
 a = call(c12, {1,2;n=1})
 assert(not a)
 assert(c12(1,2,3) == false)
-local a = vararg(call(next, {_G,nil;n=2}))
-local b,c = next(_G)
+local entries = {x = 1}
+local a = vararg(call(next, {entries,nil;n=2}))
+local b,c = next(entries)
 assert(a[1] == b and a[2] == c and a.n == 2)
 a = vararg(call(call, {c12, {1,2}}))
 assert(a.n == 2 and a[1] == 55 and a[2] == 2)
@@ -97,6 +98,7 @@ function f (n, a, ...)
   end
 end
 
+local d, e
 a,b,c,d,e = assert(f(10,5,4,3,2,1))
 assert(a==5 and b==4 and c==3 and d==2 and e==1)
 
@@ -139,13 +141,13 @@ end
 -- varargs for main chunks
 local f = assert(load[[ return {...} ]])
 local x = f(2,3)
-assert(x[1] == 2 and x[2] == 3 and x[3] == undef)
+assert(x[1] == 2 and x[2] == 3 and x[3] == nil)
 
 
 f = load[[
   local x = {...}
   for i=1,select('#', ...) do assert(x[i] == select(i, ...)) end
-  assert(x[select('#', ...)+1] == undef)
+  assert(x[select('#', ...)+1] == nil)
   return true
 ]]
 
@@ -157,9 +159,9 @@ assert(#a == 2 and a[1] == 30 and a[2] == 40)
 a = {select(1)}
 assert(next(a) == nil)
 a = {select(-1, 3, 5, 7)}
-assert(a[1] == 7 and a[2] == undef)
+assert(a[1] == 7 and a[2] == nil)
 a = {select(-2, 3, 5, 7)}
-assert(a[1] == 5 and a[2] == 7 and a[3] == undef)
+assert(a[1] == 5 and a[2] == 7 and a[3] == nil)
 pcall(select, 10000)
 pcall(select, -10000)
 
@@ -212,27 +214,11 @@ do  -- vararg parameter is read-only
 end
 
 
-do  -- _ENV as vararg parameter
-  local st, msg = load[[
-    local function aux (... _ENV)
-      global <const> a
-      a = 10
-    end ]]
-  assert(string.find(msg, "const variable 'a'"))
-
-  local function aux (..._ENV)
-    global a; a = 10
-    return a
-  end
-  assert(aux() == 10)
-
-  local function aux (... _ENV)
-    global a = 10
-    return a
-  end
-  assert(aux() == 10)
+do  -- _ENV is an ordinary named vararg parameter
+  local function aux (... _ENV) return _ENV[1], math.sqrt(9) end
+  local x, y = aux(false)
+  assert(x == false and y == 3)
 end
-
 
 do   -- access to vararg parameter
   local function notab (keys, t, ...v)

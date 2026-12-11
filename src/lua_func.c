@@ -43,22 +43,6 @@ LClosure *lua_func_newLclosure (lua_State *L, int nupvals) {
 
 
 /*
-** fill a closure with new closed upvalues
-*/
-void lua_func_initupvals (lua_State *L, LClosure *cl) {
-  int i;
-  for (i = 0; i < cl->nupvalues; i++) {
-    GCObject *o = lua_gc_newobj(L, LUA_VUPVAL, sizeof(UpVal));
-    UpVal *uv = gco2upv(o);
-    uv->v.p = &uv->u.value;  /* make it closed */
-    setnilvalue(uv->v.p);
-    cl->upvals[i] = uv;
-    lua_gc_objbarrier(L, cl, uv);
-  }
-}
-
-
-/*
 ** Create a new upvalue at the given level, and link it to the list of
 ** open upvalues of 'L' after entry 'prev'.
 **/

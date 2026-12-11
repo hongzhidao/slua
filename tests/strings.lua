@@ -6,7 +6,6 @@ local setlocale, load = host.setlocale, host.compile
 
 -- ISO Latin encoding
 
-global <const> *
 
 print('testing strings and string library')
 
@@ -461,7 +460,7 @@ if not _port then
 end
 
 
-if T==nil then
+if not T then
   (Message or print)
      ("\n >>> testC not active: skipping 'pushfstring' tests <<<\n")
 else
@@ -522,7 +521,7 @@ else
   testpfs("P", str, {})
 end
 
-if T == nil then
+if not T then
   (Message or print)('\n >>> testC not active: skipping external strings tests <<<\n')
 else
   print("testing external strings")

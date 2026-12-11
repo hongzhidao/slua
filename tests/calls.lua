@@ -3,8 +3,6 @@
 
 local load = (...).compile
 
-global <const> *
-
 print("testing functions and calls")
 
 -- get the opportunity to test 'type' too ;)
@@ -23,11 +21,11 @@ assert(type(f) == 'function')
 assert(not pcall(type))
 
 
--- testing local-function recursion
-global fact = false
+-- A bare function declaration is recursive and shadows the previous binding.
+local fact = false
 do
   local res = 1
-  local function fact (n)
+  function fact (n)
     if n==0 then return res
     else return n*fact(n-1)
     end
@@ -35,7 +33,9 @@ do
   assert(fact(5) == 120)
 end
 assert(fact == false)
-fact = nil
+local function previousfact () return fact end
+function fact () return 1 end
+assert(previousfact() == false and fact() == 1)
 
 -- testing declarations
 local a = {i = 10}
@@ -58,14 +58,17 @@ end
 
 local a = {b={c={}}}
 
-function a.b.c.f1 (x) return x+1 end
-function a.b.c:f2 (x,y) self[x] = y end
+do
+  local t <const> = a
+  function t.b.c.f1 (x) return x+1 end
+  function t.b.c:f2 (x,y) self[x] = y end
+end
 assert(a.b.c.f1(4) == 5)
 a.b.c:f2('k', 12); assert(a.b.c.k == 12)
 
 print('+')
 
-global t = nil   -- 'declare' t
+local t
 function f(a,b,c) local d = 'a'; t={a,b,c,d} end
 
 f(      -- this line change must be valid
@@ -77,7 +80,7 @@ assert(t[1] == 1 and t[2] == 2 and t[3] == 3 and t[4] == 'a')
 
 t = nil   -- delete 't'
 
-global function fat(x)
+fat = function(x)
   if x <= 1 then return 1
   else return x*load("return fat(" .. x-1 .. ")", "")()
   end
@@ -106,9 +109,7 @@ do
   dummy(10)
 end
 
-_G.deep = nil   -- "declaration"  (used by 'all.lua')
-
-global function deep (n)
+deep = function (n)
   if n>0 then deep(n-1) end
 end
 deep(10)
@@ -343,19 +344,16 @@ local function cannotload (msg, a,b)
   assert(not a and string.find(b, msg))
 end
 
-a = assert(load(x, "modname", "t", _G))
-assert(a() == "\0" and _G.x == 33)
+a = assert(load(x, "modname", "t"))
+assert(a() == "\0" and assert(load("return x"))() == 33)
 -- cannot read text in binary mode
 cannotload("attempt to load a text chunk", load(x, "modname", "b"))
 
 cannotload("unexpected symbol", load("*a = 123"))
 assert(load("")() == nil)
 
--- any value is valid for _ENV
-assert(load("return _ENV", nil, nil, 123)() == 123)
-
-
-assert(assert(load("return XX + ...", nil, nil, {XX = 13}))(4) == 17)
+cannotload("unknown global '_ENV'", load("return _ENV"))
+assert(assert(load("local ctx, n = ...; return ctx.XX + n"))({XX = 13}, 4) == 17)
 
 -- test generic load with nested functions
 x = [[

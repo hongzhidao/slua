@@ -46,7 +46,6 @@
 LUAI_FUNC Proto *lua_func_newproto (lua_State *L);
 LUAI_FUNC CClosure *lua_func_newCclosure (lua_State *L, int nupvals);
 LUAI_FUNC LClosure *lua_func_newLclosure (lua_State *L, int nupvals);
-LUAI_FUNC void lua_func_initupvals (lua_State *L, LClosure *cl);
 LUAI_FUNC UpVal *lua_func_findupval (lua_State *L, StkId level);
 LUAI_FUNC void lua_func_newtbcupval (lua_State *L, StkId level);
 LUAI_FUNC void lua_func_closeupval (lua_State *L, StkId level);

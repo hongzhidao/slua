@@ -17,7 +17,7 @@ end
 
 
 local file = host.tmpdir .. "/fixture"
--- Host-written fixtures exercise the script loader and its environments.
+-- Host-written fixtures exercise the script loader and its arguments.
 local function checkfile (text, expected)
   assert(host.writefile(file, text))
   assert(assert(loadfile(file))() == expected)
@@ -26,8 +26,8 @@ checkfile("", nil)
 checkfile("# first line", nil)
 checkfile("\xEF\xBB\xBF# first line\nreturn 234", 234)
 checkfile("return 10", 10)
-assert(host.writefile(file, "return a"))
-assert(assert(loadfile(file, "t", {a=42}))() == 42)
+assert(host.writefile(file, "local t = ...; return t.a"))
+assert(assert(loadfile(file, "t"))({a=42}) == 42)
 
 
 local function checkcommands ()

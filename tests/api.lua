@@ -3,7 +3,7 @@
 
 local load = (...).compile
 
-if T==nil then
+if not T then
   (Message or print)('\n >>> testC not active: skipping API tests <<<\n')
   return
 end
@@ -180,7 +180,7 @@ end
 
 
 -- testing globals
-_G.AA = 14; _G.BB = "a31"
+AA = 14; BB = "a31"
 local a = {T.testC[[
   getglobal AA;
   getglobal BB;
@@ -188,9 +188,9 @@ local a = {T.testC[[
   setglobal AA;
   return *
 ]]}
-assert(a[2] == 14 and a[3] == "a31" and a[4] == nil and _G.AA == "a31")
+assert(a[2] == 14 and a[3] == "a31" and a[4] == nil and AA == "a31")
 
-_G.AA, _G.BB = nil
+AA, BB = false, false
 
 -- testing arith
 assert(T.testC("pushnum 10; pushnum 20; arith /; return 1") == 0.5)
@@ -210,7 +210,8 @@ a,b,c = T.testC([[pushnum 1;
                   pushint 10; arith _;
                   pushstring 5; return 3]])
 assert(a == 1 and b == -10 and c == "5")
-local mt = {
+local mt
+mt = {
       __add = function (a,b) return setmetatable({a[1] + b[1]}, mt) end,
       __mod = function (a,b) return setmetatable({a[1] % b[1]}, mt) end,
       __unm = function (a) return setmetatable({a[1]* 2}, mt) end}
@@ -444,15 +445,15 @@ do
   -- stack error
   if not _soft then
     local msg = T.checkpanic[[
-      pushstring "f = function() f() end"
-      loadstring -1 name t; call 0 0
-      getglobal f; call 0 0
+      pushstring "local function f() f() end; return f"
+      loadstring -1 name t; call 0 1; call 0 0
     ]]
     assert(string.find(msg, "stack overflow"))
   end
 
   -- exit in panic still close to-be-closed variables
   assert(T.checkpanic([[
+    pushbool 0; setglobal Y
     pushstring "return {__close = function () Y = 'ho'; end}"
     newtable
     loadstring -2 name t
@@ -492,7 +493,7 @@ for i = 1,lim do
   prog[#prog + 1] = "pushnum " .. i * 10
 end
 
-prog[#prog + 1] = "rawgeti R !G"  -- get global table in registry
+prog[#prog + 1] = "getglobal math"
 prog[#prog + 1] = "insert " .. -(2*lim + 2)
 
 for i = 1,lim do
@@ -503,8 +504,8 @@ prog[#prog + 1] = "return 2"
 
 prog = table.concat(prog, ";")
 local g, t = T.testC(prog)
-assert(g == _G)
-for i = 1,lim do assert(t[i] == i*10); t[i] = undef end
+assert(g == math)
+for i = 1,lim do assert(t[i] == i*10); t[i] = nil end
 assert(next(t) == nil)
 prog, g, t = nil
 
@@ -528,7 +529,7 @@ a = T.testC([[
 ]], "XX=150", function (a) assert(a==nil); return 3 end)
 
 assert(type(a) == 'string' and XX == 150)
-_G.XX = nil
+XX = false
 
 local function check3(p, ...)
   local arg = {...}
@@ -821,7 +822,7 @@ assert(type(T.getref(a)) == 'table')
 -- colect in cl the `val' of all collected userdata
 local tt = {}
 local cl = {n=0}
-A = nil; B = nil
+local A, B
 local F
 F = function (x)
   local udval = T.udataval(x)
@@ -966,7 +967,7 @@ x = T.udataval(x)
 collectgarbage()
 -- old `x' cannot be collected (`a' still uses it)
 assert(#cl == 0)
-for n in pairs(a) do a[n] = undef end
+for n in pairs(a) do a[n] = nil end
 collectgarbage()
 assert(#cl == 1 and cl[1] == x)   -- old `x' must be collected
 
@@ -1002,6 +1003,7 @@ print'+'
 
 -------------------------------------------------------------------------
 do   -- testing errors during GC
+  local count = {n = 0}
   warn("@off")
   collectgarbage("stop")
   local a = {}
@@ -1013,16 +1015,16 @@ do   -- testing errors during GC
       {__gc = function (x) error("@expected error in gc") end})
   end
   for i=2,20,2 do   -- mark the other half to count and to create more garbage
-    T.setmetatable(a[i], {__gc = function (x) load("A=A+1")() end})
+    T.setmetatable(a[i], {__gc = function (x)
+      assert(load("local t = ...; t.n = t.n + 1"))(count)
+    end})
   end
   a = nil
-  _G.A = 0
   collectgarbage()
-  assert(A == 10)  -- number of normal collections
+  assert(count.n == 10)  -- number of normal collections
   collectgarbage("restart")
   warn("@on")
 end
-_G.A = nil
 -------------------------------------------------------------------------
 -- test for userdata vals
 do
@@ -1039,9 +1041,10 @@ end
 -------------------------------------------------------------------------
 -- testing multiple states
 T.closestate(T.newstate());
-L1 = T.newstate()
+local L1 = T.newstate()
 assert(L1)
 
+T.testC(L1, "pushbool 0; setglobal X; pushbool 0; setglobal f")
 assert(T.doremote(L1, "X='a'; return 'a'") == 'a')
 
 
@@ -1050,10 +1053,9 @@ assert(#pack(T.doremote(L1, "f = function () return 'alo', 3 end; f()")) == 0)
 a, b = T.doremote(L1, "return f()")
 assert(a == 'alo' and b == '3')
 
-T.doremote(L1, "_ERRORMESSAGE = nil")
 -- error: `sin' is not defined
 a, b, c = T.doremote(L1, "return sin(1)")
-assert(a == nil and c == 2)   -- 2 == run-time error
+assert(a == nil and c == 3 and string.find(b, "unknown global"))
 
 -- error: syntax error
 a, b, c = T.doremote(L1, "return a+")
@@ -1076,7 +1078,7 @@ T.closestate(L1);
 
 L1 = T.newstate()
 T.openlibs(L1)
-T.doremote(L1, "a = {}")
+T.testC(L1, "newtable; setglobal a")
 T.testC(L1, [[getglobal "a"; pushstring "x"; pushint 1;
              settable -3]])
 assert(T.doremote(L1, "return a.x") == "1")
@@ -1147,7 +1149,7 @@ do
   end
 
   -- closing resources with 'closeslot'
-  _ENV.xxx = true
+  xxx = true
   local a = T.testC([[
     pushvalue 2  # stack: S, NR, CH, NR
     call 0 1   # create resource; stack: S, NR, CH, R
@@ -1168,7 +1170,7 @@ do
     pushint *
     return 1    # return stack size
   ]], newresource, check)
-  assert(a == 3 and _ENV.xxx == nil)   -- no extra items left in the stack
+  assert(a == 3 and xxx == nil)   -- no extra items left in the stack
 
   -- closing resources with 'pop'
   local a = T.testC([[
@@ -1226,7 +1228,6 @@ do   -- garbage collection with no extra memory
   local L = T.newstate()
   T.openlibs(L)
   local res = (T.doremote(L, [[
-    _ENV = _G
     local a = {}
     for i = 1, 1000 do a[i] = 'i' .. i end    -- grow string table
     local stsize, stuse = T.querystr()

@@ -75,7 +75,7 @@ do  print("steps")
 end
 
 
-_G["while"] = 234
+local roots = {["while"] = 234}
 
 
 --
@@ -152,7 +152,7 @@ do
   end
 
   a:test()
-  _G.temp = nil
+  temp = false
 end
 
 
@@ -180,11 +180,10 @@ do
     end
   end
 end
-rawset(_G, "a", nil)
-_G.x = nil
+a = false
+x = false
 
 do
-  foo = nil
   print('long strings')
   local x = "01234567890123456789012345678901234567890123456789012345678901234567890123456789"
   assert(string.len(x)==80)
@@ -196,8 +195,8 @@ do
   local s, i = string.gsub(s, '(%d%d%d%d)', '')
   assert(i==10000 // 4)
 
-  assert(_G["while"] == 234)
-  _G["while"] = nil
+  assert(roots["while"] == 234)
+  roots["while"] = nil
 end
 
 
@@ -226,7 +225,7 @@ b = {}
 for k,v in pairs(a) do b[k]=v end
 -- remove all indices and collect them
 for n in pairs(b) do
-  a[n] = undef
+  a[n] = nil
   assert(type(n) == 'table' and next(n) == nil)
   collectgarbage()
 end
@@ -253,7 +252,7 @@ a = {}; setmetatable(a, {__mode = 'v'});
 a[1] = string.rep('b', 21)
 collectgarbage()
 assert(a[1])   -- strings are *values*
-a[1] = undef
+a[1] = nil
 -- fill a with some `collectable' values (in both parts of the table)
 for i=1,lim do a[i] = {} end
 for i=1,lim do a[i..'x'] = {} end
@@ -336,7 +335,7 @@ while n do n = a[n].k[1]; i = i + 1 end
 assert(i == 100)
 x = nil
 GC()
-for i = 1, 4 do assert(a[i][1] == i * 10); a[i] = undef end
+for i = 1, 4 do assert(a[i][1] == i * 10); a[i] = nil end
 assert(next(a) == nil)
 
 local K = {}
@@ -397,7 +396,7 @@ print '+'
 
 
 -- testing userdata
-if T==nil then
+if not T then
   (Message or print)('\n >>> testC not active: skipping userdata GC tests <<<\n')
 
 else
@@ -422,7 +421,7 @@ else
     local u = u
     getmetatable(u).__gc = function (o)
       assert(a[o] == 10-s)
-      assert(a[10-s] == undef) -- udata already removed from weak table
+      assert(a[10-s] == nil) -- udata already removed from weak table
       assert(getmetatable(o) == getmetatable(u))
     assert(getmetatable(o).a[o] == 10-s)
       s=s+1
@@ -469,13 +468,13 @@ do   -- tests for string keys in weak tables
   local k, v = next(a)   -- string key with number value preserved
   assert(k == string.rep("a", 2^22) and v == 25)
   assert(next(a, k) == nil)  -- everything else cleared
-  assert(a[string.rep("b", 2^22)] == undef)
-  a[k] = undef        -- erase this last entry
+  assert(a[string.rep("b", 2^22)] == nil)
+  a[k] = nil        -- erase this last entry
   k = nil
   collectgarbage()
   assert(next(a) == nil)
   -- make sure will not try to compare with dead key
-  assert(a[string.rep("b", 100)] == undef)
+  assert(a[string.rep("b", 100)] == nil)
   assert(collectgarbage("count") <= m + 1)   -- everything collected
 end
 
@@ -507,10 +506,10 @@ do
   collectgarbage("step")   -- steps should not unblock the collector
   local x = gcinfo()
   repeat
-    for i=1,1000 do _ENV.a = {} end   -- no collection during the loop
+    for i=1,1000 do a = {} end   -- no collection during the loop
   until gcinfo() > 2 * x
   collectgarbage"restart"
-  _ENV.a = nil
+  a = false
 end
 
 

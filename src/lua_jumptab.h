@@ -36,6 +36,8 @@ static const void *const disptab[NUM_OPCODES] = {
 &&L_OP_LOADNIL,
 &&L_OP_GETUPVAL,
 &&L_OP_SETUPVAL,
+&&L_OP_GETGLOBAL,
+&&L_OP_SETGLOBAL,
 &&L_OP_GETTABUP,
 &&L_OP_GETTABLE,
 &&L_OP_GETI,
@@ -107,7 +109,6 @@ static const void *const disptab[NUM_OPCODES] = {
 &&L_OP_CLOSURE,
 &&L_OP_VARARG,
 &&L_OP_GETVARG,
-&&L_OP_ERRNNIL,
 &&L_OP_VARARGPREP,
 &&L_OP_EXTRAARG
 

@@ -693,19 +693,16 @@ static void lua_code_float (FuncState *fs, int reg, lua_Number f) {
 }
 
 
-/*
-** Get the value of 'var' in a register and generate an opcode to check
-** whether that register is nil. 'k' is the index of the variable name
-** in the list of constants. If its value cannot be encoded in Bx, a 0
-** will use '?' for the name.
-*/
-void lua_code_codecheckglobal (FuncState *fs, expdesc *var, int k, int line) {
-  lua_code_exp2anyreg(fs, var);
-  lua_code_fixline(fs, line);
-  k = (k >= MAXARG_Bx) ? 0 : k + 1;
-  lua_code_codeABx(fs, OP_ERRNNIL, var->u.info, k);
-  lua_code_fixline(fs, line);
-  freeexp(fs, var);
+/* Use an extra word for names late in a large constant pool. */
+static int codeglobal (FuncState *fs, OpCode op, int reg, TString *name) {
+  int k = stringK(fs, name);
+  if (k < MAXARG_Bx)
+    return lua_code_codeABx(fs, op, reg, k);
+  else {
+    int pc = lua_code_codeABx(fs, op, reg, MAXARG_Bx);
+    codeextraarg(fs, k);
+    return pc;
+  }
 }
 
 
@@ -758,11 +755,10 @@ void lua_code_setreturns (FuncState *fs, expdesc *e, int nresults) {
 /*
 ** Convert a VKSTR to a VK
 */
-static int str2K (FuncState *fs, expdesc *e) {
+static void str2K (FuncState *fs, expdesc *e) {
   lua_assert(e->k == VKSTR);
   e->u.info = stringK(fs, e->u.strval);
   e->k = VK;
-  return e->u.info;
 }
 
 
@@ -820,6 +816,11 @@ void lua_code_dischargevars (FuncState *fs, expdesc *e) {
     }
     case VUPVAL: {  /* move value to some (pending) register */
       e->u.info = lua_code_codeABC(fs, OP_GETUPVAL, 0, e->u.info, 0);
+      e->k = VRELOC;
+      break;
+    }
+    case VGLOBAL: {
+      e->u.info = codeglobal(fs, OP_GETGLOBAL, 0, e->u.strval);
       e->k = VRELOC;
       break;
     }
@@ -1101,6 +1102,11 @@ void lua_code_storevar (FuncState *fs, expdesc *var, expdesc *ex) {
       lua_code_codeABC(fs, OP_SETUPVAL, e, var->u.info, 0);
       break;
     }
+    case VGLOBAL: {
+      int e = lua_code_exp2anyreg(fs, ex);
+      codeglobal(fs, OP_SETGLOBAL, e, var->u.strval);
+      break;
+    }
     case VINDEXUP: {
       codeABRK(fs, OP_SETTABUP, var->u.ind.t, var->u.ind.idx, ex);
       break;
@@ -1342,9 +1348,8 @@ static void fillidxk (expdesc *t, int idx, expkind k) {
 ** values in registers.
 */
 void lua_code_indexed (FuncState *fs, expdesc *t, expdesc *k) {
-  int keystr = -1;
   if (k->k == VKSTR)
-    keystr = str2K(fs, k);
+    str2K(fs, k);
   lua_assert(!hasjumps(t) &&
              (t->k == VLOCAL || t->k == VVARGVAR ||
               t->k == VNONRELOC || t->k == VUPVAL));
@@ -1374,8 +1379,6 @@ void lua_code_indexed (FuncState *fs, expdesc *t, expdesc *k) {
     else
       fillidxk(t, lua_code_exp2anyreg(fs, k), VINDEXED);  /* register */
   }
-  t->u.ind.keystr = keystr;  /* string index in 'k' */
-  t->u.ind.ro = 0;  /* by default, not read-only */
 }
 
 

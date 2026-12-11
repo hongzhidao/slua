@@ -102,7 +102,7 @@ assert(a[a][a][a][a][print] == assert)
 a[print](a[a[f]] == a[print])
 assert(not pcall(function () local a = {}; a[nil] = 10 end))
 assert(not pcall(function () local a = {[nil] = 10} end))
-assert(a[nil] == undef)
+assert(a[nil] == nil)
 a = nil
 
 local a, b, c
@@ -125,7 +125,7 @@ do
   -- _ENV constant
   local function foo ()
     local _ENV <const> = 11
-    X = "hi"
+    _ENV.X = "hi"
   end
   local st, msg = pcall(foo)
   assert(not st and string.find(msg, "number"))

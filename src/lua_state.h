@@ -406,6 +406,7 @@ union GCUnion {
 
 
 LUAI_FUNC lu_mem lua_state_statesize (lua_State *L);
+LUAI_FUNC Table *lua_state_globals (lua_State *L);
 LUAI_FUNC CallInfo *lua_state_extendCI (lua_State *L, int err);
 LUAI_FUNC void lua_state_shrinkCI (lua_State *L);
 LUAI_FUNC void lua_state_checkcstack (lua_State *L);

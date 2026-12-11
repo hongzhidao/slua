@@ -3,8 +3,6 @@
 
 local host = ...
 
-global <const> *
-
 local function teststring ()
   print("creating a string too long")
   do

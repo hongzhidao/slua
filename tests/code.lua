@@ -3,9 +3,7 @@
 
 local load = (...).compile
 
-global <const> *
-
-if T==nil then
+if not T then
   (Message or print)('\n >>> testC not active: skipping opcode tests <<<\n')
   return
 end
@@ -98,7 +96,7 @@ local function check (f, ...)
     -- print(arg[i], opcode)
     assert(arg[i] == opcode)
   end
-  assert(c[#arg+2] == undef)
+  assert(c[#arg+2] == nil)
 end
 
 
@@ -126,12 +124,12 @@ end
 -- some basic instructions
 check(function ()   -- function does not create upvalues
   (function () end){f()}
-end, 'CLOSURE', 'NEWTABLE', 'EXTRAARG', 'GETTABUP', 'CALL',
+end, 'CLOSURE', 'NEWTABLE', 'EXTRAARG', 'GETGLOBAL', 'CALL',
      'SETLIST', 'CALL', 'RETURN0')
 
 check(function (x)   -- function creates upvalues
   (function () return x end){f()}
-end, 'CLOSURE', 'NEWTABLE', 'EXTRAARG', 'GETTABUP', 'CALL',
+end, 'CLOSURE', 'NEWTABLE', 'EXTRAARG', 'GETGLOBAL', 'CALL',
      'SETLIST', 'CALL', 'RETURN')
 
 
