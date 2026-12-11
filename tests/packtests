@@ -7,6 +7,9 @@ tar --create --gzip --no-recursion --file=$NAME.tar.gz  \
 $NAME/all.lua  \
 $NAME/api.lua  \
 $NAME/async.c  \
+$NAME/runner.c  \
+$NAME/runsuite.sh  \
+$NAME/sigint.sh  \
 $NAME/attrib.lua  \
 $NAME/big.lua  \
 $NAME/bitwise.lua  \

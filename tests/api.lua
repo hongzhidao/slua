@@ -354,7 +354,7 @@ assert(count({}) == 1)
 assert(count(print) == 2)
 assert(count(function () end) == 1)
 assert(count(nil) == 1)
-assert(count(io.stdin) == 1)
+assert(count(T.newuserdata(0)) == 1)
 assert(count(nil, 15) == 100)
 
 
@@ -395,13 +395,13 @@ do    -- long strings
   assert(to("topointer", s1) ~= to("topointer", s2))
 end
 assert(to("topointer", T.pushuserdata(20)) ~= null)
-assert(to("topointer", io.read) ~= null)           -- light C function
+assert(to("topointer", print) ~= null)           -- light C function
 assert(to("topointer", hfunc) ~= null)        -- "heavy" C function
 assert(to("topointer", function () end) ~= null)   -- Lua function
-assert(to("topointer", io.stdin) ~= null)   -- full userdata
+assert(to("topointer", T.newuserdata(0)) ~= null)   -- full userdata
 assert(to("func2num", 20) == 0)
 assert(to("func2num", T.pushuserdata(10)) == 0)
-assert(to("func2num", io.read) ~= 0)     -- light C function
+assert(to("func2num", print) ~= 0)     -- light C function
 assert(to("func2num", hfunc) ~= 0)  -- "heavy" C function (with upvalue)
 a = to("tocfunction", math.deg)
 assert(a(3) == math.deg(3) and a == math.deg)
@@ -936,8 +936,6 @@ c = T.newuserdata(0); debug.setmetatable(c, tt); local nc = T.udataval(c)
 x = T.newuserdata(4)
 y = T.newuserdata(0)
 
-checkerr("FILE%* expected, got userdata", io.input, a)
-checkerr("FILE%* expected, got userdata", io.input, x)
 
 assert(debug.getmetatable(x) == nil and debug.getmetatable(y) == nil)
 

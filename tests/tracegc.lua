@@ -4,7 +4,7 @@
 local M = {}
 
 -- import list
-local stderr, collectgarbage = io.stderr, collectgarbage
+local collectgarbage = collectgarbage
 
 -- the debug version of setmetatable does not create any object (such as
 -- a '__metatable' string), and so it is more appropriate to be used in
@@ -20,7 +20,6 @@ local active = false
 -- cycle
 local mt = {}
 function mt.__gc (o)
-  stderr:write'.'    -- mark progress
   if active then
     setmetatable(o, mt)   -- remark object for finalization
   end

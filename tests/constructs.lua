@@ -256,7 +256,7 @@ do   -- testing constants
 
   checkload([[
     local x <close> = nil
-    x = io.open()
+    x = {}
   ]], ":2: attempt to assign to const variable 'x'")
 end
 

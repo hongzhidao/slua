@@ -37,7 +37,7 @@ local function loadrep (x, what)
   local function f()
     count = count + p
     if count % (0x80*p) == 0 then
-      io.stderr:write("(", count // 2^20, " M)")
+      print(string.format("(%d M)", count // 2^20))
     end
     return s
   end
@@ -97,7 +97,7 @@ local function loadrepfunc (prefix, f)
       return prefix
     else
       if count % (0x100000) == 0 then
-        io.stderr:write("(", count // 2^20, " M)")
+        print(string.format("(%d M)", count // 2^20))
       end
       return f(count)
     end
@@ -133,7 +133,7 @@ local function toomanystr ()
   local st, msg = pcall(function ()
     for i = 1, math.huge do
       if i % (0x100000) == 0 then
-        io.stderr:write("(", i // 2^20, " M)")
+        print(string.format("(%d M)", i // 2^20))
       end
       a[i] = string.pack("I", i)
      end
@@ -151,7 +151,7 @@ local function toomanyidx ()
   local st, msg = pcall(function ()
     for i = 1, math.huge do
       if i % (0x100000) == 0 then
-        io.stderr:write("(", i // 2^20, " M)")
+        print(string.format("(%d M)", i // 2^20))
       end
       a[i] = i
      end

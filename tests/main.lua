@@ -3,36 +3,24 @@
 -- See Copyright Notice in file lua.h
 
 -- most (all?) tests here assume a reasonable "Unix-like" shell
+local host = ...
 if _port then return end
-
--- use only "double quotes" inside shell scripts (better change to
--- run on Windows)
-
 
 print ("testing stand-alone interpreter")
 
-assert(os.execute())   -- machine has a system command
+local prog = host.tmpdir .. '/script'
+local out = host.tmpdir .. '/output'
 
-local prog = os.tmpname()
-local out = os.tmpname()
-
-local progname = os.getenv("LUA_TEST_INTERPRETER") or "../lua"
+local progname = host.interpreter
 print("progname: "..progname)
 
 
-local prepfile = function (s, mod)
-  mod = mod and "wb" or "w"    -- mod true means binary files
-  local f = assert(io.open(prog, mod))
-  f:write(s)
-  assert(f:close())
+local function prepfile (s)
+  assert(host.writefile(prog, s))
 end
 
 local function getoutput ()
-  local f = io.open(out)
-  local t = f:read("a")
-  f:close()
-  assert(os.remove(out))
-  return t
+  return assert(host.readfile(out))
 end
 
 local function checkprogout (s)
@@ -52,31 +40,31 @@ local function checkout (s)
 end
 
 
-local function RUN (p, ...)
-  p = string.gsub(p, "lua", '"'..progname..'"', 1)
-  local s = string.format(p, ...)
-  assert(os.execute(s))
+local function quote (s)
+  return "'" .. string.gsub(s, "'", "'\\''") .. "'"
 end
 
+local function command (p, file, output)
+  -- The 'lua' in each command template stands for the interpreter path.
+  p = string.gsub(p, 'lua', '%%s', 1)
+  return string.format(p, quote(progname), file and quote(file), output and quote(output))
+end
 
-local function NoRun (msg, p, ...)
-  p = string.gsub(p, "lua", '"'..progname..'"', 1)
-  local s = string.format(p, ...)
-  s = string.format("%s >%s 2>&1", s, out)  -- send output and error to 'out'
+local function RUN (p, file, output)
+  assert(os.execute(command(p, file, output)))
+end
+
+local function NoRun (msg, p, file)
+  local s = command(p, file) .. ' >' .. quote(out) .. ' 2>&1'
   assert(not os.execute(s))
   assert(string.find(getoutput(), msg, 1, true))  -- check error message
 end
 
 print(string.format("(temporary program file used in these tests: %s)", prog))
 
--- The script has no global argument table and can read data from stdin.
-prepfile([[
-  assert(arg == nil)
-  print(io.read("l"))
-]])
-RUN('echo input | lua %s > %s', prog, out)
-checkout("input\n")
-
+prepfile("assert(arg == nil)")
+RUN('lua %s', prog)
+NoRun("usage:", "lua")
 
 -- testing BOM
 prepfile("\xEF\xBB\xBF")
@@ -105,18 +93,12 @@ prepfile("\xEF\xBBprint(3)", true)
 NoRun("unexpected symbol", 'lua %s', prog)
 
 
--- test 'debug.debug'
-prepfile([[debug.debug()]])
-RUN('echo "io.stderr:write(1000)\ncont" | lua %s 2> %s', prog, out)
-checkout("lua_debug> 1000lua_debug> ")
-
-
 print("testing warnings")
 
 -- no warnings by default
-prepfile("io.stderr:write(1); warn[[XXX]]")
+prepfile("warn[[XXX]]")
 RUN('lua %s 2> %s', prog, out)
-checkout("1")
+checkout("")
 
 prepfile[[
 warn("@on")
@@ -202,11 +184,6 @@ prepfile("#comment\n" .. string.dump(load("print(3)")), true)
 RUN('lua %s > %s', prog, out)
 checkout('3\n')
 
--- close Lua with an open file
-prepfile(string.format([[io.output(%q); io.write('alo')]], out))
-RUN('lua %s', prog)
-checkout('alo')
-
 -- testing os.exit
 prepfile("os.exit(nil, true)")
 RUN('lua %s', prog)
@@ -264,58 +241,9 @@ end
 print('+')
 
 print('testing Ctrl C')
-do
-  -- interrupt a script
-  local function kill (pid)
-    return os.execute(string.format('kill -INT %s 2> /dev/null', pid))
-  end
+assert(os.execute('sh sigint.sh ' .. quote(progname)))
 
-  -- function to run a script in background, returning its output file
-  -- descriptor and its pid
-  local function runback (luaprg)
-    -- shell script to run 'luaprg' in background and echo its pid
-    prepfile(luaprg)
-    local shellprg = string.format('"%s" "%s" & echo $!', progname, prog)
-    local f = io.popen(shellprg, "r")   -- run shell script
-    local pid = f:read()   -- get pid for Lua script
-    print("(if test fails now, it may leave a Lua script running in \z
-            background, pid " .. pid .. ")")
-    return f, pid
-  end
-
-  -- Lua script that runs protected infinite loop and then prints '42'
-  local f, pid = runback[[
-    pcall(function () print(12); while true do end end); print(42)]]
-  -- wait until script is inside 'pcall'
-  assert(f:read() == "12")
-  kill(pid)  -- send INT signal to Lua script
-  -- check that 'pcall' captured the exception and script continued running
-  assert(f:read() == "42")  -- expected output
-  assert(f:close())
-  print("done")
-
-  -- Lua script in a long unbreakable search
-  local f, pid = runback[[
-    print(15); string.find(string.rep('a', 100000), '.*b')]]
-  -- wait (so script can reach the loop)
-  assert(f:read() == "15")
-  assert(os.execute("sleep 1"))
-  -- must send at least two INT signals to stop this Lua script
-  local n = 100
-  for i = 0, 100 do   -- keep sending signals
-    if not kill(pid) then   -- until it fails
-      n = i   -- number of non-failed kills
-      break
-    end
-  end
-  assert(f:close())
-  assert(n >= 2)
-  print(string.format("done (with %d kills)", n))
-
-end
-
-assert(os.remove(prog))
-NoRun("cannot open " .. prog, "lua %s", prog)
-assert(not os.remove(out))
+local missing = host.tmpdir .. '/missing'
+NoRun("cannot open " .. missing, "lua %s", missing)
 
 print("OK")

@@ -191,15 +191,14 @@ return true
 
 -- testing memory x dofile
 _G.AA = nil
-local t =os.tmpname()
-local f = assert(io.open(t, "w"))
-f:write(testprog)
-f:close()
+local host = ...
+local t = host.tmpdir .. "/fixture"
+assert(host.writefile(t, testprog))
 testamem("dofile", function ()
   local a = loadfile(t)
   return a and a()
 end)
-assert(os.remove(t))
+
 assert(_G.AA == "aaax")
 
 
@@ -218,15 +217,6 @@ testamem("dump/undump", function ()
 end)
 
 _G.AA = nil
-
-local t = os.tmpname()
-testamem("file creation", function ()
-  local f = assert(io.open(t, 'w'))
-  assert (not io.open"nomenaoexistente")
-  io.close(f);
-  return not loadfile'nomenaoexistente'
-end)
-assert(os.remove(t))
 
 testamem("table creation", function ()
   local a, lim = {}, 10
@@ -266,7 +256,7 @@ end)
 
 collectgarbage()
 collectgarbage()
-global io, T, setmetatable, collectgarbage, print
+global T, setmetatable, collectgarbage, print
 
 testamem("finalizers", function ()
   local X = false
@@ -280,16 +270,17 @@ end)
 
 -- }==================================================================
 
-global <const> assert, string, pcall
+global <const> assert, string, pcall, math, setmetatable
 
-do   print("testing  memory error while formating error message")
-  local fname = string.rep("a", 300)  -- long enough to need extra buffer
+do   -- memory error while formating error message
+  local name = string.rep("a", 300)  -- long enough to need extra buffer
   local hist = "ff"    -- history of failures
   -- expected error message
-  local exp = string.format("^cannot open file '%s'", fname)
+  local obj = setmetatable({}, {__name = name})
+  local exp = "number expected, got " .. name
   while true do
     T.allocfailhist(hist)
-    local st, msg = pcall(io.input, fname)
+    local st, msg = pcall(math.sin, obj)
     -- all errors must be either a memory error...
     if msg ~= "not enough memory" then
       T.allocfailhist("")

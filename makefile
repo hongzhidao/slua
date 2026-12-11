@@ -100,7 +100,7 @@ CORE_O=	obj/lua_api.o obj/lua_code.o obj/lua_ctype.o obj/lua_debug.o \
 	obj/lua_opcodes.o obj/lua_parser.o obj/lua_state.o obj/lua_string.o \
 	obj/lua_table.o obj/lua_tm.o obj/lua_undump.o obj/lua_vm.o obj/lua_zio.o obj/lua_tests.o
 AUX_O=	obj/lua_auxlib.o
-LIB_O=	obj/lua_baselib.o obj/lua_dblib.o obj/lua_iolib.o obj/lua_mathlib.o obj/lua_oslib.o \
+LIB_O=	obj/lua_baselib.o obj/lua_dblib.o obj/lua_mathlib.o obj/lua_oslib.o \
 	obj/lua_tablib.o obj/lua_strlib.o obj/lua_utf8lib.o obj/lua_init.o
 
 LUA_T=	lua
@@ -110,16 +110,14 @@ LUA_O=	obj/lua.o
 ALL_T= $(CORE_T) $(LUA_T)
 ALL_O= $(CORE_O) $(LUA_O) $(AUX_O) $(LIB_O)
 ALL_A= $(CORE_T)
-
-TEST_BINS= tests/async
+TEST_BINS= tests/runner tests/async
 
 .PHONY: all test
 all:	$(ALL_T)
 
 TEST_STACK_KB= 1100
-test: $(LUA_T) test-async
-	ulimit -S -s $(TEST_STACK_KB) && cd tests && true | LUA_TEST_INTERPRETER="../$(LUA_T)" "../$(LUA_T)" all.lua
-
+test: $(LUA_T) tests/runner test-async
+	ulimit -S -s $(TEST_STACK_KB) && cd tests && ./runsuite.sh ../$(LUA_T) all.lua
 
 .PHONY: test-async
 test-async: tests/async

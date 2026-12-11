@@ -173,8 +173,11 @@ do  -- tests for '%p' format
   assert(string.format("%p", nil) == null)
   assert(string.format("%p", {}) ~= null)
   assert(string.format("%p", print) ~= null)
-  assert(string.format("%p", io.stdin) ~= null)
-  assert(string.format("%p", io.stdin) == string.format("%p", io.stdin))
+  local u
+  if T then
+    u = T.newuserdata(0)
+    assert(string.format("%p", u) ~= null)
+  end
   assert(string.format("%p", print) == string.format("%p", print))
   assert(string.format("%p", print) ~= string.format("%p", assert))
 

@@ -118,35 +118,36 @@ local function sig (x)
   return (x % 2 == 0) and '' or '-'
 end
 
+local parts = {}
+local function append (...)
+  parts[#parts + 1] = table.concat({...})
+end
+
 local F = {
 function ()   -- $1$
   for i=10,50009 do
-    io.write('a', i, ' = ', sig(i), 5+((i-10)/2), ',\n')
+    append('a', i, ' = ', sig(i), 5+((i-10)/2), ',\n')
   end
 end,
 
 function ()   -- $2$
   for i=30026,50009 do
-    io.write('b', i, ' = ', sig(i), 15013+((i-30026)/2), ',\n')
+    append('b', i, ' = ', sig(i), 15013+((i-30026)/2), ',\n')
   end
 end,
 
 function ()   -- $3$
   for i=10,50009 do
-    io.write('"a', i, '", ', sig(i), 5+((i-10)/2), ',\n')
+    append('"a', i, '", ', sig(i), 5+((i-10)/2), ',\n')
   end
 end,
 }
 
-local file = os.tmpname()
-io.output(file)
 for s in string.gmatch(prog, "$([^$]+)") do
   local n = tonumber(s)
-  if not n then io.write(s) else F[n]() end
+  if not n then append(s) else F[n]() end
 end
-io.close()
-local result = dofile(file)
-assert(os.remove(file))
+local result = assert(load(table.concat(parts)))()
 print'OK'
 return result
 

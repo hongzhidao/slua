@@ -1,4 +1,4 @@
-#!../lua
+#!./runsuite.sh ../lua
 -- $Id: tests/all.lua $
 -- See Copyright Notice in file lua.h
 
@@ -7,10 +7,10 @@ global <const> *
 global _soft, _port, _nomsg
 global T
 
+local host = ...
 local version = "Lua 5.5"
 if _VERSION ~= version then
-  io.stderr:write("This test suite is for ", version,
-                  ", not for ", _VERSION, "\nExiting tests")
+  print("This test suite is for " .. version .. ", not for " .. _VERSION)
   return
 end
 
@@ -59,7 +59,7 @@ do
   print(string.format("random seeds: %d, %d", random_x, random_y))
 end
 
-assert(require == nil and package == nil)
+assert(require == nil and package == nil and io == nil)
 
 
 local initclock = os.clock()
@@ -81,8 +81,8 @@ end
 
 assert(os.setlocale"C")
 
-local T,print,format,write,assert,type,unpack,floor =
-      T,print,string.format,io.write,assert,type,table.unpack,math.floor
+local T,print,format,assert,type,unpack,floor =
+      T,print,string.format,assert,type,table.unpack,math.floor
 
 -- use K for 1000 and M for 1000000 (not 2^10 -- 2^20)
 local function F (m)
@@ -152,10 +152,10 @@ local dofile = function (n, strip, ...)
   return f(...)
 end
 
-dofile('main.lua')
+dofile('main.lua', false, host)
 
 -- trace GC cycles
-local tracegc = olddofile("tracegc.lua")
+local tracegc = olddofile('tracegc.lua')
 tracegc.start()
 
 report"gc.lua"
@@ -182,7 +182,7 @@ dofile('nextvar.lua')
 dofile('pm.lua')
 dofile('utf8.lua')
 dofile('api.lua')
-dofile('memerr.lua')
+dofile('memerr.lua', false, host)
 assert(dofile('events.lua') == 12)
 dofile('vararg.lua')
 dofile('closure.lua')
@@ -192,7 +192,7 @@ dofile('math.lua')
 dofile('sort.lua', true)
 dofile('bitwise.lua')
 assert(dofile('verybig.lua', true) == 10); collectgarbage()
-dofile('files.lua')
+dofile('files.lua', false, host)
 
 if #msgs > 0 then
   local m = table.concat(msgs, "\n  ")
@@ -223,9 +223,9 @@ assert(Cstack == Cstacklevel(),
 end   --)
 
 local _G, showmem, print, format, clock, time, difftime,
-      assert, open, warn =
+      assert, warn =
       _G, showmem, print, string.format, os.clock, os.time, os.difftime,
-      assert, io.open, warn
+      assert, warn
 
 -- file with time of last performed test
 local fname = T and "time-debug.txt" or "time.txt"
@@ -233,13 +233,7 @@ local lasttime
 
 if not usertests then
   -- open file with time of last performed test
-  local f = io.open(fname)
-  if f then
-    lasttime = assert(tonumber(f:read'a'))
-    f:close();
-  else   -- no such file; assume it is recording time for first time
-    lasttime = nil
-  end
+  lasttime = tonumber((host.readfile(fname)))
 end
 
 -- erase (almost) all globals
@@ -272,7 +266,7 @@ if not usertests then
     warn(format("#time difference from previous test: %+.1f%%",
                   diff * 100))
   end
-  assert(open(fname, "w")):write(clocktime):close()
+  assert(host.writefile(fname, tostring(clocktime)))
 end
 
 print("final OK !!!")

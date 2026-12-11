@@ -158,8 +158,7 @@ end
 
 -- testing C library sizes
 do
-  local debug = debug
-  local libs = {debug, io, math, os, string, table, utf8}
+  local libs = {debug, math, os, string, table, utf8}
   for _, t in ipairs(libs) do
     local n = 0
     for _ in pairs(t) do n = n + 1 end   -- count number of entries
@@ -488,7 +487,7 @@ do    -- testing 'next' with all kinds of keys
     [print] = 5,                    -- C function
     [checkerror] = 6,               -- Lua function
     [true] = 7,                     -- boolean
-    [io.stdin] = 8,                 -- userdata
+    [T and T.newuserdata(0) or false] = 8,                 -- userdata
     [{}] = 9,                      -- table
   }
   local b = {}; for i = 1, 9 do b[i] = true end

@@ -1226,13 +1226,13 @@ This possibility leads to an ambiguity in Lua's grammar.
 Consider the following fragment:
 @verbatim{
 a = b + c
-(print or io.write)('done')
+(log or print)('done')
 }
 The grammar could see this fragment in two ways:
 @verbatim{
-a = b + c(print or io.write)('done')
+a = b + c(log or print)('done')
 
-a = b + c; (print or io.write)('done')
+a = b + c; (log or print)('done')
 }
 The current parser always sees such constructions
 in the first way,
@@ -1242,7 +1242,7 @@ To avoid this ambiguity,
 it is good practice to precede
 these statements with a semicolon:
 @verbatim{
-;(print or io.write)('done')
+;(log or print)('done')
 }
 
 A block can be explicitly delimited to produce a single statement:
@@ -5632,9 +5632,14 @@ as @T{return luaL_error(@rep{args})}.
 @APIEntry{int luaL_execresult (lua_State *L, int stat);|
 @apii{0,3,m}
 
-This function produces the return values for
-process-related functions in the standard library
-(@Lid{os.execute} and @Lid{io.close}).
+Interprets the status returned by the @ANSI{system} function.
+On normal termination it returns @true (zero status) or @fail,
+the string @St{exit}, and the exit status.
+On POSIX systems, for termination by a signal it returns @fail,
+the string @St{signal}, and the signal number.
+If @id{stat} and @id{errno} are both nonzero, it instead returns the
+error results of @Lid{luaL_fileresult}. Clear @id{errno} before calling
+@id{system} so an earlier error does not affect the result.
 
 }
 
@@ -5642,9 +5647,9 @@ process-related functions in the standard library
 int luaL_fileresult (lua_State *L, int stat, const char *fname);|
 @apii{0,1|3,m}
 
-This function produces the return values for
-file-related functions in the standard library
-(@Lid{io.open}, @Lid{os.rename}, @Lid{file:seek}, etc.).
+If @id{stat} is nonzero, this function returns @true.
+Otherwise it returns @fail, an error message (including @id{fname}
+if it is not @id{NULL}), and the value of @id{errno}.
 
 }
 
@@ -6085,38 +6090,6 @@ built on top of the C functions @id{realloc} and @id{free}.
 }
 
 
-@APIEntry{
-typedef struct luaL_Stream {
-  FILE *f;
-  lua_CFunction closef;
-} luaL_Stream;
-|
-
-The standard representation for @x{file handles}
-used by the standard I/O library.
-
-A file handle is implemented as a full userdata,
-with a metatable called @id{LUA_FILEHANDLE}
-(where @id{LUA_FILEHANDLE} is a macro with the actual metatable's name).
-The metatable is created by the I/O library
-@seeF{luaL_newmetatable}.
-
-This userdata must start with the structure @id{luaL_Stream};
-it can contain other data after this initial structure.
-The field @id{f} points to the corresponding C stream,
-or it is @id{NULL} to indicate an incompletely created handle.
-The field @id{closef} points to a Lua function
-that will be called to close the stream
-when the handle is closed or collected;
-this function receives the file handle as its sole argument and
-must return either a true value, in case of success,
-or a false value plus an error message, in case of error.
-Once Lua calls this field,
-it changes the field value to @id{NULL}
-to signal that the handle is closed.
-
-}
-
 @APIEntry{void *luaL_testudata (lua_State *L, int arg, const char *tname);|
 @apii{0,0,m}
 
@@ -6253,8 +6226,6 @@ Currently, Lua has the following standard libraries:
 @item{@link{tablib|table manipulation};}
 
 @item{@link{mathlib|mathematical functions} (sin, log, etc.);}
-
-@item{@link{iolib|input and output};}
 
 @item{@link{oslib|operating system facilities};}
 
@@ -6592,8 +6563,7 @@ following the same rules of @Lid{tostring}.
 The function @id{print} is not intended for formatted output,
 but only as a quick way to show a value,
 for instance for debugging.
-For complete control over the output,
-use @Lid{string.format} and @Lid{io.write}.
+To format a value before printing it, use @Lid{string.format}.
 
 }
 
@@ -7900,322 +7870,6 @@ they are compared as @x{unsigned integers}.
 
 }
 
-@sect2{iolib| @title{Input and Output Facilities}
-
-The I/O library provides two different styles for file manipulation.
-The first one uses implicit file handles;
-that is, there are operations to set a default input file and a
-default output file,
-and all input/output operations are done over these default files.
-The second style uses explicit file handles.
-
-When using implicit file handles,
-all operations are supplied by table @defid{io}.
-When using explicit file handles,
-the operation @Lid{io.open} returns a file handle
-and then all operations are supplied as methods of the file handle.
-
-The metatable for file handles provides metamethods
-for @idx{__gc} and @idx{__close} that try
-to close the file when called.
-
-The table @id{io} also provides
-three predefined file handles with their usual meanings from C:
-@defid{io.stdin}, @defid{io.stdout}, and @defid{io.stderr}.
-The I/O library never closes these files.
-
-Unless otherwise stated,
-all I/O functions return @fail on failure,
-plus an error message as a second result and
-a system-dependent error code as a third result,
-and some non-false value on success.
-On non-POSIX systems,
-the computation of the error message and error code
-in case of errors
-may be not @x{thread-safe},
-because they rely on the global C variable @id{errno}.
-
-@LibEntry{io.close ([file])|
-
-Equivalent to @T{file:close()}.
-Without a @id{file}, closes the default output file.
-
-}
-
-@LibEntry{io.flush ()|
-
-Equivalent to @T{io.output():flush()}.
-
-}
-
-@LibEntry{io.input ([file])|
-
-When called with a file name, it opens the named file (in text mode),
-and sets its handle as the default input file.
-When called with a file handle,
-it simply sets this file handle as the default input file.
-When called without arguments,
-it returns the current default input file.
-
-In case of errors this function raises the error,
-instead of returning an error code.
-
-}
-
-@LibEntry{io.lines ([filename, @Cdots])|
-
-Opens the given file name in read mode
-and returns an iterator function that
-works like @T{file:lines(@Cdots)} over the opened file.
-When the iterator function fails to read any value,
-it automatically closes the file.
-Besides the iterator function,
-@id{io.lines} returns three other values:
-two @nil values as placeholders,
-plus the created file handle.
-Therefore, when used in a generic @Rw{for} loop,
-the file is closed also if the loop is interrupted by an
-error or a @Rw{break}.
-
-The call @T{io.lines()} (with no file name) is equivalent
-to @T{io.input():lines("l")};
-that is, it iterates over the lines of the default input file.
-In this case, the iterator does not close the file when the loop ends.
-
-In case of errors opening the file,
-this function raises the error,
-instead of returning an error code.
-
-}
-
-@LibEntry{io.open (filename [, mode])|
-
-This function opens a file,
-in the mode specified in the string @id{mode}.
-In case of success,
-it returns a new file handle.
-
-The @id{mode} string can be any of the following:
-@description{
-@item{@St{r}| read mode (the default);}
-@item{@St{w}| write mode;}
-@item{@St{a}| append mode;}
-@item{@St{r+}| update mode, all previous data is preserved;}
-@item{@St{w+}| update mode, all previous data is erased;}
-@item{@St{a+}| append update mode, previous data is preserved,
-  writing is only allowed at the end of file.}
-}
-The @id{mode} string can also have a @Char{b} at the end,
-which is needed in some systems to open the file in binary mode.
-
-}
-
-@LibEntry{io.output ([file])|
-
-Similar to @Lid{io.input}, but operates on the default output file.
-
-}
-
-@LibEntry{io.popen (prog [, mode])|
-
-This function is system dependent and is not available
-on all platforms.
-
-Starts the program @id{prog} in a separate process and returns
-a file handle that you can use to read data from this program
-(if @id{mode} is @T{"r"}, the default)
-or to write data to this program
-(if @id{mode} is @T{"w"}).
-
-}
-
-@LibEntry{io.read (@Cdots)|
-
-Equivalent to @T{io.input():read(@Cdots)}.
-
-}
-
-@LibEntry{io.tmpfile ()|
-
-In case of success,
-returns a handle for a temporary file.
-This file is opened in update mode
-and it is automatically removed when the program ends.
-
-}
-
-@LibEntry{io.type (obj)|
-
-Checks whether @id{obj} is a valid file handle.
-Returns the string @T{"file"} if @id{obj} is an open file handle,
-@T{"closed file"} if @id{obj} is a closed file handle,
-or @fail if @id{obj} is not a file handle.
-
-}
-
-@LibEntry{io.write (@Cdots)|
-
-Equivalent to @T{io.output():write(@Cdots)}.
-
-
-}
-
-@LibEntry{file:close ()|
-
-Closes @id{file}.
-Note that files are automatically closed when
-their handles are garbage collected,
-but that takes an unpredictable amount of time to happen.
-
-When closing a file handle created with @Lid{io.popen},
-@Lid{file:close} returns the same values
-returned by @Lid{os.execute}.
-
-}
-
-@LibEntry{file:flush ()|
-
-Saves any written data to @id{file}.
-
-}
-
-@LibEntry{file:lines (@Cdots)|
-
-Returns an iterator function that,
-each time it is called,
-reads the file according to the given formats.
-When no format is given,
-uses @St{l} as a default.
-As an example, the construction
-@verbatim{
-for c in file:lines(1) do @rep{body} end
-}
-will iterate over all characters of the file,
-starting at the current position.
-Unlike @Lid{io.lines}, this function does not close the file
-when the loop ends.
-
-}
-
-@LibEntry{file:read (@Cdots)|
-
-Reads the file @id{file},
-according to the given formats, which specify what to read.
-For each format,
-the function returns a string or a number with the characters read,
-or @fail if it cannot read data with the specified format.
-(In this latter case,
-the function does not read subsequent formats.)
-When called without arguments,
-it uses a default format that reads the next line
-(see below).
-
-The available formats are
-@description{
-
-@item{@St{n}|
-reads a numeral and returns it as a float or an integer,
-following the lexical conventions of Lua.
-(The numeral may have leading whitespaces and a sign.)
-This format always reads the longest input sequence that
-is a valid prefix for a numeral;
-if that prefix does not form a valid numeral
-(e.g., an empty string, @St{0x}, or @St{3.4e-})
-or it is too long (more than 200 characters),
-it is discarded and the format returns @fail.
-}
-
-@item{@St{a}|
-reads the whole file, starting at the current position.
-On end of file, it returns the empty string;
-this format never fails.
-}
-
-@item{@St{l}|
-reads the next line skipping the end of line,
-returning @fail on end of file.
-This is the default format.
-}
-
-@item{@St{L}|
-reads the next line keeping the end-of-line character (if present),
-returning @fail on end of file.
-}
-
-@item{@emph{number}|
-reads a string with up to this number of bytes,
-returning @fail on end of file.
-If @id{number} is zero,
-it reads nothing and returns an empty string,
-or @fail on end of file.
-}
-
-}
-The formats @St{l} and @St{L} should be used only for text files.
-
-}
-
-@LibEntry{file:seek ([whence [, offset]])|
-
-Sets and gets the file position,
-measured from the beginning of the file,
-to the position given by @id{offset} plus a base
-specified by the string @id{whence}, as follows:
-@description{
-@item{@St{set}| base is position 0 (beginning of the file);}
-@item{@St{cur}| base is current position;}
-@item{@St{end}| base is end of file;}
-}
-In case of success, @id{seek} returns the final file position,
-measured in bytes from the beginning of the file.
-If @id{seek} fails, it returns @fail,
-plus a string describing the error.
-
-The default value for @id{whence} is @T{"cur"},
-and for @id{offset} is 0.
-Therefore, the call @T{file:seek()} returns the current
-file position, without changing it;
-the call @T{file:seek("set")} sets the position to the
-beginning of the file (and returns 0);
-and the call @T{file:seek("end")} sets the position to the
-end of the file, and returns its size.
-
-}
-
-@LibEntry{file:setvbuf (mode [, size])|
-
-Sets the buffering mode for a file.
-There are three available modes:
-@description{
-@item{@St{no}| no buffering.}
-@item{@St{full}| full buffering.}
-@item{@St{line}| line buffering.}
-}
-
-For the last two cases,
-@id{size} is a hint for the size of the buffer, in bytes.
-The default is an appropriate size.
-
-The specific behavior of each mode is non-portable;
-check the underlying @ANSI{setvbuf} on your platform for
-more details.
-
-}
-
-@LibEntry{file:write (@Cdots)|
-
-Writes the value of each of its arguments to @id{file}.
-The arguments must be strings or numbers.
-
-In case of success, this function returns @id{file}.
-Otherwise, it returns four values:
-@fail, the error message, the error code,
-and the number of bytes it was able to write.
-
-}
-
-}
-
 @sect2{oslib| @title{Operating System Facilities}
 
 This library is implemented through table @defid{os}.
@@ -8423,10 +8077,6 @@ to avoid security risks.
 in the time between getting the name and creating the file.)
 You still have to open the file to use it
 and to remove it (even if you do not use it).
-
-When possible,
-you may prefer to use @Lid{io.tmpfile},
-which automatically removes the file when the program ends.
 
 }
 

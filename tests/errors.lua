@@ -251,7 +251,6 @@ checkmessage("local a = setmetatable({}, {__index = 10}).x",
 
 -- numeric for loops
 checkmessage("for i = {}, 10 do end", "table")
-checkmessage("for i = io.stdin, 10 do end", "FILE")
 checkmessage("for i = {}, 10 do end", "initial value")
 checkmessage("for i = 1, 'x', 10 do end", "string")
 checkmessage("for i = 1, {}, 10 do end", "limit")
@@ -269,15 +268,11 @@ checkmessage([[
 _G.D = nil
 
 do   -- named objects (field '__name')
-  checkmessage("math.sin(io.input())", "(number expected, got FILE*)")
   _G.XX = setmetatable({}, {__name = "My Type"})
   assert(string.find(tostring(XX), "^My Type"))
-  checkmessage("io.input(XX)", "(FILE* expected, got My Type)")
   checkmessage("return XX + 1", "on a My Type value")
-  checkmessage("return ~io.stdin", "on a FILE* value")
   checkmessage("return XX < XX", "two My Type values")
   checkmessage("return {} < XX", "table with My Type")
-  checkmessage("return XX < io.stdin", "My Type with FILE*")
   _G.XX = nil
 
   if T then   -- extra tests for 'luaL_tolstring'
@@ -298,7 +293,7 @@ do   -- named objects (field '__name')
 end
 
 -- global functions
-checkmessage("(io.write or print){}", "io.write")
+checkmessage("(math.sin or print){}", "math.sin")
 checkmessage("(collectgarbage or print){}", "collectgarbage")
 
 -- errors in functions without debug info
@@ -365,7 +360,6 @@ checkmessage([[x = print .. "a"]], "concatenate")
 checkmessage([[x = "a" .. false]], "concatenate")
 checkmessage([[x = {} .. 2]], "concatenate")
 
-checkmessage("getmetatable(io.stdin).__gc()", "no value")
 
 checkmessage([[
 local Var

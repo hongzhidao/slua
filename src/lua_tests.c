@@ -10,7 +10,6 @@
 #include "lua_prefix.h"
 
 
-#include <errno.h>
 #include <limits.h>
 #include <setjmp.h>
 #include <stdio.h>
@@ -2079,47 +2078,6 @@ static int sethook (lua_State *L) {
 }
 
 
-#if !defined(LUA_USE_POSIX)
-
-#define nonblock	NULL
-
-#else
-
-#include <unistd.h>
-#include <fcntl.h>
-
-static int nonblock (lua_State *L) {
-  FILE *f = cast(luaL_Stream*, luaL_checkudata(L, 1, LUA_FILEHANDLE))->f;
-  int fd = fileno(f);
-  int flags = fcntl(fd, F_GETFL, 0);
-  flags |= O_NONBLOCK;
-  fcntl(fd, F_SETFL, flags);
-  return 0;
-}
-#endif
-
-
-static int aux_closeerror (lua_State *L) {
-  errno = EDOM;  /* an arbitrary error defined in ISO C */
-  return luaL_fileresult(L, 0, "fake file");
-}
-
-/*
-** Change a file handle so that it raises an error when closed. When called
-** with no arguments, return the error message that will be given.
-*/
-static int closeerror (lua_State *L) {
-  if (lua_isnone(L, 1))
-    lua_pushstring(L, strerror(EDOM));
-  else {
-    luaL_Stream *stream = cast(luaL_Stream*,
-                                 luaL_checkudata(L, 1, LUA_FILEHANDLE));
-    stream->closef = aux_closeerror;
-    lua_settop(L, 1);
-  }
-  return 1;
-}
-
 /* }====================================================== */
 
 
@@ -2175,8 +2133,6 @@ static const struct luaL_Reg tests_funcs[] = {
   {"upvalue", upvalue},
   {"externKstr", externKstr},
   {"externstr", externstr},
-  {"nonblock", nonblock},
-  {"closeerror", closeerror},
   {NULL, NULL}
 };
 

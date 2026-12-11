@@ -447,9 +447,10 @@ assert(not debug.gethook())
 
 
 -- minimal tests for setuservalue/getuservalue
-do
-  assert(not debug.setuservalue(io.stdin, 10))
-  local a, b = debug.getuservalue(io.stdin, 10)
+if T then
+  local u = T.newuserdata(0, 0)
+  assert(not debug.setuservalue(u, 10))
+  local a, b = debug.getuservalue(u, 10)
   assert(a == nil and not b)
 end
 

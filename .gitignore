@@ -10,6 +10,7 @@ manual/manual.html
 tests/time.txt
 tests/time-debug.txt
 
+tests/runner
 tests/async
 
 temp

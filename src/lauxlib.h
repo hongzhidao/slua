@@ -10,7 +10,6 @@
 
 
 #include <stddef.h>
-#include <stdio.h>
 
 #include "luaconf.h"
 #include "lua.h"
@@ -102,7 +101,6 @@ LUALIB_API void (luaL_openlibs) (lua_State *L);
 /* Built-in library initializers used by luaL_openlibs. */
 LUAI_FUNC int luaopen_base (lua_State *L);
 LUAI_FUNC int luaopen_debug (lua_State *L);
-LUAI_FUNC int luaopen_io (lua_State *L);
 LUAI_FUNC int luaopen_math (lua_State *L);
 LUAI_FUNC int luaopen_os (lua_State *L);
 LUAI_FUNC int luaopen_string (lua_State *L);
@@ -223,29 +221,6 @@ LUALIB_API char *(luaL_buffinitsize) (lua_State *L, luaL_Buffer *B, size_t sz);
 
 /* }====================================================== */
 
-
-
-/*
-** {======================================================
-** File handles for IO library
-** =======================================================
-*/
-
-/*
-** A file handle is a userdata with metatable 'LUA_FILEHANDLE' and
-** initial structure 'luaL_Stream' (it may contain other fields
-** after that initial structure).
-*/
-
-#define LUA_FILEHANDLE          "FILE*"
-
-
-typedef struct luaL_Stream {
-  FILE *f;  /* stream (NULL for incompletely created streams) */
-  lua_CFunction closef;  /* to close stream (NULL for closed streams) */
-} luaL_Stream;
-
-/* }====================================================== */
 
 
 /*

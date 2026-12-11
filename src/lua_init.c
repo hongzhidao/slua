@@ -21,7 +21,6 @@
 
 static const luaL_Reg stdlibs[] = {
   {"debug", luaopen_debug},
-  {"io", luaopen_io},
   {"math", luaopen_math},
   {"os", luaopen_os},
   {"string", luaopen_string},
