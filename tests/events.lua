@@ -380,14 +380,13 @@ assert(x.val == "0abcdefg")
 
 
 ;(function ()
-  // bug since 5.4.1 (test needs T)
-  local mt = setmetatable({__newindex={}}, {__mode='v'})
-  local t = setmetatable({}, mt)
+  // The metatable keeps the __newindex target alive during emergency GC.
+  local t = setmetatable({}, {__newindex = {}})
 
   if T then T.allocfailnext() end
 
-  // seg. fault
   for i=1, 10 do t[i] = 1 end
+  assert(getmetatable(t).__newindex[10] == 1)
 end)()
 
 

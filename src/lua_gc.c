@@ -9,8 +9,6 @@
 
 #include "lua_prefix.h"
 
-#include <string.h>
-
 
 #include "lua.h"
 
@@ -63,12 +61,6 @@
 #define valiswhite(x)   (iscollectable(x) && iswhite(gcvalue(x)))
 
 #define keyiswhite(n)   (keyiscollectable(n) && iswhite(gckey(n)))
-
-
-/*
-** Protected access to objects in values
-*/
-#define gcvalueN(o)     (iscollectable(o) ? gcvalue(o) : NULL)
 
 
 /*
@@ -224,23 +216,6 @@ static void clearkey (Node *n) {
 
 
 /*
-** tells whether a key or value can be cleared from a weak
-** table. Non-collectable objects are never removed from weak
-** tables. Strings behave as 'values', so are never removed too. for
-** other objects: if really collected, cannot keep them; for objects
-** being finalized, keep them in keys, but not in values
-*/
-static int iscleared (lua_State *L, const GCObject *o) {
-  if (o == NULL) return 0;  /* non-collectable value */
-  else if (novariant(o->tt) == LUA_TSTRING) {
-    markobject(L, o);  /* strings are 'values', so are never weak */
-    return 0;
-  }
-  else return iswhite(o);
-}
-
-
-/*
 ** Barrier that moves collector forward, that is, marks the white object
 ** 'v' being pointed by the black object 'o'.  In the generational
 ** mode, 'v' must also become old, if 'o' is old; however, it cannot
@@ -392,7 +367,6 @@ static void markbeingfnz (lua_State *L) {
 
 static void cleargraylists (GC *gc) {
   gc->gray = gc->grayagain = NULL;
-  gc->weak = gc->allweak = gc->ephemeron = NULL;
 }
 
 
@@ -441,107 +415,14 @@ static void genlink (GC *gc, GCObject *o) {
 }
 
 
-/*
-** Traverse a table with weak values and link it to proper list. During
-** propagate phase, keep it in 'grayagain' list, to be revisited in the
-** atomic phase. In the atomic phase, if table has any white value,
-** put it in 'weak' list, to be cleared; otherwise, call 'genlink'
-** to check table age in generational mode.
-*/
-static void traverseweakvalue (lua_State *L, Table *h) {
-  GC *gc = &L->gc;
+static l_mem traversetable (lua_State *L, Table *h) {
   Node *n, *limit = gnodelast(h);
-  /* if there is array part, assume it may have white values (it is not
-     worth traversing it now just to check) */
-  int hasclears = (h->asize > 0);
-  for (n = gnode(h, 0); n < limit; n++) {  /* traverse hash part */
-    if (isempty(gval(n)))  /* entry is empty? */
-      clearkey(n);  /* clear its key */
-    else {
-      lua_assert(!keyisnil(n));
-      markkey(L, n);
-      if (!hasclears && iscleared(L, gcvalueN(gval(n))))  /* a white value? */
-        hasclears = 1;  /* table will have to be cleared */
-    }
-  }
-  if (gc->state == GCSpropagate)
-    linkgclist(h, gc->grayagain);  /* must retraverse it in atomic phase */
-  else if (hasclears)
-      linkgclist(h, gc->weak);  /* has to be cleared later */
-  else
-    genlink(gc, obj2gco(h));
-}
-
-
-/*
-** Traverse the array part of a table.
-*/
-static int traversearray (lua_State *L, Table *h) {
-  unsigned asize = h->asize;
-  int marked = 0;  /* true if some object is marked in this traversal */
   unsigned i;
-  for (i = 0; i < asize; i++) {
+  markobjectN(L, h->metatable);
+  for (i = 0; i < h->asize; i++) {
     GCObject *o = gcvalarr(h, i);
-    if (o != NULL && iswhite(o)) {
-      marked = 1;
-      reallymarkobject(L, o);
-    }
+    markobjectN(L, o);
   }
-  return marked;
-}
-
-
-/*
-** Traverse an ephemeron table and link it to proper list. Returns true
-** iff any object was marked during this traversal (which implies that
-** convergence has to continue). During propagation phase, keep table
-** in 'grayagain' list, to be visited again in the atomic phase. In
-** the atomic phase, if table has any white->white entry, it has to
-** be revisited during ephemeron convergence (as that key may turn
-** black). Otherwise, if it has any white key, table has to be cleared
-** (in the atomic phase). In generational mode, some tables
-** must be kept in some gray list for post-processing; this is done
-** by 'genlink'.
-*/
-static int traverseephemeron (lua_State *L, Table *h, int inv) {
-  GC *gc = &L->gc;
-  int hasclears = 0;  /* true if table has white keys */
-  int hasww = 0;  /* true if table has entry "white-key -> white-value" */
-  unsigned int i;
-  unsigned int nsize = sizenode(h);
-  int marked = traversearray(L, h);  /* traverse array part */
-  /* traverse hash part; if 'inv', traverse descending
-     (see 'convergeephemerons') */
-  for (i = 0; i < nsize; i++) {
-    Node *n = inv ? gnode(h, nsize - 1 - i) : gnode(h, i);
-    if (isempty(gval(n)))  /* entry is empty? */
-      clearkey(n);  /* clear its key */
-    else if (iscleared(L, gckeyN(n))) {  /* key is not marked (yet)? */
-      hasclears = 1;  /* table must be cleared */
-      if (valiswhite(gval(n)))  /* value not marked yet? */
-        hasww = 1;  /* white-white entry */
-    }
-    else if (valiswhite(gval(n))) {  /* value not marked yet? */
-      marked = 1;
-      reallymarkobject(L, gcvalue(gval(n)));  /* mark it now */
-    }
-  }
-  /* link table into proper list */
-  if (gc->state == GCSpropagate)
-    linkgclist(h, gc->grayagain);  /* must retraverse it in atomic phase */
-  else if (hasww)  /* table has white->white entries? */
-    linkgclist(h, gc->ephemeron);  /* have to propagate again */
-  else if (hasclears)  /* table has white keys? */
-    linkgclist(h, gc->allweak);  /* may have to clean white keys */
-  else
-    genlink(gc, obj2gco(h));  /* check whether collector still needs to see it */
-  return marked;
-}
-
-
-static void traversestrongtable (lua_State *L, Table *h) {
-  Node *n, *limit = gnodelast(h);
-  traversearray(L, h);
   for (n = gnode(h, 0); n < limit; n++) {  /* traverse hash part */
     if (isempty(gval(n)))  /* entry is empty? */
       clearkey(n);  /* clear its key */
@@ -552,44 +433,6 @@ static void traversestrongtable (lua_State *L, Table *h) {
     }
   }
   genlink(&L->gc, obj2gco(h));
-}
-
-
-/*
-** (result & 1) iff weak values; (result & 2) iff weak keys.
-*/
-static int getmode (lua_State *L, Table *h) {
-  const TValue *mode = fasttm(L, h->metatable, TM_MODE);
-  if (mode == NULL || !ttisstring(mode))
-    return 0;  /* ignore non-string modes */
-  else {
-    const char *smode = getstr(tsvalue(mode));
-    const char *weakkey = strchr(smode, 'k');
-    const char *weakvalue = strchr(smode, 'v');
-    return ((weakkey != NULL) << 1) | (weakvalue != NULL);
-  }
-}
-
-
-static l_mem traversetable (lua_State *L, Table *h) {
-  markobjectN(L, h->metatable);
-  switch (getmode(L, h)) {
-    case 0:  /* not weak */
-      traversestrongtable(L, h);
-      break;
-    case 1:  /* weak values */
-      traverseweakvalue(L, h);
-      break;
-    case 2:  /* weak keys */
-      traverseephemeron(L, h, 0);
-      break;
-    case 3:  /* all weak; nothing to traverse */
-      if (L->gc.state == GCSpropagate)
-        linkgclist(h, L->gc.grayagain);  /* must visit again its metatable */
-      else
-        linkgclist(h, L->gc.allweak);  /* must clear collected entries */
-      break;
-  }
   return cast(l_mem, 1 + 2*sizenode(h) + h->asize);
 }
 
@@ -700,33 +543,6 @@ static void propagateall (lua_State *L) {
 }
 
 
-/*
-** Traverse all ephemeron tables propagating marks from keys to values.
-** Repeat until it converges, that is, nothing new is marked. 'dir'
-** inverts the direction of the traversals, trying to speed up
-** convergence on chains in the same table.
-*/
-static void convergeephemerons (lua_State *L) {
-  int changed;
-  int dir = 0;
-  do {
-    GCObject *w;
-    GCObject *next = L->gc.ephemeron;  /* get ephemeron list */
-    L->gc.ephemeron = NULL;  /* tables may return to this list when traversed */
-    changed = 0;
-    while ((w = next) != NULL) {  /* for each ephemeron table */
-      Table *h = gco2t(w);
-      next = h->gclist;  /* list is rebuilt during loop */
-      nw2black(h);  /* out of the list (for now) */
-      if (traverseephemeron(L, h, dir)) {  /* marked some value? */
-        propagateall(L);  /* propagate changes */
-        changed = 1;  /* will have to revisit all ephemeron tables */
-      }
-    }
-    dir = !dir;  /* invert direction next time */
-  } while (changed);  /* repeat until no more changes */
-}
-
 /* }====================================================== */
 
 
@@ -735,49 +551,6 @@ static void convergeephemerons (lua_State *L) {
 ** Sweep Functions
 ** =======================================================
 */
-
-
-/*
-** clear entries with unmarked keys from all weaktables in list 'l'
-*/
-static void clearbykeys (lua_State *L, GCObject *l) {
-  for (; l; l = gco2t(l)->gclist) {
-    Table *h = gco2t(l);
-    Node *limit = gnodelast(h);
-    Node *n;
-    for (n = gnode(h, 0); n < limit; n++) {
-      if (iscleared(L, gckeyN(n)))  /* unmarked key? */
-        setempty(gval(n));  /* remove entry */
-      if (isempty(gval(n)))  /* is entry empty? */
-        clearkey(n);  /* clear its key */
-    }
-  }
-}
-
-
-/*
-** clear entries with unmarked values from all weaktables in list 'l' up
-** to element 'f'
-*/
-static void clearbyvalues (lua_State *L, GCObject *l, GCObject *f) {
-  for (; l != f; l = gco2t(l)->gclist) {
-    Table *h = gco2t(l);
-    Node *n, *limit = gnodelast(h);
-    unsigned int i;
-    unsigned int asize = h->asize;
-    for (i = 0; i < asize; i++) {
-      GCObject *o = gcvalarr(h, i);
-      if (iscleared(L, o))  /* value was collected? */
-        *getArrTag(h, i) = LUA_VEMPTY;  /* remove entry */
-    }
-    for (n = gnode(h, 0); n < limit; n++) {
-      if (iscleared(L, gcvalueN(gval(n))))  /* unmarked value? */
-        setempty(gval(n));  /* remove entry */
-      if (isempty(gval(n)))  /* is entry empty? */
-        clearkey(n);  /* clear its key */
-    }
-  }
-}
 
 
 static void freeupval (lua_State *L, UpVal *uv) {
@@ -1156,9 +929,7 @@ static GCObject **sweepgen (lua_State *L, GCObject **p,
 
 
 /*
-** Correct a list of gray objects. Return a pointer to the last element
-** left on the list, so that we can link another list to the end of
-** this one.
+** Correct the grayagain list after sweeping.
 ** Because this correction is done after sweeping, young objects might
 ** be turned white and still be in the list. They are only removed.
 ** 'TOUCHED1' objects are advanced to 'TOUCHED2' and remain on the list;
@@ -1166,7 +937,7 @@ static GCObject **sweepgen (lua_State *L, GCObject **p,
 ** anything else become regular old, are marked black, and are removed
 ** from the list.
 */
-static GCObject **correctgraylist (GCObject **p) {
+static void correctgraylist (GCObject **p) {
   GCObject *curr;
   while ((curr = *p) != NULL) {
     GCObject **next = getgclist(curr);
@@ -1192,21 +963,6 @@ static GCObject **correctgraylist (GCObject **p) {
     remove: *p = *next; continue;
     remain: p = next; continue;
   }
-  return p;
-}
-
-
-/*
-** Correct all gray lists, coalescing them into 'grayagain'.
-*/
-static void correctgraylists (GC *gc) {
-  GCObject **list = correctgraylist(&gc->grayagain);
-  *list = gc->weak; gc->weak = NULL;
-  list = correctgraylist(list);
-  *list = gc->allweak; gc->allweak = NULL;
-  list = correctgraylist(list);
-  *list = gc->ephemeron; gc->ephemeron = NULL;
-  correctgraylist(list);
 }
 
 
@@ -1233,7 +989,7 @@ static void markold (lua_State *L, GCObject *from, GCObject *to) {
 */
 static void finishgencycle (lua_State *L) {
   GC *gc = &L->gc;
-  correctgraylists(gc);
+  correctgraylist(&gc->grayagain);
   checkSizes(L);
   gc->state = GCSpropagate;  /* skip restart */
   if (gc->tobefnz != NULL && !gc->emergency && lua_do_checkminstack(L))
@@ -1366,9 +1122,8 @@ static void setminordebt (GC *gc) {
 
 /*
 ** Enter generational mode. Must go until the end of an atomic cycle
-** to ensure that all objects are correctly marked and weak tables
-** are cleared. Then, turn all objects into old and finishes the
-** collection.
+** to ensure that all objects are correctly marked. Then turn all
+** surviving objects old and finish the collection.
 */
 static void entergen (lua_State *L) {
   lua_gc_runtilstate(L, GCSpause, 1);  /* prepare to start a new cycle */
@@ -1488,10 +1243,8 @@ void lua_gc_freeallobjects (lua_State *L) {
 
 static void atomic (lua_State *L) {
   GC *gc = &L->gc;
-  GCObject *origweak, *origall;
   GCObject *grayagain = gc->grayagain;  /* save original list */
   gc->grayagain = NULL;
-  lua_assert(gc->ephemeron == NULL && gc->weak == NULL);
   lua_assert(!iswhite(L));
   gc->state = GCSatomic;
   /* registry and global metatables may be changed by API */
@@ -1500,23 +1253,9 @@ static void atomic (lua_State *L) {
   propagateall(L);  /* empties 'gray' list */
   gc->gray = grayagain;
   propagateall(L);  /* traverse 'grayagain' list */
-  convergeephemerons(L);
-  /* at this point, all strongly accessible objects are marked. */
-  /* Clear values from weak tables, before checking finalizers */
-  clearbyvalues(L, gc->weak, NULL);
-  clearbyvalues(L, gc->allweak, NULL);
-  origweak = gc->weak; origall = gc->allweak;
   separatetobefnz(gc, 0);  /* separate objects to be finalized */
   markbeingfnz(L);  /* mark objects that will be finalized */
   propagateall(L);  /* remark, to propagate 'resurrection' */
-  convergeephemerons(L);
-  /* at this point, all resurrected objects are marked. */
-  /* remove dead objects from weak tables */
-  clearbykeys(L, gc->ephemeron);  /* clear keys from all ephemeron */
-  clearbykeys(L, gc->allweak);  /* clear keys from all 'allweak' */
-  /* clear values from resurrected weak tables */
-  clearbyvalues(L, gc->weak, origweak);
-  clearbyvalues(L, gc->allweak, origall);
   lua_string_clearcache(L);
   gc->currentwhite = cast_byte(otherwhite(gc));  /* flip current white */
   lua_assert(gc->gray == NULL);
@@ -1548,8 +1287,7 @@ static void sweepstep (lua_State *L, lu_byte nextstate, GCObject **nextlist,
 ** object.) When 'fast' is true, 'singlestep' tries to finish a state
 ** "as fast as possible". In particular, it skips the propagation
 ** phase and leaves all objects to be traversed by the atomic phase:
-** That avoids traversing twice some objects, such as the stack and
-** weak tables.
+** That avoids traversing twice some objects, such as the execution stack.
 */
 
 #define step2pause	-3  /* finished collection; entered pause state */

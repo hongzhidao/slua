@@ -595,8 +595,7 @@ This is the only metamethod that allows multiple results.
 
 In addition to the previous list,
 the interpreter also respects the following keys in metatables:
-@idx{__gc} @see{finalizers},
-@idx{__mode} @see{weak-table},
+@idx{__gc} @see{finalizers}
 and @idx{__name}.
 (The entry @idx{__name},
 when it contains a string,
@@ -657,6 +656,9 @@ Because Lua has no knowledge about @N{C code},
 it never collects objects accessible through the stack, the registry
 @see{registry}, or the global environment @see{globalenv}.
 
+A reachable table keeps its metatable and all its keys and values alive.
+This includes keys whose value is @nil. A field named @id{__mode}
+in the metatable does not change this behavior.
 
 The garbage collector (GC) in Lua can work in two modes:
 incremental and generational.
@@ -836,70 +838,6 @@ its associated resource.
 
 Any error while running a finalizer generates a warning;
 the error is not propagated.
-
-}
-
-@sect3{weak-table| @title{Weak Tables}
-
-A @def{weak table} is a table whose elements are
-@def{weak references}.
-A weak reference is ignored by the garbage collector.
-In other words,
-if the only references to an object are weak references,
-then the garbage collector will collect that object.
-
-A weak table can have weak keys, weak values, or both.
-A table with weak values allows the collection of its values,
-but prevents the collection of its keys.
-A table with both weak keys and weak values allows the collection of
-both keys and values.
-In any case, if either the key or the value is collected,
-the whole pair is removed from the table.
-The weakness of a table is controlled by the
-@idx{__mode} field of its metatable.
-This metavalue, if present, must be one of the following strings:
-@St{k}, for a table with weak keys;
-@St{v}, for a table with weak values;
-or @St{kv}, for a table with both weak keys and values.
-
-A table with weak keys and strong values
-is also called an @def{ephemeron table}.
-In an ephemeron table,
-a value is considered reachable only if its key is reachable.
-In particular,
-if the only reference to a key comes through its value,
-the pair is removed.
-
-Any change in the weakness of a table may take effect only
-at the next collect cycle.
-In particular, if you change the weakness to a stronger mode,
-Lua may still collect some items from that table
-before the change takes effect.
-
-Only objects that have an explicit construction
-are removed from weak tables.
-Values such as @nil, numbers, and @x{light @N{C functions}}
-are not subject to garbage collection,
-and therefore are not removed from weak tables
-(unless their associated values are collected).
-Although strings are subject to garbage collection,
-they do not have an explicit construction and
-their equality is by value;
-they behave more like values than like objects.
-Therefore, they are not removed from weak tables.
-
-Resurrected objects
-(that is, objects being finalized
-and objects accessible only through objects being finalized)
-have a special behavior in weak tables.
-They are removed from weak values before running their finalizers,
-but are removed from weak keys only in the next collection
-after running their finalizers, when such objects are actually freed.
-This behavior allows the finalizer to access properties
-associated with the object through weak tables.
-
-If a weak table is among the resurrected objects in a collection cycle,
-it may not be properly cleared until the next cycle.
 
 }
 

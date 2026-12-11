@@ -617,9 +617,6 @@ static l_mem checkgrays (GC *gc) {
   if (!keepinvariant(gc)) return total;
   total += checkgraylist(gc, gc->gray);
   total += checkgraylist(gc, gc->grayagain);
-  total += checkgraylist(gc, gc->weak);
-  total += checkgraylist(gc, gc->allweak);
-  total += checkgraylist(gc, gc->ephemeron);
   return total;
 }
 

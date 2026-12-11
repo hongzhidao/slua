@@ -127,14 +127,11 @@ end)()
 end)()
 
 ;(function ()  // Rehashing and collection must retain keys with nil values.
-  local t = {[{}]=nil}
+  local t = {[{}]=nil, x=nil}
   for i = 100, 1, -1 do rawset(t, i, nil) end
   collectgarbage()
-  assert(countentries(t) == 101 and #t == 100)
+  assert(countentries(t) == 102 and #t == 100 and table.has(t, 'x'))
   for k,v in pairs(t) do assert(v == nil and table.has(t, k)) end
-  local weak = setmetatable({[{}]=nil, [1]=nil, x=nil}, {__mode='kv'})
-  collectgarbage()
-  assert(countentries(weak) == 2 and table.has(weak, 1) and table.has(weak, 'x'))
 end)()
 
 local x = 0

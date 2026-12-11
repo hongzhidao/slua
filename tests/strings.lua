@@ -543,12 +543,11 @@ local function checkexternalstrings ()
   assert(e .. "x" == "x" and "x" .. e == "x")
   assert(e .. e == "" and #e == 0)
 
-  // external string as mode in weak table
-  local t = setmetatable({}, {__mode = T.externstr("kv")})
-  t[{}] = {}
-  assert(next(t))
+  // An external string is a strong field name, just like an interned one.
+  local t = {}
+  t[T.externstr("field")] = {}
   collectgarbage()
-  assert(next(t) == nil)
+  assert(t.field ~= nil)
 end
 if not T then
   (Message or print)('\n >>> testC not active: skipping external strings tests <<<\n')

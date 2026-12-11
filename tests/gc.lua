@@ -123,7 +123,7 @@ local function GC2 ()
   assert(b[1] == 34)   // 'u' was collected, but 'b' was not
 end
 
-local function GC()  GC1(); GC2() end
+GC1(); GC2()
 
 
 ;(function ()
@@ -243,147 +243,42 @@ for i=1,lim do a[i] = i end
 for i=1,lim do assert(a[i] == i) end
 
 
-print('weak tables')
-a = {}; setmetatable(a, {__mode = 'k'});
-// fill a with some `collectable' indices
-for i=1,lim do a[{}] = i end
-// and some non-collectable ones
-for i=1,lim do a[i] = i end
-local s
-for i=1,lim do s=string.rep('@', i); a[s] = s..'#' end
-collectgarbage()
-local i = 0
-for k,v in pairs(a) do assert(k==v or k..'#'==v); i=i+1 end
-assert(i == 2*lim)
-
-a = {}; setmetatable(a, {__mode = 'v'});
-a[1] = string.rep('b', 21)
-collectgarbage()
-assert(a[1])   // strings are *values*
-a[1] = nil
-// fill a with some `collectable' values (in both parts of the table)
-for i=1,lim do a[i] = {} end
-for i=1,lim do a[i..'x'] = {} end
-// and some non-collectable ones
-local function addself(t, key) t[key] = key end
-for i=1,lim do addself(a, {}) end
-for i=1,lim do a[i+lim]=i..'x' end
-collectgarbage()
-local i = 0
-for k,v in pairs(a) do assert(k==v or k-lim..'x' == v); i=i+1 end
-assert(i == 2*lim)
-
-a = {}; setmetatable(a, {__mode = 'kv'});
-local x, y, z = {}, {}, {}
-// keep only some items
-a[1], a[2], a[3] = x, y, z
-a[string.rep('$', 11)] = string.rep('$', 11)
-// fill a with some `collectable' values
-for i=4,lim do a[i] = {} end
-for i=1,lim do a[{}] = i end
-for i=1,lim do addself(a, {}) end
-collectgarbage()
-assert(next(a) ~= nil)
-local i = 0
-for k,v in pairs(a) do
-  assert((k == 1 and v == x) or
-         (k == 2 and v == y) or
-         (k == 3 and v == z) or k==v);
-  i = i+1
-end
-assert(i == 4)
-x,y,z=nil
-collectgarbage()
-assert(next(a) == string.rep('$', 11))
-
-;(function ()   // invalid mode
-  local a = setmetatable({}, {__mode = 34})
+// __mode is an ordinary field. Even a nil-valued entry retains its key.
+local function checkstrongrefs (mode)
+  local finalized = 0
+  local mt = {__gc = function () finalized = finalized + 1 end}
+  local t = setmetatable({}, {__mode = mode})
+  t[setmetatable({}, mt)] = nil
+  t[1] = setmetatable({owner = t}, mt)
+  t.field = setmetatable({}, mt)
   collectgarbage()
-end)()
-
-
-local function checkweaktable ()   // bug since 5.3: all-weak tables are not being revisited
-  T.gcstate("propagate")
-  local t = setmetatable({}, {__mode = "kv"})
-  T.gcstate("enteratomic")   // 't' was visited
-  setmetatable(t, {__mode = "kv"})
-  T.gcstate("pause")  // its new metatable is not being visited
-  assert(getmetatable(t).__mode == "kv")
+  assert(finalized == 0 and getmetatable(t).__mode == mode)
+  assert(t[1].owner == t and getmetatable(t.field) == mt)
+  for k,v in pairs(t) do
+    if type(k) == 'table' then assert(v == nil and table.delete(t, k)) end
+  end
+  collectgarbage()
+  assert(finalized == 1)
+  t = nil
+  collectgarbage()
+  assert(finalized == 3)
 end
-if T then checkweaktable() end
-
-
-// 'bug' in 5.1
-a = {}
-local t = {x = 10}
-local C = setmetatable({key = t}, {__mode = 'v'})
-local C1 = setmetatable({[t] = 1}, {__mode = 'k'})
-a.x = t  // this should not prevent 't' from being removed from
-         // weak table 'C' by the time 'a' is finalized
-
-setmetatable(a, {__gc = function (u)
-                          assert(C.key == nil)
-                          assert(type(next(C1)) == 'table')
-                          end})
-
-a, t = nil
-collectgarbage()
-collectgarbage()
-assert(next(C) == nil and next(C1) == nil)
-C, C1 = nil
-
-
-// ephemerons
-local mt = {__mode = 'k'}
-a = {{10},{20},{30},{40}}; setmetatable(a, mt)
-x = nil
-local n
-for i = 1, 100 do n = {}; a[n] = {k = {x}}; x = n end
-GC()
-n = x
-local i = 0
-while n do n = a[n].k[1]; i = i + 1 end
-assert(i == 100)
-x = nil
-GC()
-for i = 1, 4 do assert(a[i][1] == i * 10); table.delete(a, i) end
-assert(next(a) == nil)
-
-local K = {}
-a[K] = {}
-for i=1,10 do a[K][i] = {}; a[a[K][i]] = setmetatable({}, mt) end
-x = nil
-local k = 1
-local n, nk
-for j = 1,100 do
-  n = {}; nk = k%10 + 1
-  a[a[K][nk]][n] = {x, k = k}; x = n; k = nk
-end
-GC()
-local n = x
-local i = 0
-local t
-while n do t = a[a[K][k]][n]; n = t[1]; k = t.k; i = i + 1 end
-assert(i == 100)
-K = nil
-GC()
-// assert(next(a) == nil)
-
+for _, mode in ipairs{'k', 'v', 'kv'} do checkstrongrefs(mode) end
 
 // testing errors during GC
 local function checkfinalizererrors ()
   collectgarbage("stop")   // stop collection
   local u = {}
-  local s = {}; setmetatable(s, {__mode = 'k'})
+  local s = {}
   setmetatable(u, {__gc = function (o)
-    local i = s[o]
+    local i = o.index
     s[i] = true
     assert(not s[i - 1])   // check proper finalization order
     if i == 8 then error("@expected@") end   // error during GC
   end})
 
   for i = 6, 10 do
-    s[setmetatable({}, getmetatable(u))] = i
+    setmetatable({index = i}, getmetatable(u))
   end
 
   warn("@on"); warn("@store")
@@ -393,7 +288,7 @@ local function checkfinalizererrors ()
   for i = 8, 10 do assert(s[i]) end
 
   for i = 1, 5 do
-    s[setmetatable({}, getmetatable(u))] = i
+    setmetatable({index = i}, getmetatable(u))
   end
 
   collectgarbage()
@@ -416,31 +311,16 @@ local function checkuserdata ()
   collectgarbage("stop")   // stop collection
   local u = newproxy(nil)
   T.setmetatable(u, {__gc = true})
-  local s = 0
-  local a = {[u] = 0}; setmetatable(a, {__mode = 'vk'})
-  for i=1,10 do a[newproxy(u)] = i end
-  for k in pairs(a) do assert(getmetatable(k) == getmetatable(u)) end
-  local a1 = {}; for k,v in pairs(a) do a1[k] = v end
-  for k,v in pairs(a1) do a[v] = k end
-  for i =1,10 do assert(a[i]) end
-  getmetatable(u).a = a1
-  getmetatable(u).u = u
-  ;(function ()
-    local u = u
-    getmetatable(u).__gc = function (o)
-      assert(a[o] == 10-s)
-      assert(a[10-s] == nil) // udata already removed from weak table
-      assert(getmetatable(o) == getmetatable(u))
-    assert(getmetatable(o).a[o] == 10-s)
-      s=s+1
-    end
-  end)()
-  a1, u = nil
-  assert(next(a) ~= nil)
+  local finalized = 0
+  local mt = getmetatable(u)
+  mt.__gc = function (o)
+    assert(getmetatable(o) == mt)
+    finalized = finalized + 1
+  end
+  for i = 1, 10 do newproxy(u) end
+  u = nil
   collectgarbage()
-  assert(s==11)
-  collectgarbage()
-  assert(next(a) == nil)  // finalized keys are removed in two cycles
+  assert(finalized == 11)
 end
 if not T then
   (Message or print)('\n >>> testC not active: skipping userdata GC tests <<<\n')
@@ -450,42 +330,25 @@ else
 end
 
 
-// __gc x weak tables
+// The metatable keeps its finalizer and the finalizer's data alive.
 local u = setmetatable({}, {__gc = true})
-// __gc metamethod should be collected before running
-setmetatable(getmetatable(u), {__mode = "v"})
 local called = false
-getmetatable(u).__gc = function () called = true end
+getmetatable(u).data = {value = 10}
+getmetatable(u).__gc = function (o) called = getmetatable(o).data.value end
 u = nil
 collectgarbage()
-assert(not called)
+assert(called == 10)
 
-local u = setmetatable({}, {__gc = true})
-local m = getmetatable(u)
-m.x = {[{0}] = 1; [0] = {1}}; setmetatable(m.x, {__mode = "kv"});
-m.__gc = function (o)
-  assert(next(getmetatable(o).x) == nil)
-  m = 10
-end
-u, m = nil
-collectgarbage()
-assert(m==10)
-
-;(function ()   // tests for string keys in weak tables
-  collectgarbage(); collectgarbage()
-  local a = setmetatable({}, {__mode = "kv"})
+;(function ()   // A deleted hash entry must not retain its string key.
+  local a = {}
   // Concatenation makes a VM-owned key (string.rep may use external storage).
   a["a" .. string.rep("a", 2^22 - 1)] = 25   // long string key -> number value
-  a[string.rep("b", 2^22)] = {}   // long string key -> collectable value
-  a[{}] = 14                     // collectable key
   collectgarbage()
-  local k, v = next(a)   // string key with number value preserved
+  local k, v = next(a)
   assert(k == string.rep("a", 2^22) and v == 25)
-  assert(next(a, k) == nil)  // everything else cleared
-  assert(a[string.rep("b", 2^22)] == nil)
   collectgarbage()  // release temporary strings before measuring the live key
   local withkey = collectgarbage("count")
-  table.delete(a, k)        // erase this last entry
+  assert(table.delete(a, k))
   k = nil
   collectgarbage()
   assert(next(a) == nil)

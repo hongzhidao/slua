@@ -97,20 +97,20 @@ end)()
 end)()
 
 
-;(function ()   // bug introduced in commit 9cf3299fa
-  local t = setmetatable({}, {__mode = "kv"})   // all-weak table
-  collectgarbage()   // full collection
-  assert(not T or T.gcage(t) == "old")
-  t[1] = {10}
-  assert(not T or (T.gcage(t) == "touched1" and T.gccolor(t) == "gray"))
-  collectgarbage("step")   // minor collection
-  assert(not T or (T.gcage(t) == "touched2" and T.gccolor(t) == "black"))
-  collectgarbage("step")   // minor collection
-  assert(not T or T.gcage(t) == "old")   // t should be black, but it was gray
-  t[1] = {10}      // no barrier here, so t was still old
-  collectgarbage("step")   // minor collection
-  // t, being old, is ignored by the collection, so it is not cleared
-  assert(t[1] == nil)   // fails with the bug
+// Young values inserted into an old table survive minor collections.
+;(function ()
+  local t = setmetatable({}, {__mode = 'kv'})
+  collectgarbage()
+  assert(not T or T.gcage(t) == 'old')
+  t.value = {10}
+  collectgarbage('step')
+  assert(not T or T.gcage(t) == 'touched2')
+  collectgarbage('step')
+  assert(not T or T.gcage(t) == 'old')
+  assert(t.value[1] == 10)
+  t.value = {20}
+  collectgarbage('step')
+  assert(t.value[1] == 20)
 end)()
 
 

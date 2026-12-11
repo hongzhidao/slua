@@ -19,7 +19,6 @@ typedef enum {
   TM_INDEX,
   TM_NEWINDEX,
   TM_GC,
-  TM_MODE,
   TM_LEN,
   TM_EQ,  /* last tag method with fast access */
   TM_ADD,

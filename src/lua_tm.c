@@ -35,7 +35,7 @@ LUAI_DDEF const char *const lua_tm_typenames_[LUA_TOTALTYPES] = {
 void lua_tm_init (lua_State *L) {
   static const char *const lua_tm_eventname[] = {  /* ORDER TM */
     "__index", "__newindex",
-    "__gc", "__mode", "__len", "__eq",
+    "__gc", "__len", "__eq",
     "__add", "__sub", "__mul", "__mod", "__pow",
     "__div", "__idiv",
     "__band", "__bor", "__bxor", "__shl", "__shr",

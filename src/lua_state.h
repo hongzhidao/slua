@@ -73,11 +73,7 @@ typedef struct CallInfo CallInfo;
 ** 'grayagain': objects that must be revisited at the atomic phase.
 **   That includes
 **   - black objects got in a write barrier;
-**   - all kinds of weak tables during propagation phase;
 **   - the execution stack.
-** 'weak': tables with weak values to be cleared;
-** 'ephemeron': ephemeron tables with white->white entries;
-** 'allweak': tables with weak keys and/or weak values to be cleared.
 **
 ** The exceptions to that "gray rule" are:
 ** - TOUCHED2 objects in generational mode stay in a gray list (because
@@ -249,9 +245,6 @@ typedef struct GC {
   GCObject *finobj;  /* list of collectable objects with finalizers */
   GCObject *gray;  /* list of gray objects */
   GCObject *grayagain;  /* list of objects to be traversed atomically */
-  GCObject *weak;  /* list of tables with weak values */
-  GCObject *ephemeron;  /* list of ephemeron tables (weak keys) */
-  GCObject *allweak;  /* list of all-weak tables */
   GCObject *tobefnz;  /* list of userdata to be GC */
   GCObject *fixedgc;  /* list of objects not to be collected */
   /* fields for generational collector */

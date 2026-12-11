@@ -31,11 +31,11 @@ local function f(x)
 end
 
 local a = f(10)
-// force a GC in this level
-local x = {[1] = {}}   // to detect a GC
-setmetatable(x, {__mode = 'kv'})
+// Observe a GC cycle without holding the finalizable object alive.
+local collected = false
+setmetatable({}, {__gc = function () collected = true end})
 local garbage
-while x[1] do   // repeat until GC
+while not collected do   // repeat until GC
   garbage = A..A..A..A  // create garbage
   A = A+1
 end
@@ -47,7 +47,6 @@ assert(a[2]() == 20+A)
 assert(a[2]() == 30+A)
 assert(a[3]() == 20+A)
 assert(a[8]() == 10+A)
-assert(getmetatable(x).__mode == 'kv')
 assert(B.g == 19)
 
 

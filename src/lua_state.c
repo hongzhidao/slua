@@ -304,7 +304,6 @@ static void initgc (lua_State *L) {
   gc->finobjsur = gc->finobjold1 = gc->finobjrold = NULL;
   gc->sweepgc = NULL;
   gc->gray = gc->grayagain = NULL;
-  gc->weak = gc->ephemeron = gc->allweak = NULL;
   gc->totalbytes = sizeof(LX);
   gc->marked = gc->majorminor = 0;
   gc->debt = 0;

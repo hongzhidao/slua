@@ -79,11 +79,11 @@ assert(T.checkpanic("newuserdata 20000") == MEMERRMSG)
 T.totalmem(0)          // restore high limit
 
 
-;(function ()  print("testing emergency collection when resizing weak table")
+;(function ()  print("testing emergency collection when resizing a table")
   collectgarbage('stop')
 
   local t = setmetatable(table.create(128), {__mode = 'v'})
-  t[1], t[2], t[128] = true, true, {}
+  t[1], t[2], t[128] = true, true, {kept = true}
 
   // Allow allocation of the new hash, but force the subsequent
   // replacement-array allocation to fail and trigger emergency GC.
@@ -92,7 +92,7 @@ T.totalmem(0)          // restore high limit
   t[129] = true   // rehash
   T.totalmem(0)
 
-  assert(rawget(t, 128) == nil)    // table at t[128] properly collected
+  assert(rawget(t, 128).kept)    // still reachable after emergency GC
 
   collectgarbage('restart')
   print('+')

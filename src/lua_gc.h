@@ -21,7 +21,7 @@
 ** object and all its references are marked.  The main invariant of the
 ** garbage collector, while marking objects, is that a black object can
 ** never point to a white one. Moreover, any gray object must be in a
-** "gray list" (gray, grayagain, weak, allweak, ephemeron) so that it
+** "gray list" (gray or grayagain) so that it
 ** can be visited again before finishing the collection cycle. (Open
 ** upvalues are an exception to this rule, as they are attached to
 ** the execution stack.)  These lists have no meaning when the
