@@ -1482,12 +1482,7 @@ and each variable name may be postfixed by an attribute:
 }
 A prefixed attribute applies to all names in the list;
 a postfixed attribute applies to its particular name.
-There are two possible attributes:
-@id{const}, which declares a @emph{constant} or @emph{read-only} variable,
-@index{constant variable}
-that is, a variable that cannot be used as the left-hand side of an
-assignment,
-and @id{close}, which declares a to-be-closed variable @see{to-be-closed}.
+The attribute @id{close} declares a to-be-closed variable @see{to-be-closed}.
 A list of variables can contain at most one to-be-closed variable.
 
 A chunk is also a block @see{chunks},
@@ -1500,8 +1495,7 @@ are explained in @See{globalenv}.
 
 @sect3{to-be-closed| @title{To-be-closed Variables}
 
-A to-be-closed variable behaves like a constant local variable,
-except that its value is @emph{closed} whenever the variable
+A to-be-closed variable cannot be reassigned. Its value is @emph{closed} whenever the variable
 goes out of scope, including normal block termination,
 exiting its block by @Rw{break} or @Rw{return},
 or exiting by an error.

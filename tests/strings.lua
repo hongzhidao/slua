@@ -9,8 +9,8 @@ local setlocale, load = host.setlocale, host.compile
 
 print('testing strings and string library')
 
-local maxi <const> = math.maxinteger
-local mini <const> = math.mininteger
+local maxi = math.maxinteger
+local mini = math.mininteger
 
 
 local function checkerror (msg, s, err)

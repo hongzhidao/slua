@@ -159,38 +159,10 @@ do
 end
 
 do
-do   print("testing local constants")
-  X = 1   -- not a constant
-  local a<const>, b, c<const> = 10, 20, 30
-  b = a + c + b    -- 'b' is not constant
-  assert(a == 10 and b == 60 and c == 30)
-
-  local function checkro (name, code)
-    local st, msg = load(code)
-    local gab = string.format("attempt to assign to const variable '%s'", name)
-    assert(not st and string.find(msg, gab))
-  end
-
-  checkro("y", "local x, y <const>, z = 10, 20, 30; x = 11; y = 12")
-  checkro("x", "local x <const>, y, z <const> = 10, 20, 30; x = 11")
-  checkro("z", "local x <const>, y, z <const> = 10, 20, 30; y = 10; z = 11")
-  assert(assert(load("local foo <const> = 10; function foo() return 11 end; return foo()"))() == 11)
-  checkro("foo", "local<const> foo = 10; foo = function() end")
-  checkro("foo", "local<const> foo <const> = {}; foo = function() end")
-
-  checkro("z", [[
-    local a, z <const>, b = 10;
-    function foo() a = 20; z = 32; end
-  ]])
-
-  checkro("var1", [[
-    local a, var1 <const> = 10;
-    function foo() a = 20; local z = function () var1 = 12; end  end
-  ]])
-
+do
+  local f, msg = load("local x <close> = nil; return function() return function() x = 1 end end")
+  assert(not f and string.find(msg, "assign to const variable 'x'", 1, true))
 end
-
-
 
 print"testing to-be-closed variables"
 
@@ -300,15 +272,15 @@ do  -- testing presence of second argument
 end
 
 
--- testing to-be-closed x compile-time constants
+-- testing the stack slot for a to-be-closed variable
 -- (there were some bugs here in Lua 5.4-rc3, due to a confusion
 -- between compile levels and stack levels of variables)
 do
   local flag = false
   local x = setmetatable({},
     {__close = function() assert(flag == false); flag = true end})
-  local y <const> = nil
-  local z <const> = nil
+  local y = nil
+  local z = nil
   do
       local a <close> = x
   end
@@ -324,11 +296,11 @@ do
   local function a ()
     return (function () return nil end), nil, nil, x
   end
-  local v <const> = 1
-  local w <const> = 1
-  local x <const> = 1
-  local y <const> = 1
-  local z <const> = 1
+  local v = 1
+  local w = 1
+  local x = 1
+  local y = 1
+  local z = 1
   for k in a() do
       a = k
   end    -- ending the loop must close 'x'

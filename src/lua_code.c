@@ -58,45 +58,6 @@ static int tonumeral (const expdesc *e, TValue *v) {
 
 
 /*
-** Get the constant value from a constant expression
-*/
-static TValue *const2val (FuncState *fs, const expdesc *e) {
-  lua_assert(e->k == VCONST);
-  return &fs->ps->actvar.arr[e->u.info].k;
-}
-
-
-/*
-** If expression is a constant, fills 'v' with its value
-** and returns 1. Otherwise, returns 0.
-*/
-int lua_code_exp2const (FuncState *fs, const expdesc *e, TValue *v) {
-  if (hasjumps(e))
-    return 0;  /* not a constant */
-  switch (e->k) {
-    case VFALSE:
-      setbfvalue(v);
-      return 1;
-    case VTRUE:
-      setbtvalue(v);
-      return 1;
-    case VNIL:
-      setnilvalue(v);
-      return 1;
-    case VKSTR: {
-      setsvalue(fs->ps->L, v, e->u.strval);
-      return 1;
-    }
-    case VCONST: {
-      setobj(fs->ps->L, v, const2val(fs, e));
-      return 1;
-    }
-    default: return tonumeral(e, v);
-  }
-}
-
-
-/*
 ** Return the previous instruction of the current code. If there
 ** may be a jump target between the current instruction and the
 ** previous one, return an invalid instruction (to avoid wrong
@@ -485,7 +446,7 @@ void lua_code_reserveregs (FuncState *fs, int n) {
 )
 */
 static void freereg (FuncState *fs, int reg) {
-  if (reg >= lua_parse_nvarstack(fs)) {
+  if (reg >= fs->nactvar) {
     fs->freereg--;
     lua_assert(reg == fs->freereg);
   }
@@ -707,34 +668,6 @@ static int codeglobal (FuncState *fs, OpCode op, int reg, TString *name) {
 
 
 /*
-** Convert a constant in 'v' into an expression description 'e'
-*/
-static void const2exp (TValue *v, expdesc *e) {
-  switch (ttypetag(v)) {
-    case LUA_VNUMINT:
-      e->k = VKINT; e->u.ival = ivalue(v);
-      break;
-    case LUA_VNUMFLT:
-      e->k = VKFLT; e->u.nval = fltvalue(v);
-      break;
-    case LUA_VFALSE:
-      e->k = VFALSE;
-      break;
-    case LUA_VTRUE:
-      e->k = VTRUE;
-      break;
-    case LUA_VNIL:
-      e->k = VNIL;
-      break;
-    case LUA_VSHRSTR:  case LUA_VLNGSTR:
-      e->k = VKSTR; e->u.strval = tsvalue(v);
-      break;
-    default: lua_assert(0);
-  }
-}
-
-
-/*
 ** Fix an expression to return the number of results 'nresults'.
 ** 'e' must be an open function call.
 */
@@ -772,18 +705,12 @@ void lua_code_setoneret (FuncState *fs, expdesc *e) {
 
 
 /*
-** Ensure that expression 'e' is not a variable (nor a <const>).
+** Ensure that expression 'e' is not a variable.
 ** (Expression still may have jump lists.)
 */
 void lua_code_dischargevars (FuncState *fs, expdesc *e) {
   switch (e->k) {
-    case VCONST: {
-      const2exp(const2val(fs, e), e);
-      break;
-    }
     case VLOCAL: {  /* already in a register */
-      int temp = e->u.var.ridx;
-      e->u.info = temp;  /* (avoid a direct assignment; values overlap) */
       e->k = VNONRELOC;  /* becomes a non-relocatable value */
       break;
     }
@@ -968,7 +895,7 @@ int lua_code_exp2anyreg (FuncState *fs, expdesc *e) {
   if (e->k == VNONRELOC) {  /* expression already has a register? */
     if (!hasjumps(e))  /* no jumps? */
       return e->u.info;  /* result is already in a register */
-    if (e->u.info >= lua_parse_nvarstack(fs)) {  /* reg. is not a local? */
+    if (e->u.info >= fs->nactvar) {  /* reg. is not a local? */
       exp2reg(fs, e, e->u.info);  /* put final result in it */
       return e->u.info;
     }
@@ -1060,7 +987,7 @@ void lua_code_storevar (FuncState *fs, expdesc *var, expdesc *ex) {
   switch (var->k) {
     case VLOCAL: {
       freeexp(fs, ex);
-      exp2reg(fs, ex, var->u.var.ridx);  /* compute 'ex' into proper place */
+      exp2reg(fs, ex, var->u.info);  /* compute 'ex' into proper place */
       return;
     }
     case VUPVAL: {
@@ -1324,7 +1251,7 @@ void lua_code_indexed (FuncState *fs, expdesc *t, expdesc *k) {
   }
   else {
     /* register index of the table */
-    lu_byte temp = cast_byte((t->k == VLOCAL) ? t->u.var.ridx: t->u.info);
+    lu_byte temp = cast_byte(t->u.info);
     t->u.ind.t = temp;  /* (avoid a direct assignment; values may overlap?) */
     if (isKstr(fs, k))
       fillidxk(t, k->u.info, VINDEXSTR);  /* literal short string */

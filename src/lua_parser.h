@@ -34,12 +34,9 @@ typedef enum {
              (string is anchored during parsing) */
   VNONRELOC,  /* expression has its value in a fixed register;
                  info = result register */
-  VLOCAL,  /* local variable; var.ridx = register index;
-              var.vidx = relative index in 'actvar.arr'  */
+  VLOCAL,  /* local variable; info = register index */
   VGLOBAL,  /* host global; strval = name in the state's global table */
   VUPVAL,  /* upvalue variable; info = index of upvalue in 'upvalues' */
-  VCONST,  /* compile-time <const> variable;
-              info = absolute index in 'actvar.arr'  */
   VINDEXED,  /* indexed variable;
                 ind.t = table register;
                  ind.idx = key's R index */
@@ -75,37 +72,20 @@ typedef struct expdesc {
       short idx;  /* index (R or "long" K) */
       lu_byte t;  /* table (register or upvalue) */
     } ind;
-    struct {  /* for local variables */
-      lu_byte ridx;  /* register holding the variable */
-      short vidx;  /* index in 'actvar.arr' */
-    } var;
   } u;
   int t;  /* patch list of 'exit when true' */
   int f;  /* patch list of 'exit when false' */
 } expdesc;
 
 
-/* kinds of variables */
-#define VDKREG		0   /* regular local */
-#define RDKCONST	1   /* local constant */
-#define RDKTOCLOSE	2   /* to-be-closed */
-#define RDKCTC		3   /* local compile-time constant */
+#define VDKREG          0   /* regular local */
+#define RDKTOCLOSE      1   /* to-be-closed local */
 
-/* variables that live in registers */
-#define varinreg(v)	((v)->vd.kind <= RDKTOCLOSE)
-
-/* description of an active variable */
-typedef union Vardesc {
-  struct {
-    TValuefields;  /* constant value (if it is a compile-time constant) */
-    lu_byte kind;
-    lu_byte ridx;  /* register holding the variable */
-    short pidx;  /* index of the variable in the Proto's 'locvars' array */
-    TString *name;  /* variable name */
-  } vd;
-  TValue k;  /* constant value (if any) */
+typedef struct Vardesc {
+  TString *name;
+  short pidx;  /* index in the Proto's 'locvars' array */
+  lu_byte kind;
 } Vardesc;
-
 
 
 typedef union {
@@ -167,7 +147,7 @@ typedef struct FuncState {
   int nabslineinfo;  /* number of elements in 'abslineinfo' */
   int firstlocal;  /* index of first local var in ps->actvar.arr */
   short ndebugvars;  /* number of elements in 'f->locvars' */
-  short nactvar;  /* number of active variable declarations */
+  lu_byte nactvar;  /* number of active variable declarations */
   lu_byte nups;  /* number of upvalues */
   lu_byte nforcursors;  /* hidden generic-for cursors excluded from MAXVARS */
   lu_byte freereg;  /* first free register */
@@ -176,7 +156,6 @@ typedef struct FuncState {
 } FuncState;
 
 
-LUAI_FUNC lu_byte lua_parse_nvarstack (FuncState *fs);
 LUAI_FUNC void lua_parse_checklimit (FuncState *fs, int v, int l,
                                 const char *what);
 LUAI_FUNC void lua_parse_init (lua_State *L);

@@ -239,23 +239,10 @@ assert(a==1 and b==nil)
 
 print'+';
 
-do   -- testing constants
-  local prog <const> = [[local x <XXX> = 10]]
-  checkload(prog, "unknown attribute 'XXX'")
-
-  checkload([[local xxx <const> = 20; xxx = 10]],
-             ":1: attempt to assign to const variable 'xxx'")
-
-  checkload([[
-    local xx;
-    local xxx <const> = 20;
-    local yyy;
-    local function foo ()
-      local abc = xx + yyy + xxx;
-      return function () return function () xxx = yyy end end
-    end
-  ]], ":6: attempt to assign to const variable 'xxx'")
-
+do   -- only the close attribute is recognized
+  checkload("local x <const> = 10", "unknown attribute 'const'")
+  checkload("local <const> x = 10", "unknown attribute 'const'")
+  checkload("local x <XXX> = 10", "unknown attribute 'XXX'")
   checkload([[
     local x <close> = nil
     x = {}
@@ -330,18 +317,18 @@ local basiccases = {
 local prog
 
 if GLOB1 == 0 then
-  basiccases[2][1] = "F"   -- constant false
+  basiccases[2][1] = "F"   -- local false value
 
   prog = [[
-    local F <const> = false
+    local F = false
     if %s then IX = true end
     return %s
 ]]
 else
-  basiccases[4][1] = "k10"   -- constant 10
+  basiccases[4][1] = "k10"   -- local numeric value
 
   prog = [[
-    local k10 <const> = 10
+    local k10 = 10
     if %s then IX = true end
     return %s
   ]]
@@ -351,12 +338,12 @@ print('testing short-circuit optimizations (' .. GLOB1 .. ')')
 
 
 -- operators with their respective values
-local binops <const> = {
+local binops = {
   {" and ", function (a,b) if not a then return a else return b end end},
   {" or ", function (a,b) if a then return a else return b end end},
 }
 
-local cases <const> = {}
+local cases = {}
 
 -- creates all combinations of '(cases[i] op cases[n-i])' plus
 -- 'not(cases[i] op cases[n-i])' (syntax + value)
