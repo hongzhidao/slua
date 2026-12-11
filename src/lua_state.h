@@ -169,9 +169,7 @@ typedef struct stringtable {
 ** - field 'funcidx' saves the function's stack index for a yieldable
 ** protected call, or for the host's call in the base frame;
 ** - field 'nyield' is used only while a function is "doing" an
-** yield (from the yield until the next resume);
-** - field 'nres' is used only while closing tbc variables when
-** returning from a function;
+** yield (from the yield until the next resume).
 */
 struct CallInfo {
   StkIdRel func;  /* function index in the stack */
@@ -190,7 +188,6 @@ struct CallInfo {
   union {
     int funcidx;  /* called-function index */
     int nyield;  /* number of values yielded */
-    int nres;  /* number of values returned */
   } u2;
   l_uint32 callstatus;
 };
@@ -213,19 +210,12 @@ struct CallInfo {
 #define CIST_CCMT	8  /* the offset, not the mask */
 #define MAX_CCMT	(0xfu << CIST_CCMT)
 
-/* Bits 12-14 are used for CIST_RECST (see below) */
-#define CIST_RECST	12  /* the offset, not the mask */
-
 /* call is running a C function (still in first 16 bits) */
-#define CIST_C		(1u << (CIST_RECST + 3))
+#define CIST_C		(1u << 12)
 /* call is on a fresh "lua_vm_execute" frame */
 #define CIST_FRESH	(cast(l_uint32, CIST_C) << 1)
-/* function is closing tbc variables */
-#define CIST_CLSRET	(CIST_FRESH << 1)
-/* function has tbc variables to close */
-#define CIST_TBC	(CIST_CLSRET << 1)
 /* doing a yieldable protected call */
-#define CIST_YPCALL	(CIST_TBC << 1)
+#define CIST_YPCALL	(CIST_FRESH << 1)
 /* call was tail called */
 #define CIST_TAIL	(CIST_YPCALL << 1)
 /* function "called" a finalizer */
@@ -233,19 +223,6 @@ struct CallInfo {
 
 
 #define get_nresults(cs)  (cast_int((cs) & CIST_NRESULTS) - 1)
-
-/*
-** Field CIST_RECST stores the "recover status", used to keep the error
-** status while closing to-be-closed variables in resumable calls, so that
-** Lua can correctly resume after an yield from a __close method called
-** because of an error.  (Three bits are enough for error status.)
-*/
-#define getcistrecst(ci)     (((ci)->callstatus >> CIST_RECST) & 7)
-#define setcistrecst(ci,st)  \
-  check_exp(((st) & 7) == (st),   /* status must fit in three bits */  \
-            ((ci)->callstatus = ((ci)->callstatus & ~(7u << CIST_RECST))  \
-                                | (cast(l_uint32, st) << CIST_RECST)))
-
 
 /* active function is a Lua function */
 #define isLua(ci)	(!((ci)->callstatus & CIST_C))
@@ -320,7 +297,7 @@ struct lua_State {
   StkIdRel stack_last;  /* end of stack (last element + 1) */
   StkIdRel stack;  /* stack base */
   UpVal *openupval;  /* list of open upvalues in this stack */
-  StkIdRel tbclist;  /* list of to-be-closed variables */
+  struct BufferStorage *buffers;  /* unfinished auxiliary buffers, innermost first */
   GCObject *gclist;  /* link when this stack is on a gray list */
   struct lua_longjmp *errorJmp;  /* current error recover point */
   CallInfo base_ci;  /* CallInfo for first level (C host) */

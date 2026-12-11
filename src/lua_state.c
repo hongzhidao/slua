@@ -141,7 +141,6 @@ static void stack_init (lua_State *L) {
   int i;
   /* initialize stack array */
   L->stack.p = lua_mem_newvector(L, BASIC_STACK_SIZE + EXTRA_STACK, StackValue);
-  L->tbclist.p = L->stack.p;
   for (i = 0; i < BASIC_STACK_SIZE + EXTRA_STACK; i++)
     setnilvalue2s(L->stack.p + i);  /* erase new stack */
   L->stack_last.p = L->stack.p + BASIC_STACK_SIZE;
@@ -220,6 +219,7 @@ static void preinit_state (lua_State *L) {
   L->errorJmp = NULL;
   L->interrupt = NULL;
   L->openupval = NULL;
+  L->buffers = NULL;
   L->status = LUA_OK;
   L->errfunc = 0;
   L->randseeded = 0;
@@ -250,7 +250,8 @@ static void close_state (lua_State *L) {
     lua_gc_freeallobjects(L);  /* just collect its objects */
   else {  /* closing a fully built state */
     resetCI(L);
-    lua_do_closeprotected(L, savestack(L, L->stack.p + 1), LUA_OK);
+    lua_buffer_freefrom(L, L->stack.p + 1);
+    lua_func_closeupval(L, L->stack.p + 1);
     L->top.p = L->stack.p + 1;  /* empty the stack to run finalizers */
     lua_gc_freeallobjects(L);  /* collect all objects */
     luai_userstateclose(L);
@@ -266,7 +267,8 @@ TStatus lua_state_resetstate (lua_State *L, TStatus status) {
   resetCI(L);
   if (status == LUA_YIELD)
     status = LUA_OK;
-  status = lua_do_closeprotected(L, savestack(L, L->stack.p + 1), status);
+  lua_buffer_freefrom(L, L->stack.p + 1);
+  lua_func_closeupval(L, L->stack.p + 1);
   if (status != LUA_OK)  /* errors? */
     lua_do_seterrorobj(L, status, L->stack.p + 1);
   else  /* keep in the stack only the fake function-entry for basic ci */

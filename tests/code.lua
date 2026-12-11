@@ -400,14 +400,6 @@ check(function (a, b)
       end,
 {'TEST', 'JMP', 'TEST', 'JMP', 'JMP', 'JMP', 'ADDI', 'MMBINI', 'JMP', 'RETURN0'})
 
-check(function ()
-        while true do
-          break   -- don't need to close
-          local x <close> = nil
-          break   -- must close
-        end
-      end, {'JMP', 'LOADNIL', 'TBC', 'CLOSE', 'JMP', 'CLOSE', 'JMP', 'RETURN'})
-
 do   -- string constants
   local expected = "00000000000000000000000000000000000000000000000000"
   local function f1 ()

@@ -498,7 +498,6 @@ static void check_stack (lua_State *L) {
   for (uv = L->openupval; uv != NULL; uv = uv->u.open.next)
     assert(upisopen(uv));  /* must be open */
   assert(L->top.p <= L->stack_last.p);
-  assert(L->tbclist.p <= L->top.p);
   for (ci = L->ci; ci != NULL; ci = ci->previous) {
     assert(ci->top.p <= L->stack_last.p);
     assert(lua_checkpc(ci));
@@ -1994,12 +1993,6 @@ static struct X { int x; } x;
       int nres = getnum;
       int i = getindex;
       return lua_yieldk(L, nres, i, Cfunck);
-    }
-    else if EQ("toclose") {
-      lua_toclose(L, getnum);
-    }
-    else if EQ("closeslot") {
-      lua_closeslot(L, getnum);
     }
     else if EQ("argerror") {
       int arg = getnum;

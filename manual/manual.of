@@ -594,7 +594,6 @@ This is the only metamethod that allows multiple results.
 In addition to the previous list,
 the interpreter also respects the following keys in metatables:
 @idx{__gc} @see{finalizers},
-@idx{__close} @see{to-be-closed},
 @idx{__mode} @see{weak-table},
 and @idx{__name}.
 (The entry @idx{__name},
@@ -1423,11 +1422,10 @@ works as follows.
 The names @rep{var_i} declare writable variables local to the loop body.
 
 The loop starts by evaluating @rep{explist}
-to produce four values:
+to produce three values:
 an @emph{iterator function},
 a @emph{state},
-an initial @emph{control value},
-and a @emph{closing value}.
+and an initial @emph{control value}.
 
 Then, at each iteration,
 Lua calls the iterator function with two arguments:
@@ -1438,11 +1436,6 @@ If the first result is @nil, the loop terminates.
 Otherwise, Lua saves that result as the next control value
 before executing the body. Assigning to a loop variable therefore
 does not change the argument passed to the iterator on the next iteration.
-
-The closing value behaves like a
-to-be-closed variable @see{to-be-closed},
-which can be used to release resources when the loop ends.
-Otherwise, it does not interfere with the loop.
 
 }
 
@@ -1464,69 +1457,18 @@ Local variables can be declared anywhere inside a block.
 The declaration can include an initialization:
 @Produc{
 @producname{stat}@producbody{@Rw{local}
-  attnamelist @bnfopt{@bnfter{=} explist}}
+  namelist @bnfopt{@bnfter{=} explist}}
 }
 If there is no initialization,
 local variables are initialized with @nil.
 Otherwise, the initialization gets the same adjustment
 of a multiple assignment @see{assignment}.
 
-The list of names may be prefixed by an attribute
-(a name between angle brackets)
-and each variable name may be postfixed by an attribute:
-@Produc{
-@producname{attnamelist}@producbody{
-  @bnfopt{attrib} @bnfNter{Name} @bnfopt{attrib}
-     @bnfrep{@bnfter{,} @bnfNter{Name} @bnfopt{attrib}}}
-@producname{attrib}@producbody{@bnfter{<} @bnfNter{Name} @bnfter{>}}
-}
-A prefixed attribute applies to all names in the list;
-a postfixed attribute applies to its particular name.
-The attribute @id{close} declares a to-be-closed variable @see{to-be-closed}.
-A list of variables can contain at most one to-be-closed variable.
-
 A chunk is also a block @see{chunks},
 and so variables can be declared in a chunk outside any explicit block.
 
 The visibility rules for variable declarations
 are explained in @See{globalenv}.
-
-}
-
-@sect3{to-be-closed| @title{To-be-closed Variables}
-
-A to-be-closed variable cannot be reassigned. Its value is @emph{closed} whenever the variable
-goes out of scope, including normal block termination,
-exiting its block by @Rw{break} or @Rw{return},
-or exiting by an error.
-
-Here, to @emph{close} a value means
-to call its @idx{__close} metamethod.
-When calling the metamethod,
-the value itself is passed as the first argument.
-If there was an error,
-the error object that caused the exit
-is passed as a second argument;
-otherwise, there is no second argument.
-
-The value assigned to a to-be-closed variable
-must have a @idx{__close} metamethod
-or be a false value.
-(@nil and @false are ignored as to-be-closed values.)
-
-If several to-be-closed variables go out of scope at the same event,
-they are closed in the reverse order that they were declared.
-
-If there is any error while running a closing method,
-that error is handled like an error in the regular code
-where the variable was defined.
-After an error,
-the other pending closing methods will still be called.
-
-When a C host suspends execution, pending to-be-closed variables
-remain on the stack. If the host abandons a suspended call or a call
-that failed in @Lid{lua_resume}, it can use @Lid{lua_resetstate}
-to unwind the stack and close these variables.
 
 }
 
@@ -1959,8 +1901,7 @@ A call of the form @T{f'@rep{string}'}
 is syntactic sugar for @T{f('@rep{string}')};
 that is, the argument list is a single literal string.
 
-A call of the form @T{return @rep{functioncall}} not in the
-scope of a to-be-closed variable is called a @def{tail call}.
+A call of the form @T{return @rep{functioncall}} is called a @def{tail call}.
 Lua implements @def{proper tail calls}
 (or @def{proper tail recursion}):
 In a tail call,
@@ -1970,8 +1911,7 @@ a program can execute.
 However, a tail call erases any debug information about the
 calling function.
 Note that a tail call only happens with a particular syntax,
-where the @Rw{return} has one single function call as argument,
-and it is outside the scope of any to-be-closed variable.
+where the @Rw{return} has one single function call as argument.
 This syntax makes the calling function return exactly
 the returns of the called function,
 without any intervening action.
@@ -2127,7 +2067,7 @@ must be @emph{adjusted} to a specific length:
 the number of parameters in a call to a Lua function
 @see{func-def},
 the number of variables in a multiple assignment or a declaration,
-and exactly four values for a generic @rw{for} loop.
+and exactly three values for a generic @rw{for} loop.
 The @def{adjustment} follows these rules:
 If there are more values than needed,
 the extra values are thrown away;
@@ -2917,8 +2857,7 @@ it is left unchanged.
 @APIEntry{void lua_close (lua_State *L);|
 @apii{0,0,-}
 
-Close all active to-be-closed variables on the execution stack,
-release all objects in the given Lua state
+Releases all objects in the given Lua state
 (calling the corresponding garbage-collection metamethods, if any),
 and frees all dynamic memory used by this state.
 
@@ -2927,18 +2866,6 @@ because all resources are naturally released when the host program ends.
 On the other hand, long-running programs that create multiple states,
 such as daemons or web servers,
 will probably need to close states as soon as they are not needed.
-
-}
-
-@APIEntry{void lua_closeslot (lua_State *L, int index);|
-@apii{0,0,e}
-
-Close the to-be-closed slot at the given index and set its value to @nil.
-The index must be the last index previously marked to be closed
-@see{lua_toclose} that is still active (that is, not closed yet).
-
-A @idx{__close} metamethod cannot yield
-when called through this function.
 
 }
 
@@ -3562,7 +3489,7 @@ except that it allows the called function to yield @see{continuations}.
 }
 
 @APIEntry{void lua_pop (lua_State *L, int n);|
-@apii{n,0,e}
+@apii{n,0,-}
 
 Pops @id{n} elements from the stack.
 It is implemented as a macro over @Lid{lua_settop}.
@@ -3916,13 +3843,13 @@ and then pops the top element.
 @APIEntry{int lua_resetstate (lua_State *L);|
 @apii{?,?,-}
 
-Unwinds the stack, closes all pending to-be-closed variables, and leaves
+Unwinds the stack, closes open upvalues, and leaves
 the state ready for a new call. The globals and registry are preserved.
 The host can use it to cancel a suspended call or recover after an error
 from @Lid{lua_resume}. For a failed call, leave the error object on top
-of the stack so it can be passed to closing methods.
+of the stack so it can be preserved.
 On success this function returns @Lid{LUA_OK} and the stack is empty.
-If the call failed or a closing method raises an error, it returns the
+If the call failed, it returns the
 error status and leaves the error object as the only value on the stack.
 Attempting to reset a running call returns @Lid{LUA_ERRRUN}
 and leaves the call and its stack unchanged.
@@ -4061,16 +3988,13 @@ for the @Q{newindex} event @see{metatable}.
 }
 
 @APIEntry{void lua_settop (lua_State *L, int index);|
-@apii{?,?,e}
+@apii{?,?,-}
 
 Receives any acceptable stack index, @N{or 0},
 and sets the stack top to this index.
 If the new top is greater than the old one,
 then the new elements are filled with @nil.
 If @id{index} @N{is 0}, then all stack elements are removed.
-
-This function can run arbitrary code when removing an index
-marked as to-be-closed from the stack.
 
 }
 
@@ -4144,38 +4068,6 @@ use @Lid{lua_isboolean} to test the value's type.)
 Converts a value at the given index to a @N{C function}.
 That value must be a @N{C function};
 otherwise, returns @id{NULL}.
-
-}
-
-@APIEntry{void lua_toclose (lua_State *L, int index);|
-@apii{0,0,v}
-
-Marks the given index in the stack as a
-to-be-closed slot @see{to-be-closed}.
-Like a to-be-closed variable in Lua,
-the value at that slot in the stack will be closed
-when it goes out of scope.
-Here, in the context of a C function,
-to go out of scope means that the running function returns to Lua,
-or there is an error,
-or the slot is removed from the stack through
-@Lid{lua_settop} or @Lid{lua_pop},
-or there is a call to @Lid{lua_closeslot}.
-A slot marked as to-be-closed should not be removed from the stack
-by any other function in the API except @Lid{lua_settop} or @Lid{lua_pop},
-unless previously deactivated by @Lid{lua_closeslot}.
-
-This function raises an error if the value at the given slot
-neither has a @idx{__close} metamethod nor is a false value.
-
-This function should not be called for an index
-that is equal to or below an active to-be-closed slot.
-
-Note that, both in case of errors and of a regular return,
-by the time the @idx{__close} metamethod runs,
-the @N{C stack} was already unwound,
-so that any automatic @N{C variable} declared in the calling function
-(e.g., a buffer) will be out of scope.
 
 }
 
@@ -7603,14 +7495,8 @@ and @bnfNter{LiteralString}, see @See{lexical}.)
 @OrNL   @Rw{for} namelist @Rw{in} explist @Rw{do} block @Rw{end}
 @OrNL	@Rw{function} funcname funcbody
 @OrNL	@Rw{local} @Rw{function} @bnfNter{Name} funcbody
-@OrNL	@Rw{local} attnamelist @bnfopt{@bnfter{=} explist}
+@OrNL	@Rw{local} namelist @bnfopt{@bnfter{=} explist}
 }
-
-@producname{attnamelist}@producbody{
-  @bnfopt{attrib} @bnfNter{Name} @bnfopt{attrib}
-        @bnfrep{@bnfter{,} @bnfNter{Name} @bnfopt{attrib}}}
-
-@producname{attrib}@producbody{@bnfter{<} @bnfNter{Name} @bnfter{>}}
 
 @producname{retstat}@producbody{@Rw{return}
                                    @bnfopt{explist} @bnfopt{@bnfter{;}}}

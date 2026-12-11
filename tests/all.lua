@@ -151,7 +151,7 @@ assert(loadfile('literals.lua'))()(host)
 dofile('tpack.lua')
 assert(dofile('attrib.lua') == 27)
 dofile('gengc.lua')
-assert(dofile('locals.lua', host, tracegc) == 5)
+assert(dofile('locals.lua', host) == 5)
 dofile('constructs.lua', host)
 dofile('code.lua', host)
 if not _soft then

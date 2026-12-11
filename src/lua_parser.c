@@ -621,7 +621,6 @@ typedef struct BlockCnt {
   lu_byte nactvar;  /* number of active declarations at block entry */
   lu_byte upval;  /* true if some variable in the block is an upvalue */
   lu_byte isloop;  /* true if this block is a loop */
-  lu_byte insidetbc;  /* true if inside the scope of a to-be-closed var. */
 } BlockCnt;
 
 
@@ -764,28 +763,14 @@ static short registerlocalvar (ParseState *ps, FuncState *fs,
 }
 
 
-/*
-** Create a new variable with the given 'name' and given 'kind'.
-** Return its index in the function.
-*/
-static int new_varkind (ParseState *ps, TString *name, lu_byte kind) {
+/* Create a local declaration. */
+static void new_localvar (ParseState *ps, TString *name) {
   lua_State *L = ps->L;
-  FuncState *fs = ps->fs;
   Vardesc *var;
   lua_mem_growvector(L, ps->actvar.arr, ps->actvar.n + 1,
              ps->actvar.size, Vardesc, SHRT_MAX, "variable declarations");
   var = &ps->actvar.arr[ps->actvar.n++];
-  var->kind = kind;  /* default */
   var->name = name;
-  return ps->actvar.n - 1 - fs->firstlocal;
-}
-
-
-/*
-** Create a new local variable with the given 'name' and regular kind.
-*/
-static int new_localvar (ParseState *ps, TString *name) {
-  return new_varkind(ps, name, VDKREG);
 }
 
 #define new_localvarliteral(ps,v) \
@@ -812,35 +797,6 @@ static LocVar *localdebuginfo (FuncState *fs, int vidx) {
   int idx = vd->pidx;
   lua_assert(idx < fs->ndebugvars);
   return &fs->f->locvars[idx];
-}
-
-
-/*
-** Raises an error if the variable described by 'e' is read only.
-*/
-static void check_readonly (ParseState *ps, expdesc *e) {
-  FuncState *fs = ps->fs;
-  TString *varname = NULL;  /* to be set if variable is const */
-  switch (e->k) {
-    case VLOCAL: {
-      Vardesc *vardesc = getlocalvardesc(fs, e->u.info);
-      if (vardesc->kind != VDKREG)  /* not a regular variable? */
-        varname = vardesc->name;
-      break;
-    }
-    case VUPVAL: {
-      Upvaldesc *up = &fs->f->upvalues[e->u.info];
-      if (up->kind != VDKREG)
-        varname = up->name;
-      break;
-    }
-    default:
-      lua_assert(e->k == VGLOBAL || vkisindexed(e->k));
-      return;
-  }
-  if (varname)
-    semerror(ps, "attempt to assign to const variable '%s'",
-                      getstr(varname));
 }
 
 
@@ -902,19 +858,10 @@ static Upvaldesc *allocupvalue (FuncState *fs) {
 
 static int newupvalue (FuncState *fs, TString *name, expdesc *v) {
   Upvaldesc *up = allocupvalue(fs);
-  FuncState *prev = fs->prev;
-  if (v->k == VLOCAL) {
-    up->instack = 1;
-    up->idx = cast_byte(v->u.info);
-    up->kind = getlocalvardesc(prev, v->u.info)->kind;
-    lua_assert(eqstr(name, getlocalvardesc(prev, v->u.info)->name));
-  }
-  else {
-    up->instack = 0;
-    up->idx = cast_byte(v->u.info);
-    up->kind = prev->f->upvalues[v->u.info].kind;
-    lua_assert(eqstr(name, prev->f->upvalues[v->u.info].name));
-  }
+  up->instack = (v->k == VLOCAL);
+  up->idx = cast_byte(v->u.info);
+  lua_assert(eqstr(name, up->instack ? getlocalvardesc(fs->prev, up->idx)->name
+                                    : fs->prev->f->upvalues[up->idx].name));
   up->name = name;
   lua_gc_objbarrier(fs->ps->L, fs->f, name);
   return fs->nups - 1;
@@ -944,17 +891,6 @@ static void markupval (FuncState *fs, int level) {
   while (bl->nactvar > level)
     bl = bl->previous;
   bl->upval = 1;
-  fs->needclose = 1;
-}
-
-
-/*
-** Mark that current block has a to-be-closed variable.
-*/
-static void marktobeclosed (FuncState *fs) {
-  BlockCnt *bl = fs->bl;
-  bl->upval = 1;
-  bl->insidetbc = 1;
   fs->needclose = 1;
 }
 
@@ -1044,8 +980,6 @@ static void enterblock (FuncState *fs, BlockCnt *bl, lu_byte isloop) {
   bl->nactvar = fs->nactvar;
   bl->breaklist = NO_JUMP;
   bl->upval = 0;
-  /* inherit 'insidetbc' from enclosing block */
-  bl->insidetbc = (fs->bl != NULL && fs->bl->insidetbc);
   bl->previous = fs->bl;  /* link block in function's block list */
   fs->bl = bl;
   lua_assert(fs->freereg == fs->nactvar);
@@ -1768,7 +1702,6 @@ static void storevartop (FuncState *fs, expdesc *var) {
 static void restassign (ParseState *ps, struct LHS_assign *lh, int nvars) {
   expdesc e;
   check_condition(ps, vkisvar(lh->v.k), "syntax error");
-  check_readonly(ps, &lh->v);
   if (testnext(ps, ',')) {  /* restassign -> ',' suffixedexp restassign */
     struct LHS_assign nv;
     nv.prev = lh;
@@ -1905,23 +1838,24 @@ static void fixforjump (FuncState *fs, int pc, int dest, int back) {
 */
 static void forbody (ParseState *ps, int base, int line, int nvars, int isgen) {
   /* forbody -> DO block */
-  static const OpCode forprep[2] = {OP_FORPREP, OP_TFORPREP};
   static const OpCode forloop[2] = {OP_FORLOOP, OP_TFORLOOP};
   BlockCnt bl;
   FuncState *fs = ps->fs;
   int prep, endfor;
   checknext(ps, TK_DO);
-  prep = lua_code_codeABx(fs, forprep[isgen], base, 0);
+  prep = isgen ? lua_code_jump(fs) : lua_code_codeABx(fs, OP_FORPREP, base, 0);
   enterblock(fs, &bl, 0);  /* scope for declared variables */
   adjustlocalvars(ps, nvars);
   lua_code_reserveregs(fs, nvars);
   block(ps);
   leaveblock(fs);  /* end of scope for declared variables */
-  fixforjump(fs, prep, lua_code_getlabel(fs), 0);
   if (isgen) {  /* generic for? */
+    lua_code_patchtohere(fs, prep);  /* start by calling the iterator */
     lua_code_codeABC(fs, OP_TFORCALL, base, 0, nvars);
     lua_code_fixline(fs, line);
   }
+  else
+    fixforjump(fs, prep, lua_code_getlabel(fs), 0);
   endfor = lua_code_codeABx(fs, forloop[isgen], base, 0);
   fixforjump(fs, endfor, prep + 1, 1);
   lua_code_fixline(fs, line);
@@ -1946,7 +1880,7 @@ static void fornum (ParseState *ps, TString *varname, int line) {
     lua_code_reserveregs(fs, 1);
   }
   adjustlocalvars(ps, 2);  /* start scope for internal variables */
-  fs->freereg--;  /* FORPREP reuses the step register for the index */
+  fs->freereg--;  /* FORPREP reuses the step's slot for the loop variable */
   forbody(ps, base, line, 1, 0);
 }
 
@@ -1962,7 +1896,6 @@ static void forlist (ParseState *ps, TString *indexname) {
   new_localvarliteral(ps, "(for state)");  /* iterator function */
   new_localvarliteral(ps, "(for state)");  /* state */
   new_localvarliteral(ps, "(for state)");  /* iterator's control value */
-  new_localvarliteral(ps, "(for state)");  /* closing value */
   new_localvar(ps, indexname);
   /* other declared variables */
   while (testnext(ps, ',')) {
@@ -1971,11 +1904,10 @@ static void forlist (ParseState *ps, TString *indexname) {
   }
   checknext(ps, TK_IN);
   line = ps->linenumber;
-  adjust_assign(ps, 4, explist(ps, &e), &e);
-  fs->nforcursors++;
-  adjustlocalvars(ps, 4);  /* start scope for internal variables */
-  marktobeclosed(fs);  /* last internal var. must be closed */
-  lua_code_checkstack(fs, 3);  /* space for iterator, state, and cursor */
+  adjust_assign(ps, 3, explist(ps, &e), &e);
+  fs->nforcursors++;  /* the extra private register is not a user local */
+  adjustlocalvars(ps, 3);  /* start scope for internal variables */
+  lua_code_checkstack(fs, 3);  /* iterator call: function and two arguments */
   forbody(ps, base, line, nvars, 1);
   fs->nforcursors--;
 }
@@ -2040,47 +1972,13 @@ static void localfunc (ParseState *ps, TString *name, int line) {
 }
 
 
-static lu_byte getvarattribute (ParseState *ps, lu_byte df) {
-  /* attrib -> ['<' NAME '>'] */
-  if (testnext(ps, '<')) {
-    TString *ts = str_checkname(ps);
-    const char *attr = getstr(ts);
-    checknext(ps, '>');
-    if (strcmp(attr, "close") == 0)
-      return RDKTOCLOSE;  /* to-be-closed variable */
-    else
-      semerror(ps, "unknown attribute '%s'", attr);
-  }
-  return df;  /* return default value */
-}
-
-
-static void checktoclose (FuncState *fs, int level) {
-  if (level != -1) {  /* is there a to-be-closed variable? */
-    marktobeclosed(fs);
-    lua_code_codeABC(fs, OP_TBC, level, 0, 0);
-  }
-}
-
-
 static void localstat (ParseState *ps) {
-  /* stat -> LOCAL NAME attrib { ',' NAME attrib } ['=' explist] */
-  FuncState *fs = ps->fs;
-  int toclose = -1;  /* index of to-be-closed variable (if any) */
+  /* stat -> LOCAL NAME { ',' NAME } ['=' explist] */
   int nvars = 0;
   int nexps;
   expdesc e;
-  /* get prefixed attribute (if any); default is regular local variable */
-  lu_byte defkind = getvarattribute(ps, VDKREG);
   do {  /* for each variable */
-    TString *vname = str_checkname(ps);  /* get its name */
-    lu_byte kind = getvarattribute(ps, defkind);  /* postfixed attribute */
-    new_varkind(ps, vname, kind);  /* predeclare it */
-    if (kind == RDKTOCLOSE) {  /* to-be-closed? */
-      if (toclose != -1)  /* one already present? */
-        semerror(ps, "multiple to-be-closed variables in local list");
-      toclose = fs->nactvar + nvars;
-    }
+    new_localvar(ps, str_checkname(ps));
     nvars++;
   } while (testnext(ps, ','));
   if (testnext(ps, '='))  /* initialization? */
@@ -2091,7 +1989,6 @@ static void localstat (ParseState *ps) {
   }
   adjust_assign(ps, nvars, nexps, &e);
   adjustlocalvars(ps, nvars);
-  checktoclose(fs, toclose);
 }
 
 
@@ -2113,7 +2010,6 @@ static void funcstat (ParseState *ps, int line) {
     ismethod = 1;
     fieldsel(ps, &v);
   }
-  check_readonly(ps, &v);
   body(ps, &b, ismethod, line);
   lua_code_storevar(ps->fs, &v, &b);
   lua_code_fixline(ps->fs, line);  /* definition "happens" in the first line */
@@ -2150,7 +2046,7 @@ static void retstat (ParseState *ps) {
     nret = explist(ps, &e);  /* optional return values */
     if (e.k == VCALL) {
       lua_code_setmultret(fs, &e);
-      if (nret == 1 && !fs->bl->insidetbc) {  /* tail call? */
+      if (nret == 1) {  /* tail call? */
         SET_OPCODE(getinstruction(fs,&e), OP_TAILCALL);
         lua_assert(GETARG_A(getinstruction(fs,&e)) == fs->nactvar);
       }

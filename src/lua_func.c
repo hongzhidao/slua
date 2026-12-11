@@ -78,92 +78,6 @@ UpVal *lua_func_findupval (lua_State *L, StkId level) {
 }
 
 
-/*
-** Call closing method for object 'obj' with error object 'err'. The
-** boolean 'yy' controls whether the call is yieldable.
-** (This function assumes EXTRA_STACK.)
-*/
-static void callclosemethod (lua_State *L, TValue *obj, TValue *err, int yy) {
-  StkId top = L->top.p;
-  StkId func = top;
-  const TValue *tm = lua_tm_gettmbyobj(L, obj, TM_CLOSE);
-  if (notm(tm))
-    tm = &L->nilvalue;  /* (will raise a call error later) */
-  setobj2s(L, top++, tm);  /* prepare to call metamethod... */
-  setobj2s(L, top++, obj);  /* with 'self' as the 1st argument */
-  if (err != NULL)  /* if there was an error... */
-    setobj2s(L, top++, err);  /* then error object will be 2nd argument */
-  L->top.p = top;  /* add function and arguments */
-  if (yy)
-    lua_do_call(L, func, 0);
-  else
-    lua_do_callnoyield(L, func, 0);
-}
-
-
-/*
-** Check whether object at given level has a close metamethod and raise
-** an error if not.
-*/
-static void checkclosemth (lua_State *L, StkId level) {
-  const TValue *tm = lua_tm_gettmbyobj(L, s2v(level), TM_CLOSE);
-  if (l_unlikely(notm(tm))) {  /* no metamethod? */
-    int idx = cast_int(level - L->ci->func.p);  /* variable index */
-    const char *vname = lua_debug_findlocal(L, L->ci, idx, NULL);
-    if (vname == NULL) vname = "?";
-    lua_debug_runerror(L, "variable '%s' got a non-closable value", vname);
-  }
-}
-
-
-/*
-** Prepare and call a closing method.
-** If status is CLOSEKTOP, the call to the closing method will be pushed
-** at the top of the stack. Otherwise, values can be pushed right after
-** the 'level' of the upvalue being closed, as everything after that
-** won't be used again.
-*/
-static void prepcallclosemth (lua_State *L, StkId level, TStatus status,
-                                            int yy) {
-  TValue *uv = s2v(level);  /* value being closed */
-  TValue *errobj;
-  switch (status) {
-    case LUA_OK:
-      L->top.p = level + 1;  /* call will be at this level */
-      /* FALLTHROUGH */
-    case CLOSEKTOP:  /* don't need to change top */
-      errobj = NULL;  /* no error object */
-      break;
-    default:  /* 'lua_do_seterrorobj' will set top to level + 2 */
-      errobj = s2v(level + 1);  /* error object goes after 'uv' */
-      lua_do_seterrorobj(L, status, level + 1);  /* set error object */
-      break;
-  }
-  callclosemethod(L, uv, errobj, yy);
-}
-
-
-/* Maximum value for deltas in 'tbclist' */
-#define MAXDELTA       SHRT_MAX
-
-
-/*
-** Insert a variable in the list of to-be-closed variables.
-*/
-void lua_func_newtbcupval (lua_State *L, StkId level) {
-  lua_assert(level > L->tbclist.p);
-  if (l_isfalse(s2v(level)))
-    return;  /* false doesn't need to be closed */
-  checkclosemth(L, level);  /* value must have a close method */
-  while (cast_uint(level - L->tbclist.p) > MAXDELTA) {
-    L->tbclist.p += MAXDELTA;  /* create a dummy node at maximum delta */
-    L->tbclist.p->tbclist.delta = 0;
-  }
-  level->tbclist.delta = cast(unsigned short, level - L->tbclist.p);
-  L->tbclist.p = level;
-}
-
-
 void lua_func_unlinkupval (UpVal *uv) {
   lua_assert(upisopen(uv));
   *uv->u.open.previous = uv->u.open.next;
@@ -188,36 +102,6 @@ void lua_func_closeupval (lua_State *L, StkId level) {
       lua_gc_barrier(L, uv, slot);
     }
   }
-}
-
-
-/*
-** Remove first element from the tbclist plus its dummy nodes.
-*/
-static void poptbclist (lua_State *L) {
-  StkId tbc = L->tbclist.p;
-  lua_assert(tbc->tbclist.delta > 0);  /* first element cannot be dummy */
-  tbc -= tbc->tbclist.delta;
-  while (tbc > L->stack.p && tbc->tbclist.delta == 0)
-    tbc -= MAXDELTA;  /* remove dummy nodes */
-  L->tbclist.p = tbc;
-}
-
-
-/*
-** Close all upvalues and to-be-closed variables up to the given stack
-** level. Return restored 'level'.
-*/
-StkId lua_func_close (lua_State *L, StkId level, TStatus status, int yy) {
-  ptrdiff_t levelrel = savestack(L, level);
-  lua_func_closeupval(L, level);  /* first, close the upvalues */
-  while (L->tbclist.p >= level) {  /* traverse tbc's down to that level */
-    StkId tbc = L->tbclist.p;  /* get variable index */
-    poptbclist(L);  /* remove it from list */
-    prepcallclosemth(L, tbc, status, yy);  /* close variable */
-    level = restorestack(L, levelrel);
-  }
-  return level;
 }
 
 

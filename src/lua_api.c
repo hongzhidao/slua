@@ -162,43 +162,27 @@ LUA_API int lua_gettop (lua_State *L) {
 LUA_API void lua_settop (lua_State *L, int idx) {
   CallInfo *ci;
   StkId func, newtop;
-  ptrdiff_t diff;  /* difference for new top */
   ci = L->ci;
   func = ci->func.p;
   if (idx >= 0) {
     api_check(L, idx <= ci->top.p - (func + 1), "new top too large");
-    diff = ((func + 1) + idx) - L->top.p;
-    for (; diff > 0; diff--)
+    newtop = func + 1 + idx;
+    while (L->top.p < newtop)
       setnilvalue2s(L->top.p++);  /* clear new slots */
   }
   else {
     api_check(L, -(idx+1) <= (L->top.p - (func + 1)), "invalid new top");
-    diff = idx + 1;  /* will "subtract" index (as it is negative) */
+    newtop = L->top.p + (idx + 1);
   }
-  newtop = L->top.p + diff;
-  if (diff < 0 && L->tbclist.p >= newtop) {
-    lua_assert(ci->callstatus & CIST_TBC);
-    newtop = lua_func_close(L, newtop, CLOSEKTOP, 0);
-  }
-  L->top.p = newtop;  /* correct top only after closing any upvalue */
-}
-
-
-LUA_API void lua_closeslot (lua_State *L, int idx) {
-  StkId level;
-  level = index2stack(L, idx);
-  api_check(L, (L->ci->callstatus & CIST_TBC) && (L->tbclist.p == level),
-     "no variable to close at given level");
-  level = lua_func_close(L, level, CLOSEKTOP, 0);
-  setnilvalue2s(level);
+  if (lua_buffer_hasfrom(L, newtop))
+    lua_buffer_freefrom(L, newtop);
+  L->top.p = newtop;
 }
 
 
 /*
 ** Reverse the stack segment from 'from' to 'to'
 ** (auxiliary to 'lua_rotate')
-** Note that we move(copy) only the value inside the stack.
-** (We do not move additional fields that may exist.)
 */
 static void reverse (lua_State *L, StkId from, StkId to) {
   for (; from < to; from++, to--) {
@@ -218,7 +202,7 @@ LUA_API void lua_rotate (lua_State *L, int idx, int n) {
   StkId p, t, m;
   t = L->top.p - 1;  /* end of stack segment being rotated */
   p = index2stack(L, idx);  /* start of segment */
-  api_check(L, L->tbclist.p < p, "moving a to-be-closed slot");
+  api_check(L, !lua_buffer_hasfrom(L, p), "moving a buffer slot");
   api_check(L, (n >= 0 ? n : -n) <= (t - p + 1), "invalid 'n'");
   m = (n >= 0 ? t - n : p - n - 1);  /* end of prefix */
   reverse(L, p, m);  /* reverse the prefix with length 'n' */
@@ -508,6 +492,68 @@ LUA_API const char *lua_pushexternalstring (lua_State *L,
   api_incr_top(L);
   lua_gc_checkGC(L);
   return getstr(ts);
+}
+
+
+/* Auxiliary buffers use the VM allocator directly. Until ownership passes to
+** a string, unwinding their stack slots must free them even with GC stopped. */
+char *lua_buffer_resize (lua_State *L, int idx, size_t capacity) {
+  ptrdiff_t level = index2stack(L, idx) - L->stack.p;
+  BufferStorage *old = L->buffers;
+  BufferStorage *previous = old;
+  BufferStorage *b;
+  size_t oldsize = 0;
+  if (capacity > MAX_SIZE - sizeof(BufferStorage))
+    lua_debug_runerror(L, "resulting string too large");
+  if (old != NULL && old->level == level) {
+    if (old->capacity == capacity) return cast_charp(old + 1);
+    oldsize = sizeof(BufferStorage) + old->capacity;
+    previous = old->previous;
+  }
+  else {
+    lua_assert(old == NULL || old->level < level);
+    old = NULL;
+  }
+  b = cast(BufferStorage *, L->frealloc(L->ud, old, oldsize,
+                                         sizeof(BufferStorage) + capacity));
+  if (b == NULL) lua_mem_error(L);  /* the old buffer is still on the list */
+  b->previous = previous;
+  b->level = level;
+  b->capacity = capacity;
+  L->buffers = b;
+  return cast_charp(b + 1);
+}
+
+
+static void freebuffer (lua_State *L, BufferStorage *b) {
+  L->frealloc(L->ud, b, sizeof(BufferStorage) + b->capacity, 0);
+}
+
+
+void lua_buffer_freefrom (lua_State *L, StkId level) {
+  while (lua_buffer_hasfrom(L, level)) {
+    BufferStorage *b = L->buffers;
+    L->buffers = b->previous;
+    freebuffer(L, b);
+  }
+}
+
+
+static void *freebufferstring (void *ud, void *ptr, size_t osize, size_t nsize) {
+  BufferStorage *b = cast(BufferStorage *, ptr) - 1;
+  lua_assert(b->capacity == osize && nsize == 0);
+  UNUSED(osize); UNUSED(nsize);
+  freebuffer(cast(lua_State *, ud), b);
+  return NULL;
+}
+
+
+void lua_buffer_pushresult (lua_State *L, size_t len) {
+  char *s = lua_buffer_resize(L, -1, len + 1);
+  s[len] = '\0';
+  L->buffers = L->buffers->previous;
+  /* This takes ownership, including when allocating the string header fails. */
+  lua_pushexternalstring(L, s, len, freebufferstring, L);
 }
 
 
@@ -1113,15 +1159,6 @@ LUA_API int lua_next (lua_State *L, int idx) {
   else  /* no more elements */
     L->top.p--;  /* pop key */
   return more;
-}
-
-
-LUA_API void lua_toclose (lua_State *L, int idx) {
-  StkId o;
-  o = index2stack(L, idx);
-  api_check(L, L->tbclist.p < o, "given index below or equal a marked one");
-  lua_func_newtbcupval(L, o);  /* create new to-be-closed upvalue */
-  L->ci->callstatus |= CIST_TBC;  /* mark that function has TBC slots */
 }
 
 

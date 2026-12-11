@@ -287,7 +287,7 @@ static int lua_base_pairs (lua_State *L) {
     lua_pushcfunction(L, lua_base_next);  /* will return generator and */
     lua_pushvalue(L, 1);  /* state */
     lua_pushnil(L);  /* initial value */
-    lua_pushnil(L);  /* to-be-closed object */
+    lua_pushnil(L);  /* preserve the fourth result of pairs */
   }
   else {
     lua_pushvalue(L, 1);  /* argument 'self' to metamethod */

@@ -25,6 +25,54 @@ local pack = table.pack
 local MEMERRMSG = "not enough memory"
 
 
+;(function ()  -- a finished buffer transfers its allocation to the result string
+  collectgarbage()
+  local s = string.rep('a', 10000)    -- large string
+  local m = T.totalmem()
+  collectgarbage("stop")
+  s = string.upper(s)    -- allocate buffer + new string (10K each)
+  -- ensure buffer was deallocated
+  assert(T.totalmem() - m <= 11000)
+  collectgarbage("restart")
+end)()
+
+;(function ()  -- now some tests for freeing buffer in case of errors
+  local lim = 10000           -- some size larger than the static buffer
+  local extra = 2000          -- some extra memory (for callinfo, etc.)
+
+  local s = string.rep("a", lim)
+
+  -- concat this table needs two buffer resizes (one for each 's')
+  local a = {s, s}
+
+  collectgarbage(); collectgarbage()
+
+  local m = T.totalmem()
+  collectgarbage("stop")
+
+  -- error in the first buffer allocation
+  T. totalmem(m + extra)
+  assert(not pcall(table.concat, a))
+  -- first buffer was not even allocated
+  assert(T.totalmem() - m <= extra)
+
+  -- error in the second buffer allocation
+  T. totalmem(m + lim + extra)
+  assert(not pcall(table.concat, a))
+  -- first buffer was released during stack unwind
+  assert(T.totalmem() - m <= extra)
+
+  -- buffer storage is reused for the final string
+  T.totalmem(m + 2*lim + extra)
+  assert(#table.concat(a) == 2*lim)
+
+  T.totalmem(0)     -- remove memory limit
+  collectgarbage("restart")
+
+  print'+'
+end)()
+
+
 -- memory error in panic function
 T.totalmem(T.totalmem()+10000)   -- set low memory limit (+10k)
 assert(T.checkpanic("newuserdata 20000") == MEMERRMSG)
@@ -141,19 +189,6 @@ end)
 testamem("string creation", function ()
   return "XXX" .. "YYY"
 end)
-
--- testing to-be-closed variables
-testamem("to-be-closed variables", function()
-  local flag
-  do
-    local x <close> =
-              setmetatable({}, {__close = function () flag = true end})
-    flag = false
-    local x = {}
-  end
-  return flag
-end)
-
 
 do   -- external strings
   local str = string.rep("a", 100)

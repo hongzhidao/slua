@@ -365,8 +365,8 @@ static int findsetreg (const Proto *p, int lastpc, int reg) {
         change = (a <= reg && reg <= a + b);
         break;
       }
-      case OP_TFORCALL: {  /* call frame follows the four iterator values */
-        change = (reg >= a + 4);
+      case OP_TFORCALL: {  /* call frame follows the three iterator values */
+        change = (reg >= a + 3);
         break;
       }
       case OP_FORPREP: {  /* rearranges limit, step, and index */
@@ -541,7 +541,6 @@ static const char *funcnamefromcode (lua_State *L, const Proto *p,
     /* no cases for OP_EQI and OP_EQK, as they don't call metamethods */
     case OP_LT: case OP_LTI: case OP_GTI: tm = TM_LT; break;
     case OP_LE: case OP_LEI: case OP_GEI: tm = TM_LE; break;
-    case OP_CLOSE: case OP_RETURN: tm = TM_CLOSE; break;
     default:
       return NULL;  /* cannot find a reasonable name */
   }

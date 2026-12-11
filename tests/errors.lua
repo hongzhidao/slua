@@ -461,9 +461,7 @@ local x
 x = no_such_name
 ]], 2, "unknown global")
 
-stxlineerror([[
-local <close> a, b
-]], 1, "multiple")
+assert(not load("local <close> a"))
 
 if not _soft then
   -- several tests that exhaust the Lua stack

@@ -78,13 +78,9 @@ typedef struct expdesc {
 } expdesc;
 
 
-#define VDKREG          0   /* regular local */
-#define RDKTOCLOSE      1   /* to-be-closed local */
-
 typedef struct Vardesc {
   TString *name;
   short pidx;  /* index in the Proto's 'locvars' array */
-  lu_byte kind;
 } Vardesc;
 
 

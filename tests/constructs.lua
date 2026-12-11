@@ -239,15 +239,11 @@ assert(a==1 and b==nil)
 
 print'+';
 
-do   -- only the close attribute is recognized
-  checkload("local x <const> = 10", "unknown attribute 'const'")
-  checkload("local <const> x = 10", "unknown attribute 'const'")
-  checkload("local x <XXX> = 10", "unknown attribute 'XXX'")
-  checkload([[
-    local x <close> = nil
-    x = {}
-  ]], ":2: attempt to assign to const variable 'x'")
-end
+-- Local declarations no longer accept attributes.
+assert(not load("local x <const> = 10"))
+assert(not load("local <const> x = 10"))
+assert(not load("local x <close> = nil"))
+assert(not load("local <close> x = nil"))
 
 f = [[
 return function ( a , b , c , d , e )

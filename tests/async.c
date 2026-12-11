@@ -77,9 +77,10 @@ static void roundtrip (lua_State *L, int mode) {
 }
 
 static void checkreset (lua_State *L, int cancel) {
+  lua_pushboolean(L, 0);
+  lua_setglobal(L, "saved");
   assert(luaL_loadstring(L,
-    "closed = false; local x <close> = setmetatable({}, {"
-    "__close = function(_, e) closed = e or 'cancelled' end});"
+    "local x = 'captured'; saved = function() return x end;"
     "waitforhost(); error('failed', 0)") == LUA_OK);
   checkresume(L, 0, LUA_YIELD, 0);
   if (cancel)
@@ -97,52 +98,32 @@ static void checkreset (lua_State *L, int cancel) {
     lua_pop(L, 1);
   }
   assert(lua_status(L) == LUA_OK);
-  assert(lua_getglobal(L, "closed") == LUA_TSTRING);
-  assert(strcmp(lua_tostring(L, -1), cancel ? "cancelled" : "failed") == 0);
+  lua_getglobal(L, "saved");
+  lua_call(L, 0, 1);
+  assert(strcmp(lua_tostring(L, -1), "captured") == 0);
   lua_pop(L, 1);
 }
 
-static void checkclosing (lua_State *L) {
-  /* A suspended close must preserve all open results, including trailing nil. */
-  lua_pushliteral(L, "sentinel");
+static void checkrecovery (lua_State *L) {
   assert(luaL_loadstring(L,
-    "local x <close> = setmetatable({}, {__close = waitforhost});"
-    "return table.unpack({17}, 1, 3)") == LUA_OK);
-  checkresume(L, 0, LUA_YIELD, 1);
-  lua_pop(L, 1);
-  checkresume(L, 0, LUA_OK, 3);
-  assert(lua_gettop(L) == 4 && strcmp(lua_tostring(L, 1), "sentinel") == 0);
-  assert(lua_tointeger(L, 2) == 17 && lua_isnil(L, 3) && lua_isnil(L, 4));
-  lua_settop(L, 0);
-
-  assert(luaL_loadstring(L,
-    "return pcall(function() local x <close> = setmetatable({}, {"
-    "__close = function(_, e) assert(e == 13); waitforhost(e); error(17) end});"
-    "error(13) end)") == LUA_OK);
-  checkresume(L, 0, LUA_YIELD, 1);
-  assert(lua_tointeger(L, -1) == 13);
-  lua_pop(L, 1);
-  checkresume(L, 0, LUA_OK, 2);
-  assert(!lua_toboolean(L, 1) && lua_tointeger(L, 2) == 17);
-  lua_settop(L, 0);
-
-  assert(luaL_loadstring(L,
-    "local x <close> = setmetatable({}, {__close = function() error(19) end});"
-    "waitforhost()") == LUA_OK);
+    "local get; local outer, ok, err = pcall(function() "
+    "  return pcall(function() local x = {}; get = function() return x end; "
+    "    waitforhost(); error(x) end) end); "
+    "assert(outer and not ok and err == get()); "
+    "for v in function() return waitforhost() end do return v end") == LUA_OK);
   checkresume(L, 0, LUA_YIELD, 0);
-  assert(lua_resetstate(L) == LUA_ERRRUN && lua_status(L) == LUA_OK);
-  assert(lua_gettop(L) == 1 && lua_tointeger(L, 1) == 19);
+  checkresume(L, 0, LUA_YIELD, 0);
+  lua_pushinteger(L, 73);
+  checkresume(L, 1, LUA_OK, 1);
+  assert(lua_tointeger(L, -1) == 73);
   lua_pop(L, 1);
 }
 
 /* Resume an iterator after the loop body overwrote both visible results. */
 static void checkiterator (lua_State *L) {
   assert(luaL_loadstring(L,
-    "local nclosed = 0; local closer = setmetatable({}, "
-    "  {__close = function() nclosed = nclosed + 1 end});"
-    "for k,v in waitforhost, 'state', false, closer do "
-    "  assert(k == 7 and v == 8 and nclosed == 0); k, v = nil, nil end;"
-    "assert(nclosed == 1)") == LUA_OK);
+    "for k,v in waitforhost, 'state', false do "
+    "  assert(k == 7 and v == 8); k, v = nil, nil end") == LUA_OK);
   checkresume(L, 0, LUA_YIELD, 2);
   assert(strcmp(lua_tostring(L, -2), "state") == 0 && lua_isboolean(L, -1)
          && !lua_toboolean(L, -1));
@@ -163,6 +144,51 @@ struct allocator {
   lua_Alloc alloc;
   void *ud;
 };
+
+/* An unfinished buffer stays live across a yield, then is released by
+** returning from its C frame or by resetting the suspended stack. */
+#define BIGBUFFER (128u * 1024u)
+
+struct bufferalloc {
+  struct allocator base;
+  void *large;
+};
+
+static void *trackbuffer (void *ud, void *ptr, size_t osize, size_t nsize) {
+  struct bufferalloc *a = (struct bufferalloc *)ud;
+  if (ptr != NULL && ptr == a->large) {
+    assert(nsize == 0);
+    a->large = NULL;
+  }
+  ptr = a->base.alloc(a->base.ud, ptr, osize, nsize);
+  if (nsize >= BIGBUFFER) {
+    assert(a->large == NULL);
+    a->large = ptr;
+  }
+  return ptr;
+}
+
+static int suspendbuffer (lua_State *L) {
+  luaL_Buffer b;
+  luaL_buffinitsize(L, &b, BIGBUFFER);
+  return lua_yield(L, 0);
+}
+
+static void checkbuffer (lua_State *L, int cancel) {
+  struct bufferalloc a;
+  a.base.alloc = lua_getallocf(L, &a.base.ud);
+  a.large = NULL;
+  lua_gc(L, LUA_GCSTOP);
+  lua_setallocf(L, trackbuffer, &a);
+  lua_pushcfunction(L, suspendbuffer);
+  checkresume(L, 0, LUA_YIELD, 0);
+  assert(a.large != NULL);
+  if (cancel) assert(lua_resetstate(L) == LUA_OK);
+  else checkresume(L, 0, LUA_OK, 0);
+  assert(a.large == NULL && lua_gettop(L) == 0);
+  lua_setallocf(L, a.base.alloc, a.base.ud);
+  lua_gc(L, LUA_GCRESTART);
+}
 
 /* Allow frees and shrinks, but reject all requests for more memory. */
 static void *failalloc (void *ud, void *ptr, size_t osize, size_t nsize) {
@@ -286,14 +312,14 @@ int main (void) {
   lua_register(L, "call", call);
   lua_register(L, "checkfinalizer", checkfinalizer);
   lua_register(L, "checkrunning", checkrunning);
-  lua_pushboolean(L, 0);
-  lua_setglobal(L, "closed");
   checkmemerror(L);
+  checkbuffer(L, 0);
+  checkbuffer(L, 1);
   roundtrip(L, LUA_GCINC);
   roundtrip(L, LUA_GCGEN);
   checkreset(L, 0);
   checkreset(L, 1);
-  checkclosing(L);
+  checkrecovery(L);
   checkiterator(L);
   independent(L);
   checkinterrupt(L);

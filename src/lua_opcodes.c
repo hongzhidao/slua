@@ -78,7 +78,6 @@ LUAI_DDEF const lu_byte lua_opcodes_opmodes[NUM_OPCODES] = {
  ,opmode(0, 0, 0, 0, 1, iABC)		/* OP_LEN */
  ,opmode(0, 0, 0, 0, 1, iABC)		/* OP_CONCAT */
  ,opmode(0, 0, 0, 0, 0, iABC)		/* OP_CLOSE */
- ,opmode(0, 0, 0, 0, 0, iABC)		/* OP_TBC */
  ,opmode(0, 0, 0, 0, 0, isJ)		/* OP_JMP */
  ,opmode(0, 0, 0, 1, 0, iABC)		/* OP_EQ */
  ,opmode(0, 0, 0, 1, 0, iABC)		/* OP_LT */
@@ -98,7 +97,6 @@ LUAI_DDEF const lu_byte lua_opcodes_opmodes[NUM_OPCODES] = {
  ,opmode(0, 0, 0, 0, 0, iABC)		/* OP_RETURN1 */
  ,opmode(0, 0, 0, 0, 0, iABx)		/* OP_FORLOOP */
  ,opmode(0, 0, 0, 0, 1, iABx)		/* OP_FORPREP */
- ,opmode(0, 0, 0, 0, 0, iABx)		/* OP_TFORPREP */
  ,opmode(0, 0, 0, 0, 0, iABC)		/* OP_TFORCALL */
  ,opmode(0, 0, 0, 0, 0, iABx)		/* OP_TFORLOOP */
  ,opmode(0, 0, 1, 0, 0, ivABC)		/* OP_SETLIST */

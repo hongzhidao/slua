@@ -11,6 +11,19 @@
 #include "lua_limits.h"
 #include "lua_state.h"
 
+/* Native storage followed by its bytes. A stack offset survives stack growth. */
+typedef struct BufferStorage {
+  struct BufferStorage *previous;
+  ptrdiff_t level;
+  size_t capacity;
+} BufferStorage;
+
+#define lua_buffer_hasfrom(L,slot) \
+  ((L)->buffers != NULL && (L)->buffers->level >= (slot) - (L)->stack.p)
+
+LUAI_FUNC char *lua_buffer_resize (lua_State *L, int idx, size_t capacity);
+LUAI_FUNC void lua_buffer_pushresult (lua_State *L, size_t len);
+LUAI_FUNC void lua_buffer_freefrom (lua_State *L, StkId level);
 
 #if defined(LUA_USE_APICHECK)
 #include <assert.h>
@@ -48,7 +61,7 @@
 */
 #define api_checkpop(L,n) \
 	api_check(L, (n) < L->top.p - L->ci->func.p &&  \
-                     L->tbclist.p < L->top.p - (n), \
+                             !lua_buffer_hasfrom(L, L->top.p - (n)), \
 			  "not enough free elements in the stack")
 
 #endif

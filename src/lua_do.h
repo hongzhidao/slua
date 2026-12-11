@@ -75,8 +75,6 @@ LUAI_FUNC int lua_do_pretailcall (lua_State *L, CallInfo *ci, StkId func);
 LUAI_FUNC CallInfo *lua_do_precall (lua_State *L, StkId func, int nResults);
 LUAI_FUNC void lua_do_call (lua_State *L, StkId func, int nResults);
 LUAI_FUNC void lua_do_callnoyield (lua_State *L, StkId func, int nResults);
-LUAI_FUNC TStatus lua_do_closeprotected (lua_State *L, ptrdiff_t level,
-                                                     TStatus status);
 LUAI_FUNC TStatus lua_do_pcall (lua_State *L, Pfunc func, void *u,
                                         ptrdiff_t oldtop, ptrdiff_t ef);
 LUAI_FUNC void lua_do_poscall (lua_State *L, CallInfo *ci, int nres);

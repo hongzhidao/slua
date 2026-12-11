@@ -303,7 +303,6 @@ OP_LEN,/*	A B	R[A] := #R[B] (length operator)			*/
 OP_CONCAT,/*	A B	R[A] := R[A].. ... ..R[A + B - 1]		*/
 
 OP_CLOSE,/*	A	close all upvalues >= R[A]			*/
-OP_TBC,/*	A	mark variable A "to be closed"			*/
 OP_JMP,/*	sJ	pc += sJ					*/
 OP_EQ,/*	A B k	if ((R[A] == R[B]) ~= k) then pc++		*/
 OP_LT,/*	A B k	if ((R[A] <  R[B]) ~= k) then pc++		*/
@@ -330,9 +329,8 @@ OP_FORLOOP,/*	A Bx	step R[A+2]; if in range then pc-=Bx;		*/
 OP_FORPREP,/*	A Bx	prepare limit, step, and index;
                         if not to run then pc+=Bx+1;			*/
 
-OP_TFORPREP,/*	A Bx	mark R[A+3] to be closed; pc+=Bx		*/
-OP_TFORCALL,/*	A C	R[A+4], ... ,R[A+3+C] := R[A](R[A+1], R[A+2]);	*/
-OP_TFORLOOP,/*	A Bx	if R[A+4] ~= nil then { R[A+2]=R[A+4]; pc -= Bx } */
+OP_TFORCALL,/*	A C	R[A+3], ..., R[A+2+C] := R[A](R[A+1], R[A+2])	*/
+OP_TFORLOOP,/*	A Bx	if R[A+3] ~= nil then { R[A+2]=R[A+3]; pc -= Bx } */
 
 OP_SETLIST,/*	A vB vC k	R[A][vC+i] := R[A+i], 1 <= i <= vB	*/
 

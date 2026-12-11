@@ -744,7 +744,7 @@ do  print("testing NaN in numeric for")
 end
 
 do   -- the hidden iterator cursor must not reduce the local-variable limit
-  local decl = "local " .. string.rep("a,", 191) .. "a; "
+  local decl = "local " .. string.rep("a,", 193) .. "a; "
   local loop = "for k in pairs{} do "
   assert(load(decl .. loop .. loop .. "k = nil end end"))()
   local st, msg = load(decl .. loop .. "for k,v in pairs{} do end end")
@@ -968,18 +968,18 @@ local function foo1 (e,i)
   if i <= e.n then return i,a[i] end
 end
 
-local closed = false
+local extra = setmetatable({}, {__close = function() error("unexpected close") end})
 setmetatable(a, {__pairs = function (x)
-  local tbc = setmetatable({}, {__close = function () closed = true end})
-  return foo, x, 0, tbc
+  return foo, x, 0, extra
  end})
+assert(select(4, pairs(a)) == extra)  -- generic for ignores this result
 
 local i = 0
 for k,v in pairs(a) do
   i = i + 1
   assert(k == i and v == k+1)
 end
-assert(closed)   -- 'tbc' has been closed
+assert(i == 11)
 
 a.n = 5
 a[3] = 30

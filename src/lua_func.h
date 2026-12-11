@@ -38,18 +38,11 @@
 #define MAXMISS		10
 
 
-
-/* special status to close upvalues preserving the top of the stack */
-#define CLOSEKTOP	(LUA_ERRERR + 1)
-
-
 LUAI_FUNC Proto *lua_func_newproto (lua_State *L);
 LUAI_FUNC CClosure *lua_func_newCclosure (lua_State *L, int nupvals);
 LUAI_FUNC LClosure *lua_func_newLclosure (lua_State *L, int nupvals);
 LUAI_FUNC UpVal *lua_func_findupval (lua_State *L, StkId level);
-LUAI_FUNC void lua_func_newtbcupval (lua_State *L, StkId level);
 LUAI_FUNC void lua_func_closeupval (lua_State *L, StkId level);
-LUAI_FUNC StkId lua_func_close (lua_State *L, StkId level, TStatus status, int yy);
 LUAI_FUNC void lua_func_unlinkupval (UpVal *uv);
 LUAI_FUNC lu_mem lua_func_protosize (Proto *p);
 LUAI_FUNC void lua_func_freeproto (lua_State *L, Proto *f);

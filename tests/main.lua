@@ -191,18 +191,8 @@ RUN('lua %s', prog)
 prepfile("#comment\n\27Lua", true)
 NoRun("unexpected symbol", 'lua %s', prog)
 
--- to-be-closed variables in main chunk
-prepfile[[
-  local x <close> = setmetatable({},
-        {__close = function (self, err)
-                     assert(err == nil)
-                     print("Ok")
-                   end})
-  local e1 <close> = setmetatable({}, {__close = function () print(120) end})
-]]
-RUN('lua %s > %s', prog, out)
-checkprogout("120\nOk\n")
-
+prepfile("local x <close> = nil")
+NoRun("<", 'lua %s', prog)
 
 if T then   -- test library?
   print("testing 'not enough memory' to create a state")

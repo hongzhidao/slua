@@ -229,7 +229,6 @@ static void relstack (lua_State *L) {
   CallInfo *ci;
   UpVal *up;
   L->top.offset = savestack(L, L->top.p);
-  L->tbclist.offset = savestack(L, L->tbclist.p);
   for (up = L->openupval; up != NULL; up = up->u.open.next)
     up->v.offset = savestack(L, uplevel(up));
   for (ci = L->ci; ci != NULL; ci = ci->previous) {
@@ -247,7 +246,6 @@ static void correctstack (lua_State *L, StkId oldstack) {
   UpVal *up;
   UNUSED(oldstack);
   L->top.p = restorestack(L, L->top.offset);
-  L->tbclist.p = restorestack(L, L->tbclist.offset);
   for (up = L->openupval; up != NULL; up = up->u.open.next)
     up->v.p = s2v(restorestack(L, up->v.offset));
   for (ci = L->ci; ci != NULL; ci = ci->previous) {
@@ -275,7 +273,6 @@ static void correctstack (lua_State *L, StkId oldstack) {
   if (oldstack == newstack)
     return;
   L->top.p = L->top.p - oldstack + newstack;
-  L->tbclist.p = L->tbclist.p - oldstack + newstack;
   for (up = L->openupval; up != NULL; up = up->u.open.next)
     up->v.p = s2v(uplevel(up) - oldstack + newstack);
   for (ci = L->ci; ci != NULL; ci = ci->previous) {
@@ -441,38 +438,26 @@ l_sinline void genmoveresults (lua_State *L, StkId res, int nres,
 
 
 /*
-** Given 'nres' results at 'firstResult', move 'fwanted-1' of them
+** Given 'nres' results at the top of the stack, move 'wanted' of them
 ** to 'res'.  Handle most typical cases (zero results for commands,
 ** one result for expressions, multiple results for tail calls/single
-** parameters) separated. The flag CIST_TBC in 'fwanted', if set,
-** forces the switch to go to the default case.
+** parameters) separately.
 */
 l_sinline void moveresults (lua_State *L, StkId res, int nres,
-                                          l_uint32 fwanted) {
-  switch (fwanted) {  /* handle typical cases separately */
-    case 0 + 1:  /* no values needed */
+                                          int wanted) {
+  switch (wanted) {
+    case 0:  /* no values needed */
       L->top.p = res;
       return;
-    case 1 + 1:  /* one value needed */
+    case 1:  /* one value needed */
       if (nres == 0)   /* no results? */
         setnilvalue2s(res);  /* adjust with nil */
       else  /* at least one result */
         setobjs2s(L, res, L->top.p - nres);  /* move it to proper place */
       L->top.p = res + 1;
       return;
-    case LUA_MULTRET + 1:
-      genmoveresults(L, res, nres, nres);  /* we want all results */
-      break;
-    default: {  /* two/more results and/or to-be-closed variables */
-      int wanted = get_nresults(fwanted);
-      if (fwanted & CIST_TBC) {  /* to-be-closed variables? */
-        L->ci->u2.nres = nres;
-        L->ci->callstatus |= CIST_CLSRET;  /* in case of yields */
-        res = lua_func_close(L, res, CLOSEKTOP, 1);
-        L->ci->callstatus &= ~CIST_CLSRET;
-        if (wanted == LUA_MULTRET)
-          wanted = nres;  /* we want all results */
-      }
+    default: {
+      if (wanted == LUA_MULTRET) wanted = nres;
       genmoveresults(L, res, nres, wanted);
       break;
     }
@@ -481,18 +466,17 @@ l_sinline void moveresults (lua_State *L, StkId res, int nres,
 
 
 /*
-** Move results into place, closing any pending variables, and return.
+** Move results into place and return to the previous call frame.
 */
 void lua_do_poscall (lua_State *L, CallInfo *ci, int nres) {
-  l_uint32 fwanted = ci->callstatus & (CIST_TBC | CIST_NRESULTS);
   if (l_unlikely(interruptpending(L)) && !isLua(ci))
     lua_do_interrupt(L);  /* C call or continuation, still inside its caller */
-  /* move results to proper place */
-  moveresults(L, ci->func.p, nres, fwanted);
+  if (lua_buffer_hasfrom(L, ci->func.p))
+    lua_buffer_freefrom(L, ci->func.p);
+  moveresults(L, ci->func.p, nres, get_nresults(ci->callstatus));
   /* function cannot be in any of these cases when returning */
-  lua_assert(!(ci->callstatus &
-        (CIST_YPCALL | CIST_FIN | CIST_CLSRET)));
-  L->ci = ci->previous;  /* back to caller (after closing variables) */
+  lua_assert(!(ci->callstatus & (CIST_YPCALL | CIST_FIN)));
+  L->ci = ci->previous;
 }
 
 
@@ -666,72 +650,30 @@ void lua_do_callnoyield (lua_State *L, StkId func, int nResults) {
 
 
 /*
-** Finish the job of 'lua_pcallk' after it was interrupted by an yield.
-** (The caller, 'finishCcall', does the final call to 'adjustresults'.)
-** The main job is to complete the 'lua_do_pcall' called by 'lua_pcallk'.
-** If a '__close' method yields here, eventually control will be back
-** to 'finishCcall' (when that '__close' method finally returns) and
-** 'finishpcallk' will run again and close any still pending '__close'
-** methods. Similarly, if a '__close' method errs, 'precover' calls
-** 'unroll' which calls ''finishCcall' and we are back here again, to
-** close any pending '__close' methods.
-** Note that, up to the call to 'lua_func_close', the corresponding
-** 'CallInfo' is not modified, so that this repeated run works like the
-** first one (except that it has at least one less '__close' to do). In
-** particular, field CIST_RECST preserves the error status across these
-** multiple runs, changing only if there is a new error.
+** Finish a C call interrupted in 'lua_callk' or 'lua_pcallk'. Only the
+** protected call that caught an error receives that error status; all
+** other continuations were interrupted by a yield.
 */
-static TStatus finishpcallk (lua_State *L,  CallInfo *ci) {
-  TStatus status = getcistrecst(ci);  /* get original status */
-  if (l_likely(status == LUA_OK))  /* no error? */
-    status = LUA_YIELD;  /* was interrupted by an yield */
-  else {  /* error */
-    StkId func = L->stack.p + ci->u2.funcidx;
-    func = lua_func_close(L, func, status, 1);  /* can yield or raise an error */
-    lua_do_seterrorobj(L, status, func);
-    lua_do_shrinkstack(L);   /* restore stack size in case of overflow */
-    setcistrecst(ci, LUA_OK);  /* clear original status */
+static void finishCcall (lua_State *L, CallInfo *ci, TStatus status) {
+  int n;
+  lua_assert(ci->u.c.k != NULL && yieldable(L));
+  if (ci->callstatus & CIST_YPCALL) {
+    ci->callstatus &= ~CIST_YPCALL;
+    L->errfunc = ci->u.c.old_errfunc;
   }
-  ci->callstatus &= ~CIST_YPCALL;
-  L->errfunc = ci->u.c.old_errfunc;
-  /* if it is here, there were errors or yields; unlike 'lua_pcallk',
-     do not change status */
-  return status;
+  adjustresults(L, LUA_MULTRET);
+  n = (*ci->u.c.k)(L, APIstatus(status), ci->u.c.ctx);
+  api_checknelems(L, n);
+  lua_do_poscall(L, ci, n);  /* finish 'lua_do_call' */
 }
 
 
-/*
-** Completes the execution of a C function interrupted by an yield.
-** The interruption must have happened while the function was either
-** closing its tbc variables in 'moveresults' or executing
-** 'lua_callk'/'lua_pcallk'. In the first case, it just redoes
-** 'lua_do_poscall'. In the second case, the call to 'finishpcallk'
-** finishes the interrupted execution of 'lua_pcallk'.  After that, it
-** calls the continuation of the interrupted function and finally it
-** completes the job of the 'lua_do_call' that called the function.  In
-** the call to 'adjustresults', we do not know the number of results
-** of the function called by 'lua_callk'/'lua_pcallk', so we are
-** conservative and use LUA_MULTRET (always adjust).
-*/
-static void finishCcall (lua_State *L, CallInfo *ci) {
-  int n;  /* actual number of results from C function */
-  if (ci->callstatus & CIST_CLSRET) {  /* was closing TBC variable? */
-    lua_assert(ci->callstatus & CIST_TBC);
-    n = ci->u2.nres;  /* just redo 'lua_do_poscall' */
-    /* don't need to reset CIST_CLSRET, as it will be set again anyway */
-  }
-  else {
-    TStatus status = LUA_YIELD;  /* default if there were no errors */
-    lua_KFunction kf = ci->u.c.k;  /* continuation function */
-    /* must have a continuation and must be able to call it */
-    lua_assert(kf != NULL && yieldable(L));
-    if (ci->callstatus & CIST_YPCALL)   /* was inside a 'lua_pcallk'? */
-      status = finishpcallk(L, ci);  /* finish it */
-    adjustresults(L, LUA_MULTRET);  /* finish 'lua_callk' */
-    n = (*kf)(L, APIstatus(status), ci->u.c.ctx);  /* call continuation */
-    api_checknelems(L, n);
-  }
-  lua_do_poscall(L, ci, n);  /* finish 'lua_do_call' */
+/* Restore the stack of a protected call before delivering its error. */
+static void unwinderror (lua_State *L, StkId func, TStatus status) {
+  lua_buffer_freefrom(L, func);
+  lua_func_closeupval(L, func);
+  lua_do_seterrorobj(L, status, func);
+  lua_do_shrinkstack(L);  /* restore stack size in case of overflow */
 }
 
 
@@ -740,12 +682,11 @@ static void finishCcall (lua_State *L, CallInfo *ci) {
 ** previously interrupted call until the stack is empty (or another
 ** interruption long-jumps out of the loop).
 */
-static void unroll (lua_State *L, void *ud) {
+static void unroll (lua_State *L) {
   CallInfo *ci;
-  UNUSED(ud);
   while ((ci = L->ci) != &L->base_ci) {  /* something in the stack */
     if (!isLua(ci))  /* C function? */
-      finishCcall(L, ci);  /* complete its execution */
+      finishCcall(L, ci, LUA_YIELD);  /* complete its execution */
     else {  /* Lua function */
       lua_vm_finishOp(L);  /* finish interrupted instruction */
       lua_vm_execute(L, ci);  /* execute down to higher C 'boundary' */
@@ -804,8 +745,19 @@ static void resume (lua_State *L, void *ud) {
       api_checknelems(L, n);
     }
     lua_do_poscall(L, ci, n);  /* finish 'lua_do_call' */
-    unroll(L, NULL);  /* run continuation */
+    unroll(L);  /* run continuation */
   }
+}
+
+
+/* Deliver an error to the innermost protected continuation. */
+static void recover (lua_State *L, void *ud) {
+  CallInfo *ci = L->ci;
+  TStatus status = *cast(TStatus *, ud);
+  lua_assert(ci->callstatus & CIST_YPCALL);
+  unwinderror(L, L->stack.p + ci->u2.funcidx, status);
+  finishCcall(L, ci, status);
+  unroll(L);
 }
 
 
@@ -821,8 +773,7 @@ static TStatus precover (lua_State *L, TStatus status) {
   CallInfo *ci;
   while (errorstatus(status) && (ci = findpcall(L)) != NULL) {
     L->ci = ci;  /* go down to recovery functions */
-    setcistrecst(ci, status);  /* status to finish 'pcall' */
-    status = lua_do_rawrunprotected(L, unroll, NULL);
+    status = lua_do_rawrunprotected(L, recover, &status);
   }
   return status;
 }
@@ -893,43 +844,6 @@ LUA_API int lua_yieldk (lua_State *L, int nresults, lua_KContext ctx,
 
 
 /*
-** Auxiliary structure to call 'lua_func_close' in protected mode.
-*/
-struct CloseP {
-  StkId level;
-  TStatus status;
-};
-
-
-/*
-** Auxiliary function to call 'lua_func_close' in protected mode.
-*/
-static void closepaux (lua_State *L, void *ud) {
-  struct CloseP *pcl = cast(struct CloseP *, ud);
-  lua_func_close(L, pcl->level, pcl->status, 0);
-}
-
-
-/*
-** Calls 'lua_func_close' in protected mode. Return the original status
-** or, in case of errors, the new status.
-*/
-TStatus lua_do_closeprotected (lua_State *L, ptrdiff_t level, TStatus status) {
-  CallInfo *old_ci = L->ci;
-  for (;;) {  /* keep closing upvalues until no more errors */
-    struct CloseP pcl;
-    pcl.level = restorestack(L, level); pcl.status = status;
-    status = lua_do_rawrunprotected(L, &closepaux, &pcl);
-    if (l_likely(status == LUA_OK))  /* no more errors? */
-      return pcl.status;
-    else {  /* an error occurred; restore saved state and repeat */
-      L->ci = old_ci;
-    }
-  }
-}
-
-
-/*
 ** Call the C function 'func' in protected mode, restoring basic
 ** state information and the stack level in case of errors.
 */
@@ -942,9 +856,7 @@ TStatus lua_do_pcall (lua_State *L, Pfunc func, void *u, ptrdiff_t old_top,
   status = lua_do_rawrunprotected(L, func, u);
   if (l_unlikely(status != LUA_OK)) {  /* an error occurred? */
     L->ci = old_ci;
-    status = lua_do_closeprotected(L, old_top, status);
-    lua_do_seterrorobj(L, status, restorestack(L, old_top));
-    lua_do_shrinkstack(L);   /* restore stack size in case of overflow */
+    unwinderror(L, restorestack(L, old_top), status);
   }
   L->errfunc = old_errfunc;
   return status;
@@ -1002,5 +914,4 @@ TStatus lua_do_protectedparser (lua_State *L, const char *buff, size_t size,
   decnny(L);
   return status;
 }
-
 

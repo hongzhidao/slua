@@ -844,19 +844,6 @@ void lua_vm_finishOp (lua_State *L) {
       lua_vm_concat(L, total);  /* concat them (may yield again) */
       break;
     }
-    case OP_CLOSE: {  /* yielded closing variables */
-      ci->u.l.savedpc--;  /* repeat instruction to close other vars. */
-      break;
-    }
-    case OP_RETURN: {  /* yielded closing variables */
-      StkId ra = base + GETARG_A(inst);
-      /* adjust top to signal correct number of returns, in case the
-         return is "up to top" ('isIT') */
-      L->top.p = ra + ci->u2.nres;
-      /* repeat instruction to close other vars. and complete the return */
-      ci->u.l.savedpc--;
-      break;
-    }
     default: {
       /* only these other opcodes can yield */
       lua_assert(op == OP_TFORCALL || op == OP_CALL ||
@@ -1577,13 +1564,8 @@ void lua_vm_execute (lua_State *L, CallInfo *ci) {
       }
       vmcase(OP_CLOSE) {
         StkId ra = RA(i);
-        Protect(lua_func_close(L, ra, LUA_OK, 1));
-        vmbreak;
-      }
-      vmcase(OP_TBC) {
-        StkId ra = RA(i);
-        /* create new to-be-closed upvalue */
-        halfProtect(lua_func_newtbcupval(L, ra));
+        L->top.p = ci->top.p;
+        lua_func_closeupval(L, ra);
         vmbreak;
       }
       vmcase(OP_JMP) {
@@ -1685,11 +1667,8 @@ void lua_vm_execute (lua_State *L, CallInfo *ci) {
           L->top.p = ra + b;
         /* else previous instruction set top */
         savepc(ci);  /* several calls here can raise errors */
-        if (TESTARG_k(i)) {
+        if (TESTARG_k(i))
           lua_func_closeupval(L, base);  /* close upvalues from current call */
-          lua_assert(L->tbclist.p < base);  /* no pending tbc variables */
-          lua_assert(base == ci->func.p + 1);
-        }
         if ((n = lua_do_pretailcall(L, ci, ra)) < 0)  /* Lua function? */
           goto startfunc;  /* execute the callee */
         else {  /* C function? */
@@ -1702,14 +1681,9 @@ void lua_vm_execute (lua_State *L, CallInfo *ci) {
         int n = GETARG_B(i) - 1;  /* number of results */
         if (n < 0)  /* not fixed? */
           n = cast_int(L->top.p - ra);  /* get what is available */
-        savepc(ci);
         if (TESTARG_k(i)) {  /* may there be open upvalues? */
-          ci->u2.nres = n;  /* save number of returns */
-          if (L->top.p < ci->top.p)
-            L->top.p = ci->top.p;
-          lua_func_close(L, base, CLOSEKTOP, 1);
-          updatebase(ci);
-          ra = RA(i);
+          if (L->top.p < ci->top.p) L->top.p = ci->top.p;
+          lua_func_closeupval(L, base);
         }
         L->top.p = ra + n;  /* set call for 'lua_do_poscall' */
         lua_do_poscall(L, ci, n);
@@ -1765,34 +1739,24 @@ void lua_vm_execute (lua_State *L, CallInfo *ci) {
           pc += GETARG_Bx(i) + 1;  /* skip the loop */
         vmbreak;
       }
-      vmcase(OP_TFORPREP) {
-        StkId ra = RA(i);
-        halfProtect(lua_func_newtbcupval(L, ra + 3));  /* closing value */
-        pc += GETARG_Bx(i);  /* go to end of the loop */
-        i = *(pc++);  /* fetch next instruction */
-        lua_assert(GET_OPCODE(i) == OP_TFORCALL && ra == RA(i));
-        goto l_tforcall;
-      }
       vmcase(OP_TFORCALL) {
-       l_tforcall: {
-        /* Call above the iterator, state, cursor, and closing value.
-           Results go directly into the writable loop variables. */
+        /* Call above the iterator, state, and private cursor. */
         StkId ra = RA(i);
-        setobjs2s(L, ra + 4, ra);
-        setobjs2s(L, ra + 5, ra + 1);
-        setobjs2s(L, ra + 6, ra + 2);
-        L->top.p = ra + 7;
-        ProtectNT(lua_do_call(L, ra + 4, GETARG_C(i)));
+        setobjs2s(L, ra + 3, ra);
+        setobjs2s(L, ra + 4, ra + 1);
+        setobjs2s(L, ra + 5, ra + 2);
+        L->top.p = ra + 6;
+        ProtectNT(lua_do_call(L, ra + 3, GETARG_C(i)));
         lua_assert(GETARG_A(*pc) == GETARG_A(i));  /* same iterator */
         i = *(pc++);  /* go to next instruction */
         lua_assert(GET_OPCODE(i) == OP_TFORLOOP);
         goto l_tforloop;
-      }}
+      }
       vmcase(OP_TFORLOOP) {
        l_tforloop: {
         StkId ra = RA(i);
-        if (!ttisnil(s2v(ra + 4))) {
-          setobjs2s(L, ra + 2, ra + 4);  /* save cursor before the body */
+        if (!ttisnil(s2v(ra + 3))) {
+          setobjs2s(L, ra + 2, ra + 3);  /* save cursor before the body */
           pc -= GETARG_Bx(i);  /* jump back */
         }
         vmbreak;

@@ -138,21 +138,7 @@ typedef struct TValue {
 #define setobj2t	setobj
 
 
-/*
-** Entries in a Lua stack. Field 'tbclist' forms a list of all
-** to-be-closed variables active in this stack. Dummy entries are
-** used when the distance between two tbc variables does not fit
-** in an unsigned short. They are represented by delta==0, and
-** their real delta is always the maximum value that fits in
-** that field.
-*/
-typedef union StackValue {
-  TValue val;
-  struct {
-    TValuefields;
-    unsigned short delta;
-  } tbclist;
-} StackValue;
+typedef TValue StackValue;
 
 
 /* index to stack elements */
@@ -170,7 +156,7 @@ typedef union {
 
 
 /* convert a 'StackValue' to a 'TValue' */
-#define s2v(o)	(&(o)->val)
+#define s2v(o)	(o)
 
 
 
@@ -529,7 +515,6 @@ typedef struct Upvaldesc {
   TString *name;  /* upvalue name (for debug information) */
   lu_byte instack;  /* whether it is in stack (register) */
   lu_byte idx;  /* index of upvalue (in stack or in outer function's list) */
-  lu_byte kind;  /* kind of corresponding variable */
 } Upvaldesc;
 
 
