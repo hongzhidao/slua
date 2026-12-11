@@ -5,7 +5,7 @@ return function (host)
 
 local function teststring ()
   print("creating a string too long")
-  do
+  ;(function ()
     local a = "x"
     local st, msg = pcall(function ()
       while true do
@@ -26,7 +26,7 @@ local function teststring ()
       (string.find(msg, "string length overflow") or
        string.find(msg, "not enough memory")))
     print("string length overflow with " .. #a * 100)
-  end
+  end)()
   print('+')
 end
 

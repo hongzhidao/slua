@@ -1,22 +1,24 @@
 -- $Id: tests/attrib.lua $
 -- See Copyright Notice in file lua.h
 
-if T then  -- test external strings as table keys
+local function checkexternalkeys ()
   local t = {}
+  local str, str1, tt, str2
   for _, len in ipairs{0, 10, 39, 40, 41, 1000} do
-    local str = string.rep("a", len)
-    local str1 = T.externstr(str)
+    str = string.rep("a", len)
+    str1 = T.externstr(str)
     assert(str == str1)
     assert(T.hash(str) == T.hash(str1))
     t[str1] = 20; assert(t[str] == 20 and t[str1] == 20)
     t[str] = 10; assert(t[str1] == 10)
-    local tt = {[str1] = str1}
+    tt = {[str1] = str1}
     assert(next(tt) == str1 and next(tt, str1) == nil)
     assert(tt[str] == str)
-    local str2 = T.externstr(str1)
+    str2 = T.externstr(str1)
     assert(str == str2 and t[str2] == 10 and tt[str2] == str)
   end
 end
+if T then checkexternalkeys() end
 
 print('+')
 
@@ -33,7 +35,7 @@ assert(a.x==1 and b==2 and a[1]==10)
 a[f()], b, a[f()+3] = f(), a, 'x'
 assert(a[10] == 10 and b == a and a[13] == 'x')
 
-do
+;(function ()
   local f = function (n) local x = {}; for i=1,n do x[i]=i end;
                          return table.unpack(x) end;
   local a,b,c
@@ -45,7 +47,7 @@ do
   assert(a==0 and b==5 and c==1)
   a,b,c = 0,5,f(0)
   assert(a==0 and b==5 and c==nil)
-end
+end)()
 
 local a, b, c, d = 1 and nil, 1 or nil, (1 and (nil or 1)), 6
 assert(not a and b and c and d==6)
@@ -153,7 +155,7 @@ a = nil
 
 
 -- test conflicts in multiple assignment
-do
+;(function ()
   local a,i,j,b
   a = {'a', 'b'}; i=1; j=2; b=a
   i, a[i], a, j, a[j], a[i+j] = j, i, i, b, j, i
@@ -165,10 +167,10 @@ do
   end
   foo()
   assert(a == 20 and b.x == 10)
-end
+end)()
 
 -- repeat test with upvalues
-do
+;(function ()
   local a,i,j,b
   a = {'a', 'b'}; i=1; j=2; b=a
   local function foo ()
@@ -180,7 +182,7 @@ do
   local t = {}
   (function (a) t[a], a = 10, 20  end)(1);
   assert(t[1] == 10)
-end
+end)()
 
 -- bug in 5.2 beta
 local function foo ()

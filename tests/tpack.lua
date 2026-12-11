@@ -54,9 +54,10 @@ assert(unpack("l", pack("l", 0x7fffffff)) == 0x7fffffff)
 assert(unpack("l", pack("l", -0x80000000)) == -0x80000000)
 
 
+local s
 for i = 1, NB do
   -- small numbers with signal extension ("\xFF...")
-  local s = string.rep("\xff", i)
+  s = string.rep("\xff", i)
   assert(pack("i" .. i, -1) == s)
   assert(packsize("i" .. i) == #s)
   assert(unpack("i" .. i, s) == -1)
@@ -69,15 +70,16 @@ for i = 1, NB do
   assert(unpack(">I" .. i, string.reverse(s)) == 0xAA)
 end
 
-do
+;(function ()
   local lnum = 0x13121110090807060504030201
   local s = pack("<j", lnum)
   assert(unpack("<j", s) == lnum)
   assert(unpack("<i" .. sizeLI + 1, s .. "\0") == lnum)
   assert(unpack("<i" .. sizeLI + 1, s .. "\0") == lnum)
 
+  local s
   for i = sizeLI + 1, NB do
-    local s = pack("<j", -lnum)
+    s = pack("<j", -lnum)
     assert(unpack("<j", s) == -lnum)
     -- strings with (correct) extra bytes
     assert(unpack("<i" .. i, s .. string.rep("\xFF", i - sizeLI)) == -lnum)
@@ -88,35 +90,36 @@ do
     checkerror("does not fit", pcall(unpack, "<I" .. i, string.rep("\x00", i - 1) .. "\1"))
     checkerror("does not fit", pcall(unpack, ">i" .. i, "\1" .. string.rep("\x00", i - 1)))
   end
-end
+end)()
 
+local lstr, lnum, n, s
 for i = 1, sizeLI do
-  local lstr = "\1\2\3\4\5\6\7\8\9\10\11\12\13"
-  local lnum = 0x13121110090807060504030201
-  local n = lnum & (~(-1 << (i * 8)))
-  local s = string.sub(lstr, 1, i)
+  lstr = "\1\2\3\4\5\6\7\8\9\10\11\12\13"
+  lnum = 0x13121110090807060504030201
+  n = lnum & (~(-1 << (i * 8)))
+  s = string.sub(lstr, 1, i)
   assert(pack("<i" .. i, n) == s)
   assert(pack(">i" .. i, n) == string.reverse(s))
   assert(unpack(">i" .. i, string.reverse(s)) == n)
 end
 
 -- sign extension
-do
+;(function ()
   local u = 0xf0
   for i = 1, sizeLI - 1 do
     assert(unpack("<i"..i, "\xf0"..string.rep("\xff", i - 1)) == -16)
     assert(unpack(">I"..i, "\xf0"..string.rep("\xff", i - 1)) == u)
     u = u * 256 + 0xff
   end
-end
+end)()
 
 -- mixed endianness
-do
+;(function ()
   assert(pack(">i2 <i2", 10, 20) == "\0\10\20\0")
   local a, b = unpack("<i2 >i2", "\10\0\0\20")
   assert(a == 10 and b == 20)
   assert(pack("=i4", 2001) == pack("i4", 2001))
-end
+end)()
 
 print("testing invalid formats")
 
@@ -134,20 +137,21 @@ checkerror("variable%-length format", pcall(packsize, "z"))
 -- overflow in option size  (error will be in digit after limit)
 checkerror("invalid format", pcall(packsize, "c1" .. string.rep("0", 40)))
 
-do
+;(function ()
   local maxsize = (packsize("j") <= packsize("T")) and
                       math.maxinteger or (1 << (packsize("T") * 8))
   assert (packsize(string.format("c%d", maxsize - 9)) == maxsize - 9)
   checkerror("too large", pcall(packsize, string.format("c%dc10", maxsize - 9)))
   checkerror("too long", pcall(pack, string.format("xxxxxxxxxx c%d", maxsize - 9)))
-end
+end)()
 
 
 -- overflow in packing
+local umax, max, min
 for i = 1, sizeLI - 1 do
-  local umax = (1 << (i * 8)) - 1
-  local max = umax >> 1
-  local min = ~max
+  umax = (1 << (i * 8)) - 1
+  max = umax >> 1
+  min = ~max
   checkerror("overflow", pcall(pack, "<I" .. i, -1))
   checkerror("overflow", pcall(pack, "<I" .. i, min))
   checkerror("overflow", pcall(pack, ">I" .. i, umax + 1))
@@ -191,7 +195,7 @@ for _, n in ipairs{0, -1.5, 1/0, -1/0, 1e10, -1e9, 0.5, 2000.25} do
 end
 
 print "testing pack/unpack of strings"
-do
+;(function ()
   local s = string.rep("abc", 1000)
   assert(pack("zB", s, 247) == s .. "\0\xF7")
   local s1, b = unpack("zB", s .. "\0\xF9")
@@ -205,20 +209,21 @@ do
 
   checkerror("unfinished string", pcall(unpack, "zc10000000", "alo"))
 
+  local s1
   for i = 2, NB do
-    local s1 = pack("s" .. i, s)
+    s1 = pack("s" .. i, s)
     assert(unpack("s" .. i, s1) == s and #s1 == #s + i)
   end
-end
+end)()
 
-do
+;(function ()
   local x = pack("s", "alo")
   checkerror("too short", pcall(unpack, "s", string.sub(x, 1, -2)))
   checkerror("too short", pcall(unpack, "c5", "abcd"))
   checkerror("out of limits", pcall(pack, "s100", "alo"))
-end
+end)()
 
-do
+;(function ()
   assert(pack("c0", "") == "")
   assert(packsize("c0") == 0)
   assert(unpack("c0", "") == "")
@@ -234,20 +239,20 @@ do
   local a, b, c = unpack("!4 z c3", "abcdefghi\0xyz")
   assert(a == "abcdefghi" and b == "xyz" and c == 14)
   checkerror("longer than", pcall(pack, "c3", "1234"))
-end
+end)()
 
 
 -- testing multiple types and sequence
-do
+;(function ()
   local x = pack("<b h b f d f n i", 1, 2, 3, 4, 5, 6, 7, 8)
   assert(#x == packsize("<b h b f d f n i"))
   local a, b, c, d, e, f, g, h = unpack("<b h b f d f n i", x)
   assert(a == 1 and b == 2 and c == 3 and d == 4 and e == 5 and f == 6 and
          g == 7 and h == 8) 
-end
+end)()
 
 print "testing alignment"
-do
+;(function ()
   assert(pack(" < i1 i2 ", 2, 3) == "\2\3\0")   -- no alignment by default
   local x = pack(">!8 b Xh i4 i8 c1 Xi8", -12, 100, 200, "\xEC")
   assert(#x == packsize(">!8 b Xh i4 i8 c1 Xi8"))
@@ -287,18 +292,19 @@ do
   checkerror("invalid next option", pcall(unpack, "XXi", ""))
   checkerror("invalid next option", pcall(unpack, "X i", ""))
   checkerror("invalid next option", pcall(pack, "Xc1"))
-end
+end)()
 
-do    -- testing initial position
+;(function ()    -- testing initial position
   local x = pack("i4i4i4i4", 1, 2, 3, 4)
+  local i, p
   for pos = 1, 16, 4 do
-    local i, p = unpack("i4", x, pos)
+    i, p = unpack("i4", x, pos)
     assert(i == pos//4 + 1 and p == pos + 4)
   end
 
   -- with alignment
   for pos = 0, 12 do    -- will always round position to power of 2
-    local i, p = unpack("!4 i4", x, pos + 1)
+    i, p = unpack("!4 i4", x, pos + 1)
     assert(i == (pos + 3)//4 + 1 and p == i*4 + 1)
   end
 
@@ -316,7 +322,7 @@ do    -- testing initial position
   end
   checkerror("out of string", pcall(unpack, "c0", x, #x + 2))
  
-end
+end)()
 
 print "OK"
 

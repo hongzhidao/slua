@@ -62,7 +62,7 @@ assert((x>y) and x or y == 2);
 
 assert(1234567890 == tonumber('1234567890') and 1234567890+1 == 1234567891)
 
-do   -- testing operators with different kinds of constants
+;(function ()   -- testing operators with different kinds of constants
   -- operands to consider:
   --  * fit in register
   --  * constant doesn't fit in register
@@ -71,17 +71,18 @@ do   -- testing operators with different kinds of constants
   local operator = {"+", "-", "*", "/", "//", "%", "^",
                     "&", "|", "^", "<<", ">>",
                     "==", "~=", "<", ">", "<=", ">=",}
+  local f, gab, code, res
   for _, op in ipairs(operator) do
-    local f = assert(load(string.format([[return function (x,y)
+    f = assert(load(string.format([[return function (x,y)
                 return x %s y
               end]], op)))();
     for _, o1 in ipairs(operand) do
       for _, o2 in ipairs(operand) do
-        local gab = f(o1, o2)
+        gab = f(o1, o2)
 
         XX = o1
-        local code = string.format("return XX %s %s", op, o2)
-        local res = assert(load(code))()
+        code = string.format("return XX %s %s", op, o2)
+        res = assert(load(code))()
         assert(res == gab)
 
         XX = o2
@@ -96,19 +97,19 @@ do   -- testing operators with different kinds of constants
     end
   end
   XX = false
-end
+end)()
 
 
 -- silly loops
 repeat until 1; repeat until true;
 while false do end; while nil do end;
 
-do  -- test old bug (first name could not be an `upvalue')
+;(function ()  -- test old bug (first name could not be an `upvalue')
  local a; local function f(x) x={a=1}; x={x=1}; x={G=1} end
-end
+end)()
 
 
-do   -- bug since 5.4.0
+;(function ()   -- bug since 5.4.0
   -- create code with a table using more than 256 constants
   local code = {"local x = {"}
   for i = 1, 257 do
@@ -129,7 +130,7 @@ do   -- bug since 5.4.0
   check("return (1 | (2 or 3))", 1 | 2)
   check("return (1 + (2 or 3))", 1 + 2)
   check("return (1 << (2 or 3))", 1 << 2)
-end
+end)()
 
 
 local function f (i)
@@ -171,11 +172,10 @@ assert(t[1] and t[n] and not t[0] and not t[n+1])
 function f(b)
   local x = 1;
   repeat
-    local a;
-    if b==1 then local b=1; x=10; break
+    if b==1 then x=10; break
     elseif b==2 then x=20; break;
     elseif b==3 then x=30;
-    else local a,b,c,d=math.sin(1); x=x+1;
+    else math.sin(1); x=x+1;
     end
   until x>=12;
   return x;
@@ -220,13 +220,13 @@ end
 
 f(10); g(10);
 
-do
+;(function ()
   f = function () return 1,2,3; end
   local a, b, c = f();
   assert(a==1 and b==2 and c==3)
   a, b, c = (f());
   assert(a==1 and b==nil and c==nil)
-end
+end)()
 
 local a,b = 3 and f();
 assert(a==1 and b==nil)
@@ -282,10 +282,10 @@ x = 2<3 and not 3; assert(x==false)
 x = 2<1 or (2>1 and 'a'); assert(x=='a')
 
 
-do
+;(function ()
   local a; if nil then a=1; else a=2; end;    -- this nil comes as PUSHNIL 2
   assert(a==2)
-end
+end)()
 
 local function F (a)
   assert(string.find(debug.traceback(), "'F'", 1, true))
@@ -345,11 +345,12 @@ local cases = {}
 -- 'not(cases[i] op cases[n-i])' (syntax + value)
 local function createcases (n)
   local res = {}
+  local t
   for i = 1, n - 1 do
     for _, v1 in ipairs(cases[i]) do
       for _, v2 in ipairs(cases[n - i]) do
         for _, op in ipairs(binops) do
-            local t = {
+            t = {
               "(" .. v1[1] .. op[1] .. v2[1] .. ")",
               op[2](v1[2], v2[2])
             }
@@ -370,10 +371,11 @@ for i = 2, level do cases[i] = createcases(i) end
 print("+")
 
 local i = 0
+local s, p
 for n = 1, level do
   for _, v in pairs(cases[n]) do
-    local s = v[1]
-    local p = load(string.format(prog, s, s), "")
+    s = v[1]
+    p = load(string.format(prog, s, s), "")
     IX = false
     assert(p() == v[2] and IX == not not v[2])
     i = i + 1

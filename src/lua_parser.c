@@ -1960,6 +1960,19 @@ static void ifstat (ParseState *ps, int line) {
 }
 
 
+/*
+** Only the outermost block of each function (including the chunk) can
+** introduce explicit locals. Loop variables are declared by the for header.
+*/
+static void checkdecl (ParseState *ps, int line) {
+  if (ps->fs->bl->previous != NULL) {
+    ps->lastline = line;  /* report the declaration keyword, even across lines */
+    semerror(ps, "local declaration only allowed directly in a chunk"
+                 " or function body");
+  }
+}
+
+
 static void localfunc (ParseState *ps, TString *name, int line) {
   expdesc b;
   FuncState *fs = ps->fs;
@@ -2000,6 +2013,7 @@ static void funcstat (ParseState *ps, int line) {
   nexttoken(ps);  /* skip FUNCTION */
   name = str_checkname(ps);
   if (ps->t.token != '.' && ps->t.token != ':') {
+    checkdecl(ps, line);
     localfunc(ps, name, line);
     return;
   }
@@ -2101,6 +2115,7 @@ static void statement (ParseState *ps) {
       break;
     }
     case TK_LOCAL: {  /* stat -> localstat */
+      checkdecl(ps, line);
       nexttoken(ps);  /* skip LOCAL */
       if (testnext(ps, TK_FUNCTION)) {  /* local function? */
         TString *name = str_checkname(ps);

@@ -146,8 +146,9 @@ function ()   -- $3$
 end,
 }
 
+local n
 for s in string.gmatch(prog, "$([^$]+)") do
-  local n = tonumber(s)
+  n = tonumber(s)
   if not n then append(s) else F[n]() end
 end
 local result = assert(load(table.concat(parts)))()

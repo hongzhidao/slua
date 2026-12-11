@@ -79,7 +79,7 @@ assert(T.checkpanic("newuserdata 20000") == MEMERRMSG)
 T.totalmem(0)          -- restore high limit
 
 
-do  print("testing emergency collection when resizing weak table")
+;(function ()  print("testing emergency collection when resizing weak table")
   collectgarbage('stop')
 
   local t = setmetatable(table.create(128), {__mode = 'v'})
@@ -96,7 +96,7 @@ do  print("testing emergency collection when resizing weak table")
 
   collectgarbage('restart')
   print('+')
-end
+end)()
 
 
 -- {==================================================================
@@ -190,12 +190,12 @@ testamem("string creation", function ()
   return "XXX" .. "YYY"
 end)
 
-do   -- external strings
+;(function ()   -- external strings
   local str = string.rep("a", 100)
   testamem("creating external strings", function ()
     return T.externstr(str)
   end)
-end
+end)()
 
 
 -- testing memory x compiler
@@ -254,13 +254,13 @@ testamem("closure creation", function ()
   return (close(2)(4) == 6)
 end)
 
-do   -- auxiliary buffer
+;(function ()   -- auxiliary buffer
   local lim = 100
   local a = {}; for i = 1, lim do a[i] = "01234567890123456789" end
   testamem("auxiliary buffer", function ()
     return (#table.concat(a, ",") == 20*lim + lim - 1)
   end)
-end
+end)()
 
 testamem("growing stack", function ()
   local function foo (n)
@@ -286,15 +286,16 @@ end)
 -- }==================================================================
 
 
-do   -- memory error while formating error message
-  local name = string.rep("a", 300)  -- long enough to need extra buffer
+;(function ()   -- memory error while formating error message
+  local typename = string.rep("a", 300)  -- long enough to need extra buffer
+  local obj = setmetatable({}, {__name = typename})
   local hist = "ff"    -- history of failures
   -- expected error message
-  local obj = setmetatable({}, {__name = name})
-  local exp = "number expected, got " .. name
+  local exp = "number expected, got " .. typename
+  local st, msg
   while true do
     T.allocfailhist(hist)
-    local st, msg = pcall(math.sin, obj)
+    st, msg = pcall(math.sin, obj)
     -- all errors must be either a memory error...
     if msg ~= "not enough memory" then
       T.allocfailhist("")
@@ -304,10 +305,10 @@ do   -- memory error while formating error message
     end
     hist = "." .. hist   -- allow one more allocation before failure
   end
-end
+end)()
 
 
-do
+;(function ()
   print("testing error message construction using __name")
   -- Bug in 5.5.0: __name can be erased and then collected while
   -- the error message is being built.
@@ -347,7 +348,7 @@ do
   -- restore original settings
   collectgarbage("param", "stepmul", oldstm)
   collectgarbage(oldmode)
-end
+end)()
 
 
 print "Ok"

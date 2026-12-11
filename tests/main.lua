@@ -210,7 +210,7 @@ if T then   -- test library?
   warn("@normal")
 end
 
-do
+;(function ()
   -- 'warn' must get at least one argument
   local st, msg = pcall(warn)
   assert(string.find(msg, "string expected"))
@@ -219,7 +219,7 @@ do
   -- (message would appear in next warning)
   st, msg = pcall(warn, "SHOULD NOT APPEAR", {})
   assert(string.find(msg, "string expected"))
-end
+end)()
 
 print('+')
 

@@ -24,7 +24,7 @@ assert(not pcall(type))
 
 -- A bare function declaration is recursive and shadows the previous binding.
 local fact = false
-do
+;(function ()
   local res = 1
   function fact (n)
     if n==0 then return res
@@ -32,7 +32,7 @@ do
     end
   end
   assert(fact(5) == 120)
-end
+end)()
 assert(fact == false)
 local function previousfact () return fact end
 function fact () return 1 end
@@ -51,19 +51,19 @@ a["t"].x = function (self, a,b) return self.i+a+b end
 
 assert(a.t:x(2,3) == -95)
 
-do
+;(function ()
   local a = {x=0}
   function a:add (x) self.x, a.y = self.x+x, 20; return self end
   assert(a:add(10):add(20):add(30).x == 60 and a.y == 20)
-end
+end)()
 
 local a = {b={c={}}}
 
-do
+;(function ()
   local t = a
   function t.b.c.f1 (x) return x+1 end
   function t.b.c:f2 (x,y) self[x] = y end
-end
+end)()
 assert(a.b.c.f1(4) == 5)
 a.b.c:f2('k', 12); assert(a.b.c.k == 12)
 
@@ -99,7 +99,7 @@ local function err_on_n (n)
   err_on_n(n - 1)
 end
 
-do
+;(function ()
   local function dummy (n)
     if n > 0 then
       assert(not pcall(err_on_n, n))
@@ -108,7 +108,7 @@ do
   end
 
   dummy(10)
-end
+end)()
 
 deep = function (n)
   if n>0 then deep(n-1) end
@@ -125,7 +125,7 @@ a = {}
 function a:deep (n) if n>0 then return self:deep(n-1) else return 101 end end
 assert(a:deep(30000) == 101)
 
-do   -- fixed parameters in tail calls
+;(function ()   -- fixed parameters in tail calls
   local function foo (x, y, z) return x, y, z end
 
   local function foo1 (x) return foo(10, x, x + 1) end
@@ -148,21 +148,21 @@ do   -- fixed parameters in tail calls
   a, b, c = tail(1)
   assert(called and a == 1 and b == nil and c == 3)
 
-end
+end)()
 
 
-do   -- C-stack overflow while handling C-stack overflow
+;(function ()   -- C-stack overflow while handling C-stack overflow
   local function loop ()
     assert(pcall(loop))
   end
 
   local err, msg = xpcall(loop, loop)
   assert(not err and string.find(msg, "error"))
-end
+end)()
 
 
 
-do   -- tail calls x chain of __call
+;(function ()   -- tail calls x chain of __call
   local n = 10000   -- depth
 
   local function foo ()
@@ -178,12 +178,12 @@ do   -- tail calls x chain of __call
 
   collectgarbage()  -- shrink the stack before the tail call
   assert((function () return foo() end)() == 1023)
-end
+end)()
 
 print('+')
 
 
-do   print"testing chains of '__call'"
+;(function ()   print"testing chains of '__call'"
   local N = 15
   local u = table.pack
   for i = 1, N do
@@ -198,18 +198,18 @@ do   print"testing chains of '__call'"
   end
   assert(Res[N + 1] == "a" and Res[N + 2] == "b" and Res[N + 3] == "c")
 
-  if T then
-    local function u () return (T.extraargs()) end
+  if not T then return end
+  local function u () return (T.extraargs()) end
 
-    for i = 0, N do
-      assert(u() == i)
-      u = setmetatable({}, {__call = u})
-    end
+  for i = 0, N do
+    assert(u() == i)
+    u = setmetatable({}, {__call = u})
   end
-end
+end)()
 
 
-if T then   -- extraargs in tail calls (bug in 5.5.1)
+;(function ()   -- extraargs in tail calls (bug in 5.5.1)
+  if not T then return end
   local function f1 ()
     return (T.extraargs())
   end
@@ -222,9 +222,9 @@ if T then   -- extraargs in tail calls (bug in 5.5.1)
   local f4 = setmetatable({}, {__call = f3})
   local function f5() return f4() end
   assert(f5() == 2)
-end
+end)()
 
-do    -- testing chains too long
+;(function ()    -- testing chains too long
   local a = {}
   for i = 1, 16 do    -- one too many
     a = setmetatable({}, {__call = a})
@@ -239,7 +239,7 @@ do    -- testing chains too long
   -- again, with a tail call
   local status, msg = pcall(function () return a() end)
   assert(not status and string.find(msg, "too long"))
-end
+end)()
 
 a = nil
 (function (x) a=x end)(23)
@@ -383,7 +383,7 @@ assert(x() == 24)
 end
 
 -- test for a compiled function with many upvalues
-do
+;(function ()
   local nup = 200    -- maximum number of local variables
   local prog = {"local a1"}
   for i = 2, nup do prog[#prog + 1] = ", a" .. i end
@@ -396,16 +396,16 @@ do
   prog = table.concat(prog)
   local f = assert(load(prog))()
   assert(f() == sum)
-end
+end)()
 
 -- test for long method names
-do
+;(function ()
   local t = {x = 1}
   function t:_012345678901234567890123456789012345678901234567890123456789 ()
     return self.x
   end
   assert(t:_012345678901234567890123456789012345678901234567890123456789() == 1)
-end
+end)()
 
 
 -- test for bug in parameter adjustment
@@ -414,7 +414,7 @@ assert((function () local a; return a end)(4) == nil)
 assert((function (a) return a end)() == nil)
 
 
-do   -- test limit of multiple returns (254 values)
+;(function ()   -- test limit of multiple returns (254 values)
   local code = "return 10" .. string.rep(",10", 253)
   local res = {assert(load(code))()}
   assert(#res == 254 and res[254] == 10)
@@ -422,7 +422,7 @@ do   -- test limit of multiple returns (254 values)
   code = code .. ",10"
   local status, msg = load(code)
   assert(not status and string.find(msg, "too many returns"))
-end
+end)()
 
 print('OK')
 return deep

@@ -11,7 +11,7 @@ local oldmode = collectgarbage("generational")
 
 
 -- ensure that table barrier evolves correctly
-do
+;(function ()
   local U = {}
   -- full collection makes 'U' old
   collectgarbage()
@@ -32,10 +32,10 @@ do
 
   -- data was not corrupted
   assert(U[1].x[1] == 234)
-end
+end)()
 
 
-do
+;(function ()
   -- ensure that 'firstold1' is corrected when object is removed from
   -- the 'allgc' list
   local function foo () end
@@ -48,10 +48,10 @@ do
   assert(not T or T.gcage(getmetatable(old)) == "old1")
   setmetatable(getmetatable(old), {__gc = foo})  -- get it out of allgc list
   collectgarbage("step")   -- should not seg. fault
-end
+end)()
 
 
-do   -- bug in 5.4.0
+;(function ()   -- bug in 5.4.0
 -- When an object aged OLD1 is finalized, it is moved from the list
 -- 'finobj' to the *beginning* of the list 'allgc', but that part of the
 -- list was not being visited by 'markold'.
@@ -75,29 +75,29 @@ do   -- bug in 5.4.0
   assert(not T or T.gcage(getmetatable(obj)) == "new")
   obj = nil   -- clear object
   collectgarbage("step")   -- will call obj's finalizer
-end
+end)()
 
 
-do   -- another bug in 5.4.0
+;(function ()   -- another bug in 5.4.0
   local old = {10}
   collectgarbage()   -- make 'old' old
   local f
-  do
+  ;(function ()
     local x
     f = function () return x[1] end
     collectgarbage("step")   -- make the open upvalue a survival
     old[1] = {"hello"}
     x = {123}   -- the upvalue points to a young value when closed
-  end
+  end)()
   collectgarbage("step")   -- hit the barrier
   assert(f() == 123 and old[1][1] == "hello")
   collectgarbage("step")   -- run the collector once more
   -- make sure old[1] was not collected
   assert(f() == 123 and old[1][1] == "hello")
-end
+end)()
 
 
-do   -- bug introduced in commit 9cf3299fa
+;(function ()   -- bug introduced in commit 9cf3299fa
   local t = setmetatable({}, {__mode = "kv"})   -- all-weak table
   collectgarbage()   -- full collection
   assert(not T or T.gcage(t) == "old")
@@ -111,7 +111,7 @@ do   -- bug introduced in commit 9cf3299fa
   collectgarbage("step")   -- minor collection
   -- t, being old, is ignored by the collection, so it is not cleared
   assert(t[1] == nil)   -- fails with the bug
-end
+end)()
 
 
 if not T then
@@ -123,7 +123,7 @@ end
 
 
 -- ensure that userdata barrier evolves correctly
-do
+;(function ()
   local U = T.newuserdata(0, 1)
   -- full collection makes 'U' old
   collectgarbage()
@@ -147,13 +147,13 @@ do
 
   -- data was not corrupted
   assert(T.getuservalue(U).x[1] == 234)
-end
+end)()
 
 -- just to make sure
 assert(collectgarbage'isrunning')
 
 
-do
+;(function ()
   -- bug in 5.0: when computing whether it should return from gen-major
   -- to gen-minor, the difference between the total memory and the
   -- previous total memory can be negative, which results in that
@@ -195,10 +195,10 @@ do
   -- restore previous parameters
   collectgarbage("param", "stepmul", oldsm)
   collectgarbage("param", "majorminor", oldmm)
-end
+end)()
 
 
-do  print"testing stop-the-world collection"
+;(function ()  print"testing stop-the-world collection"
   local step = collectgarbage("param", "stepsize", 0);
   collectgarbage("incremental")
   assert(collectgarbage("param", "stepsize") == 0)
@@ -210,15 +210,16 @@ do  print"testing stop-the-world collection"
   -- back to default value
   collectgarbage("param", "stepsize", step);
   assert(collectgarbage("param", "stepsize") == step)
-end
+end)()
 
 
+local param, exact, aprox
 if T then   -- test GC parameter codification
   for _, percentage in ipairs{5, 10, 12, 20, 50, 100, 200, 500} do
-    local param = T.codeparam(percentage)   -- codify percentage
+    param = T.codeparam(percentage)   -- codify percentage
     for _, value in ipairs{1, 2, 10, 100, 257, 1023, 6500, 100000} do
-      local exact = value*percentage // 100
-      local aprox = T.applyparam(param, value)   -- apply percentage
+      exact = value*percentage // 100
+      aprox = T.applyparam(param, value)   -- apply percentage
       -- difference is at most 10% (+1 compensates difference due to
       -- rounding to integers)
       assert(math.abs(aprox - exact) <= exact/10 + 1)

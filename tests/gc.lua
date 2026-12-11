@@ -27,7 +27,7 @@ end
 
 
 -- test weird parameters to 'collectgarbage'
-do
+;(function ()
   collectgarbage("incremental")
   local opause = collectgarbage("param", "pause", 100)
   local ostepmul = collectgarbage("param", "stepmul", 100)
@@ -45,18 +45,19 @@ do
   collectgarbage("param", "pause", opause)
   collectgarbage("param", "stepmul", ostepmul)
   collectgarbage()
-end
+end)()
 
 
 --
 -- test the "size" of basic GC steps (whatever they mean...)
 --
-do  print("steps")
+;(function ()  print("steps")
 
   local function dosteps (siz)
     collectgarbage()
     local a = {}
-    for i=1,100 do a[i] = {{}}; local b = {} end
+    local b
+    for i=1,100 do a[i] = {{}}; b = {} end
     local x = gcinfo()
     local i = 0
     repeat   -- do steps until it completes a collection cycle
@@ -73,7 +74,7 @@ do  print("steps")
     collectgarbage"restart"
   end
 
-end
+end)()
 
 
 local roots = {["while"] = 234}
@@ -82,6 +83,7 @@ local roots = {["while"] = 234}
 --
 -- tests for GC activation when creating different kinds of objects
 --
+local function capture(value) return function () return value end end
 local function GC1 ()
   local u
   local b     -- (above 'u' it in the stack)
@@ -98,7 +100,7 @@ local function GC1 ()
 
   finish = false
   u = setmetatable({}, {__gc = function () finish = true end})
-  repeat local i; u = function () return i end until finish
+  repeat u = capture() until finish
   assert(b[1] == 34)   -- 'u' was collected, but 'b' was not
 end
 
@@ -117,20 +119,21 @@ local function GC2 ()
 
   finish = false
   u = {setmetatable({}, {__gc = function () finish = true end})}
-  repeat local i; u = {function () return i end} until finish
+  repeat u = {capture()} until finish
   assert(b[1] == 34)   -- 'u' was collected, but 'b' was not
 end
 
 local function GC()  GC1(); GC2() end
 
 
-do
+;(function ()
   print("creating many objects")
 
   local limit = 5000
 
+  local a
   for i = 1, limit do
-    local a = {}; a = nil
+    a = {}; a = nil
   end
 
   local a = "a"
@@ -154,11 +157,11 @@ do
 
   a:test()
   temp = false
-end
+end)()
 
 
 -- collection of functions without locals, globals, etc.
-do local f = function () end end
+;(function () local f = function () end end)()
 
 
 print("functions with errors")
@@ -172,7 +175,7 @@ do
   local x = function (w) a=a+w; end
 end
 ]]
-do
+;(function ()
   local step = 1
   if _soft then step = 13 end
   for i=1, string.len(prog), step do
@@ -180,17 +183,17 @@ do
       pcall(load(string.sub(prog, i, j), ""))
     end
   end
-end
+end)()
 a = false
 x = false
 
-do
+;(function ()
   print('long strings')
   local x = "01234567890123456789012345678901234567890123456789012345678901234567890123456789"
   assert(string.len(x)==80)
   local s = ''
   local k = math.min(300, (math.maxinteger // 80) // 2)
-  for n = 1, k do s = s..x; local j=tostring(n)  end
+  for n = 1, k do s = s..x; tostring(n)  end
   assert(string.len(s) == k*80)
   s = string.sub(s, 1, 10000)
   local s, i = string.gsub(s, '(%d%d%d%d)', '')
@@ -198,23 +201,26 @@ do
 
   assert(roots["while"] == 234)
   roots["while"] = nil
-end
+end)()
 
 
-if not _port then
+local function checkpace ()
   -- test the pace of the collector
   collectgarbage(); collectgarbage()
   local x = gcinfo()
   collectgarbage"stop"
+  local a
   repeat
-    local a = {}
+    a = {}
   until gcinfo() > 3 * x
   collectgarbage"restart"
   assert(collectgarbage("isrunning"))
+  local a
   repeat
-    local a = {}
+    a = {}
   until gcinfo() <= x * 2
 end
+if not _port then checkpace() end
 
 
 print("clearing tables")
@@ -243,7 +249,8 @@ a = {}; setmetatable(a, {__mode = 'k'});
 for i=1,lim do a[{}] = i end
 -- and some non-collectable ones
 for i=1,lim do a[i] = i end
-for i=1,lim do local s=string.rep('@', i); a[s] = s..'#' end
+local s
+for i=1,lim do s=string.rep('@', i); a[s] = s..'#' end
 collectgarbage()
 local i = 0
 for k,v in pairs(a) do assert(k==v or k..'#'==v); i=i+1 end
@@ -258,7 +265,8 @@ a[1] = nil
 for i=1,lim do a[i] = {} end
 for i=1,lim do a[i..'x'] = {} end
 -- and some non-collectable ones
-for i=1,lim do local t={}; a[t]=t end
+local function addself(t, key) t[key] = key end
+for i=1,lim do addself(a, {}) end
 for i=1,lim do a[i+lim]=i..'x' end
 collectgarbage()
 local i = 0
@@ -273,7 +281,7 @@ a[string.rep('$', 11)] = string.rep('$', 11)
 -- fill a with some `collectable' values
 for i=4,lim do a[i] = {} end
 for i=1,lim do a[{}] = i end
-for i=1,lim do local t={}; a[t]=t end
+for i=1,lim do addself(a, {}) end
 collectgarbage()
 assert(next(a) ~= nil)
 local i = 0
@@ -288,13 +296,13 @@ x,y,z=nil
 collectgarbage()
 assert(next(a) == string.rep('$', 11))
 
-do   -- invalid mode
+;(function ()   -- invalid mode
   local a = setmetatable({}, {__mode = 34})
   collectgarbage()
-end
+end)()
 
 
-if T then   -- bug since 5.3: all-weak tables are not being revisited
+local function checkweaktable ()   -- bug since 5.3: all-weak tables are not being revisited
   T.gcstate("propagate")
   local t = setmetatable({}, {__mode = "kv"})
   T.gcstate("enteratomic")   -- 't' was visited
@@ -302,6 +310,7 @@ if T then   -- bug since 5.3: all-weak tables are not being revisited
   T.gcstate("pause")  -- its new metatable is not being visited
   assert(getmetatable(t).__mode == "kv")
 end
+if T then checkweaktable() end
 
 
 -- 'bug' in 5.1
@@ -328,9 +337,10 @@ C, C1 = nil
 local mt = {__mode = 'k'}
 a = {{10},{20},{30},{40}}; setmetatable(a, mt)
 x = nil
-for i = 1, 100 do local n = {}; a[n] = {k = {x}}; x = n end
+local n
+for i = 1, 100 do n = {}; a[n] = {k = {x}}; x = n end
 GC()
-local n = x
+n = x
 local i = 0
 while n do n = a[n].k[1]; i = i + 1 end
 assert(i == 100)
@@ -344,14 +354,16 @@ a[K] = {}
 for i=1,10 do a[K][i] = {}; a[a[K][i]] = setmetatable({}, mt) end
 x = nil
 local k = 1
+local n, nk
 for j = 1,100 do
-  local n = {}; local nk = k%10 + 1
+  n = {}; nk = k%10 + 1
   a[a[K][nk]][n] = {x, k = k}; x = n; k = nk
 end
 GC()
 local n = x
 local i = 0
-while n do local t = a[a[K][k]][n]; n = t[1]; k = t.k; i = i + 1 end
+local t
+while n do t = a[a[K][k]][n]; n = t[1]; k = t.k; i = i + 1 end
 assert(i == 100)
 K = nil
 GC()
@@ -359,7 +371,7 @@ GC()
 
 
 -- testing errors during GC
-if T then
+local function checkfinalizererrors ()
   collectgarbage("stop")   -- stop collection
   local u = {}
   local s = {}; setmetatable(s, {__mode = 'k'})
@@ -371,8 +383,7 @@ if T then
   end})
 
   for i = 6, 10 do
-    local n = setmetatable({}, getmetatable(u))
-    s[n] = i
+    s[setmetatable({}, getmetatable(u))] = i
   end
 
   warn("@on"); warn("@store")
@@ -382,8 +393,7 @@ if T then
   for i = 8, 10 do assert(s[i]) end
 
   for i = 1, 5 do
-    local n = setmetatable({}, getmetatable(u))
-    s[n] = i
+    s[setmetatable({}, getmetatable(u))] = i
   end
 
   collectgarbage()
@@ -393,15 +403,12 @@ if T then
   warn("@normal")
 
 end
+if T then checkfinalizererrors() end
 print '+'
 
 
 -- testing userdata
-if not T then
-  (Message or print)('\n >>> testC not active: skipping userdata GC tests <<<\n')
-
-else
-
+local function checkuserdata ()
   local function newproxy(u)
     return T.setmetatable(T.newuserdata(0), getmetatable(u))
   end
@@ -418,7 +425,7 @@ else
   for i =1,10 do assert(a[i]) end
   getmetatable(u).a = a1
   getmetatable(u).u = u
-  do
+  ;(function ()
     local u = u
     getmetatable(u).__gc = function (o)
       assert(a[o] == 10-s)
@@ -427,13 +434,19 @@ else
     assert(getmetatable(o).a[o] == 10-s)
       s=s+1
     end
-  end
+  end)()
   a1, u = nil
   assert(next(a) ~= nil)
   collectgarbage()
   assert(s==11)
   collectgarbage()
   assert(next(a) == nil)  -- finalized keys are removed in two cycles
+end
+if not T then
+  (Message or print)('\n >>> testC not active: skipping userdata GC tests <<<\n')
+
+else
+  checkuserdata()
 end
 
 
@@ -458,7 +471,7 @@ u, m = nil
 collectgarbage()
 assert(m==10)
 
-do   -- tests for string keys in weak tables
+;(function ()   -- tests for string keys in weak tables
   collectgarbage(); collectgarbage()
   local a = setmetatable({}, {__mode = "kv"})
   -- Concatenation makes a VM-owned key (string.rep may use external storage).
@@ -479,7 +492,7 @@ do   -- tests for string keys in weak tables
   -- make sure will not try to compare with dead key
   assert(a[string.rep("b", 100)] == nil)
   assert(withkey - collectgarbage("count") >= 2^12 - 1)  -- 4 MiB key collected
-end
+end)()
 
 
 -- errors during collection
@@ -493,7 +506,7 @@ if T then
 end
 
 
-if not _soft then
+local function checklonglist ()
   print("long list")
   local a = {}
   for i = 1,200000 do
@@ -502,8 +515,9 @@ if not _soft then
   a = nil
   collectgarbage()
 end
+if not _soft then checklonglist() end
 
-do
+;(function ()
   collectgarbage()
   collectgarbage"stop"
   collectgarbage("step")   -- steps should not unblock the collector
@@ -513,10 +527,10 @@ do
   until gcinfo() > 2 * x
   collectgarbage"restart"
   a = false
-end
+end)()
 
 
-if T then
+local function checkuserdatawrite ()
   -- test barrier in sweep phase (backing userdata to gray)
   local u = T.newuserdata(0, 1)   -- create a userdata
   collectgarbage()
@@ -535,7 +549,9 @@ if T then
 end
 
 
-if T then
+if T then checkuserdatawrite() end
+
+local function checkbarrier ()
   collectgarbage("stop")
   local x = T.newuserdata(0)
   local y = T.newuserdata(0)
@@ -545,9 +561,10 @@ if T then
   T.checkmemory()
   collectgarbage("restart")
 end
+if T then checkbarrier() end
 
 
-if T then
+local function checknewindexbarrier ()
   collectgarbage("stop")
   T.gcstate("pause")
   local sup = {x = 0}
@@ -560,14 +577,16 @@ if T then
   sup.x.y = 10
   collectgarbage("restart")
 end
+if T then checknewindexbarrier() end
 
 
-if T then
+local function checkemergency ()
   print("emergency collections")
   collectgarbage()
   collectgarbage()
   T.totalmem(T.totalmem() + 200)
-  for i=1,200 do local a = {} end
+  local a
+  for i=1,200 do a = {} end
   T.totalmem(0)
   collectgarbage()
   local t = T.totalmem("table")
@@ -577,10 +596,11 @@ if T then
   a = function () end   -- create 1 new closure
   assert(T.totalmem("function") == t + 1)
 end
+if T then checkemergency() end
 
 
 -- create an object to be collected when state is closed
-do
+;(function ()
   local setmetatable,assert,type,print,getmetatable =
         setmetatable,assert,type,print,getmetatable
   local tt = {}
@@ -594,10 +614,10 @@ do
   end
   local u = setmetatable({}, tt)
   ___Glob = {u}   -- avoid object being collected before program end
-end
+end)()
 
 -- create several objects to raise errors when collected while closing state
-if T then
+local function checkclosingstate ()
   local error, assert, find, warn = error, assert, string.find, warn
   local n = 0
   local lastmsg
@@ -620,24 +640,25 @@ if T then
     table.insert(___Glob, setmetatable({i}, mt))
   end
 end
+if T then checkclosingstate() end
 
 -- just to make sure
 assert(collectgarbage'isrunning')
 
-do    -- check that the collector is not reentrant in incremental mode
+;(function ()    -- check that the collector is not reentrant in incremental mode
   local res = true
   setmetatable({}, {__gc = function ()
     res = collectgarbage()
   end})
   collectgarbage()
   assert(not res)
-end
+end)()
 
 
 collectgarbage(oldmode)
 
 
-if T then
+local function checkfinalizerstack ()
   print("testing stack issues when calling finalizers")
 
   local X
@@ -667,7 +688,8 @@ if T then
   -- should not try to call finalizer without stack space available
   initobj()
   loop(5)     -- ensure enough CallInfos
-  T.reallocstack(0)   -- remove extra stack slots
+  -- Leave space for alloccount's C frame, but not for a finalizer.
+  T.reallocstack(21)
   T.alloccount(0)   -- cannot reallocate stack
   obj = nil
   collectgarbage()   -- will not call finalizer
@@ -676,6 +698,7 @@ if T then
   collectgarbage()   -- now will call finalizer (it was still pending)
   assert(X == true)
 end
+if T then checkfinalizerstack() end
 
 
 print('OK')

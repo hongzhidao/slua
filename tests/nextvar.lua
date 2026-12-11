@@ -55,7 +55,7 @@ for i=1,100 do
 end
 
 
-do   -- rehash moving elements from array to hash
+;(function ()   -- rehash moving elements from array to hash
   local a = {}
   for i = 1, 100 do a[i] = i end
   check(a, 128, 0)
@@ -70,18 +70,18 @@ do   -- rehash moving elements from array to hash
   for i = 5, 95 do assert(a[i] == nil) end
   for i = 96, 100 do assert(a[i] == i) end
   assert(a[129] == 1)
-end
+end)()
 
 
-do    -- growing hash part keeping array part
+;(function ()    -- growing hash part keeping array part
   local a = table.create(1000)
   check(a, 1000, 0)
   a.x = 10
   check(a, 1000, 1)   -- array part keeps its elements
-end
+end)()
 
 
-do   -- "growing" length of a prebuilt table
+;(function ()   -- "growing" length of a prebuilt table
   local N = 100
   local a = table.create(N)
   for i = 1, N do
@@ -89,7 +89,7 @@ do   -- "growing" length of a prebuilt table
     assert(#a == i)
   end
   check(a, N, 0)
-end
+end)()
 
 
 -- testing ipairs
@@ -115,16 +115,16 @@ assert(i == 4)
 assert(type(ipairs{}) == 'function' and ipairs{} == ipairs{})
 
 
-do   -- overflow (must wrap-around)
+;(function ()   -- overflow (must wrap-around)
   local f = ipairs{}
   local k, v = f({[math.mininteger] = 10}, math.maxinteger)
   assert(k == math.mininteger and v == 10)
   k, v = f({[math.mininteger] = 10}, k)
   assert(k == nil)
-end
+end)()
 
 
-do
+;(function ()
   -- alternate insertions and deletions in an almost full hash.
   -- In versions pre-5.5, that causes constant rehashings and
   -- takes a long time to complete.
@@ -133,18 +133,16 @@ do
     a[i .. ""] = true
   end
 
+  local key
   for i = 1, 1e5 do
-    local key = i .. "."
+    key = i .. "."
     a[key] = true
     a[key] = nil
   end
   assert(countentries(a) == 2^11 - 1)
-end
+end)()
 
-if not T then
-  (Message or print)
-    ('\n >>> testC not active: skipping tests for table sizes <<<\n')
-else --[
+local function checktablesizes ()
 -- testing table sizes
 
 
@@ -157,29 +155,31 @@ end
 
 
 -- testing C library sizes
-do
+;(function ()
   local libs = {debug, math, os, string, table, utf8}
+  local n
   for _, t in ipairs(libs) do
-    local n = 0
+    n = 0
     for _ in pairs(t) do n = n + 1 end   -- count number of entries
     check(t, 0, mp2(n))
   end
-end
+end)()
 
 -- testing constructor sizes
 local sizes = {0, 1, 2, 3, 4, 5, 7, 8, 9, 15, 16, 17,
   30, 31, 32, 33, 34, 254, 255, 256, 257, 500, 1001}
 
+local arr, prog, f, t
 for _, sa in ipairs(sizes) do    -- 'sa' is size of the array part
-  local arr = {"return {"}
+  arr = {"return {"}
   for i = 1, sa do arr[1 + i] = "1," end    -- build array part
   for _, sh in ipairs(sizes) do    -- 'sh' is size of the hash part
     for j = 1, sh do   -- build hash part
       arr[1 + sa + j] = string.format('k%x=%d,', j, j)
     end
     arr[1 + sa + sh + 1] = "}"
-    local prog = table.concat(arr)
-    local f = assert(load(prog))
+    prog = table.concat(arr)
+    f = assert(load(prog))
     collectgarbage("stop")
     f()    -- call once to ensure stack space
     -- make sure table is not resized after being created
@@ -188,7 +188,7 @@ for _, sa in ipairs(sizes) do    -- 'sa' is size of the array part
     else
       T.alloccount(3);  -- header + array part + hash part
     end
-    local t = f()
+    t = f()
     T.alloccount();
     collectgarbage("restart")
     assert(#t == sa)
@@ -200,8 +200,9 @@ end
 -- tests with unknown number of elements
 local a = {}
 for i=1,sizes[#sizes] do a[i] = i end   -- build auxiliary table
+local t
 for k in ipairs(sizes) do
-  local t = {table.unpack(a,1,k)}
+  t = {table.unpack(a,1,k)}
   assert(#t == k)
   check(t, k, 0)
   t = {1,2,3,table.unpack(a,1,k)}
@@ -238,16 +239,17 @@ end
 local function forcerehash (t)
   local na, nh = T.querytab(t)
   local i = 10000
+  local nna, nnh
   repeat
     i = i + 1
     t[i] = true
     t[i] = nil
-    local nna, nnh = T.querytab(t)
+    nna, nnh = T.querytab(t)
   until nna ~= na or nnh ~= nh
 end
 
 
-do
+;(function ()
   local a = {}
   for i=1,16 do a[i] = i end
   check(a, 16, 0)
@@ -263,18 +265,18 @@ do
   check(a, 16, 1)   -- no rehash...
   a[31] = true; a[32] = true   -- force a rehash
   check(a, 0, 4)   -- [15], [16], [31], [32]
-end
+end)()
 
 -- reverse filling
-do
+;(function ()
   local N = 2^10
   local a = {}
   for i = N, 1, -1 do a[i] = i end   -- fill in reverse
   check(a, mp2(N), 0)
-end
+end)()
 
 
-do     -- "almost sparse" arrays
+;(function ()     -- "almost sparse" arrays
   -- create table with holes in 1/3 of its entries; all its
   -- elements are always in the array part
   local a = {}
@@ -284,10 +286,10 @@ do     -- "almost sparse" arrays
       check(a, mp2(i), 0)
     end
   end
-end
+end)()
 
 
-do
+;(function ()
   -- alternate insertions and deletions should give some extra
   -- space for the hash part. Otherwise, a mix of insertions/deletions
   -- could cause too many rehashes. (See the other test for "alternate
@@ -303,7 +305,7 @@ do
   -- otherwise, almost each delete-insert would rehash the table again.
   assert(countentries(a) == 255)
   check(a, 0, 512)
-end
+end)()
 
 
 -- size tests for constructors with multiple results
@@ -319,6 +321,12 @@ end
 local a = {}
 for i=1,lim do a[i] = true; foo(i, a) end
 
+end
+if not T then
+  (Message or print)
+    ('\n >>> testC not active: skipping tests for table sizes <<<\n')
+else
+  checktablesizes()
 end  --]
 
 
@@ -332,22 +340,23 @@ assert(#{1, 2, 3, nil, nil} == 3)
 print'+'
 
 
-do
+;(function ()
   local s1, s2 = math.randomseed()
   print(string.format(
     "testing length for some random tables (seeds 0X%x:%x)", s1, s2))
   local N = 130
+  local a
   for i = 1, 1e3 do   -- create that many random tables
-    local a = table.create(math.random(N))   -- initiate with random size
+    a = table.create(math.random(N))   -- initiate with random size
     for j = 1, math.random(N) do   -- add random number of random entries
       a[math.random(N)] = true
     end
     assert(#a == 0 or a[#a] and not a[#a + 1])
   end
-end
+end)()
 
 
-do  print("testing attack on table length")
+;(function ()  print("testing attack on table length")
   local t = {}
   local lim = math.floor(math.log(math.maxinteger, 2)) - 1
   for i = lim, 0, -1 do
@@ -356,7 +365,7 @@ do  print("testing attack on table length")
   assert(t[1 << lim])
   -- next loop should not take forever
   for i = 1, #t do end
-end
+end)()
 
 local nofind = {}
 local entries = {print = print, assert = assert}
@@ -417,7 +426,7 @@ end
 assert(n.n == 9000)
 a = nil
 
-do   -- clear entries from a snapshot while traversing it
+;(function ()   -- clear entries from a snapshot while traversing it
   local a = {}
   for n,v in pairs(entries) do a[n]=v end
   for n,v in pairs(a) do
@@ -427,14 +436,14 @@ do   -- clear entries from a snapshot while traversing it
     end
     collectgarbage()
   end
-end
+end)()
 
 
 --
 
 local function checknext (a)
   local b = {}
-  do local k,v = next(a); while k do b[k] = v; k,v = next(a,k) end end
+  ;(function () local k,v = next(a); while k do b[k] = v; k,v = next(a,k) end end)()
   for k,v in pairs(b) do assert(a[k] == v) end
   for k,v in pairs(a) do assert(b[k] == v) end
 end
@@ -447,8 +456,9 @@ checknext{1,2,3,4,5,x=1,y=2,z=3}
 
 assert(#{} == 0)
 assert(#{[-1] = 2} == 0)
+local a
 for i=0,40 do
-  local a = {}
+  a = {}
   for j=1,i do a[j]=j end
   assert(#a == i)
 end
@@ -478,7 +488,7 @@ assert(a[#a])
 print('+')
 
 
-do    -- testing 'next' with all kinds of keys
+;(function ()    -- testing 'next' with all kinds of keys
   local a = {
     [1] = 1,                        -- integer
     [1.1] = 2,                      -- float
@@ -487,7 +497,7 @@ do    -- testing 'next' with all kinds of keys
     [print] = 5,                    -- C function
     [checkerror] = 6,               -- Lua function
     [true] = 7,                     -- boolean
-    [T and T.newuserdata(0) or false] = 8,                 -- userdata
+    [T and T.newuserdata(0) or false] = 8,
     [{}] = 9,                      -- table
   }
   local b = {}; for i = 1, 9 do b[i] = true end
@@ -495,7 +505,7 @@ do    -- testing 'next' with all kinds of keys
     assert(b[v]); b[v] = nil
   end
   assert(next(b) == nil)        -- 'b' now is empty
-end
+end)()
 
 
 -- erasing values
@@ -513,7 +523,7 @@ end
 assert(n == 5)
 
 
-do
+;(function ()
   print("testing next x GC of deleted keys")
   -- bug in 5.4.1
   local t = {}
@@ -525,17 +535,18 @@ do
   t[string.rep("c", 10)] = "c"    -- short string
   t[function () return 10 end] = 10
   local count = 7
+  local expected
   for k, v in pairs(t) do
     assert(k == next(t))   -- all previous keys were deleted
     t[k] = nil
-    local expected = (type(k) == "table" and k[1] or
+    expected = (type(k) == "table" and k[1] or
                       type(k) == "function" and k() or string.sub(k, 1, 1))
     assert(expected == v)
     collectgarbage("collect")   -- collect dead keys
     count = count - 1
   end
   assert(count == 0 and next(t) == nil)    -- traversed the whole table
-end
+end)()
 
 
 local function test (a)
@@ -599,7 +610,7 @@ assert(a[#a] == 30)
 assert(table.remove(a, 2) == 20)
 assert(a[#a] == 30 and #a == 2)
 
-do   -- testing table library with metamethods
+;(function ()   -- testing table library with metamethods
   local function test (proxy, t)
     for i = 1, 10 do
       table.insert(proxy, 1, i)
@@ -643,22 +654,19 @@ do   -- testing table library with metamethods
     __len = function (_) return 5 end})
   assert(table.concat(t, ";") == "2;3;4;5;6")
 
-end
+end)()
 
 
-do   -- testing overflow in table.insert (must wrap-around)
+;(function ()   -- testing overflow in table.insert (must wrap-around)
 
   local t = setmetatable({},
             {__len = function () return math.maxinteger end})
   table.insert(t, 20)
   local k, v = next(t)
   assert(k == math.mininteger and v == 20)
-end
+end)()
 
-if not T then
-  (Message or print)
-    ('\n >>> testC not active: skipping tests for table library on non-tables <<<\n')
-else --[
+local function checktablearguments ()
   local tab = {10, 20, 30}
   local mt = {}
   local u = T.newuserdata(0)
@@ -688,6 +696,12 @@ else --[
   table.move(u, 1, 4, 1, u2)
   assert(#tab2 == 4 and tab2[1] == tab[1] and tab2[4] == tab[4])
 
+end
+if not T then
+  (Message or print)
+    ('\n >>> testC not active: skipping tests for table library on non-tables <<<\n')
+else
+  checktablearguments()
 end -- ]
 
 print('+')
@@ -707,7 +721,7 @@ for i=0,1,-1 do error'not here' end
 a = nil; for i=1,1 do assert(not a); a=1 end; assert(a)
 a = nil; for i=1,1,-1 do assert(not a); a=1 end; assert(a)
 
-do
+;(function ()
   print("testing floats in numeric for")
   local a
   -- integer count
@@ -725,9 +739,9 @@ do
   a = 0; for i=1.0, 0.99999, 1 do a=a+1 end; assert(a==0)
   a = 0; for i=99999, 1e5, -1.0 do a=a+1 end; assert(a==0)
   a = 0; for i=1.0, 0.99999, -1 do a=a+1 end; assert(a==1)
-end
+end)()
 
-do  print("testing NaN in numeric for")
+;(function ()  print("testing NaN in numeric for")
   local NaN = 0/0
 
   for i = 1, NaN, 1 do error("should not run the loop") end
@@ -741,20 +755,20 @@ do  print("testing NaN in numeric for")
   -- (that's somewhat arbitrary)
   for i = 2, 1, NaN do error("should not run the loop") end
   local s = 0; for i = 1, 5, NaN do s = s + 1 end; assert(s == 1)
-end
+end)()
 
-do   -- the hidden iterator cursor must not reduce the local-variable limit
+;(function ()   -- the hidden iterator cursor must not reduce the local-variable limit
   local decl = "local " .. string.rep("a,", 193) .. "a; "
   local loop = "for k in pairs{} do "
   assert(load(decl .. loop .. loop .. "k = nil end end"))()
   local st, msg = load(decl .. loop .. "for k,v in pairs{} do end end")
   assert(not st and string.find(msg, "too many local variables"))
-end
+end)()
 
 -- conversion
 a = 0; for i="10","1","-2" do a=a+1 end; assert(a==5)
 
-do  -- checking types
+;(function ()  -- checking types
   local c
   local function checkfloat (i)
     assert(math.type(i) == "float")
@@ -806,10 +820,10 @@ do  -- checking types
   for i = math.mininteger, -10e100 do assert(false) end
   for i = math.maxinteger, 10e100, -1 do assert(false) end
 
-end
+end)()
 
 
-do   -- testing other strange cases for numeric 'for'
+;(function ()   -- testing other strange cases for numeric 'for'
 
   local function checkfor (from, to, step, t)
     local c = 0
@@ -856,7 +870,7 @@ do   -- testing other strange cases for numeric 'for'
   checkfor(maxi, maxi, mini, {maxi})
   checkfor(mini, mini, maxi, {mini})
   checkfor(mini, mini, mini, {mini})
-end
+end)()
 
 
 checkerror("'for' step is zero", pcall(function ()
@@ -871,7 +885,7 @@ checkerror("'for' step is zero", pcall(function ()
   for i = 1.0, -10, 0.0 do end
 end))
 
-do   -- numeric for steps from the value left by the body
+;(function ()   -- numeric for steps from the value left by the body
   local saved = {}
   local limit, step = 5, 1
   for i = 1, limit, step do
@@ -909,7 +923,7 @@ do   -- numeric for steps from the value left by the body
   checkerror("bad 'for' control variable", pcall(function ()
     for i = 1, 2 do i = {} end
   end))
-end
+end)()
 
 collectgarbage()
 
@@ -933,7 +947,7 @@ for n,a,b,c,d in f(5,3) do
 end
 assert(x == 5)
 
-do   -- each binding is writable; the iterator keeps its own cursor
+;(function ()   -- each binding is writable; the iterator keeps its own cursor
   local saved = {}
   for k, v in ipairs{'a', 'b', 'c'} do
     assert(k == #saved + 1)
@@ -946,16 +960,16 @@ do   -- each binding is writable; the iterator keeps its own cursor
     k, v = saved[i]()
     assert(k == nil and v == expected)
   end
-end
+end)()
 
 
 
 -- testing __pairs and __ipairs metamethod
 a = {}
-do
+;(function ()
   local x,y,z = pairs(a)
   assert(type(x) == 'function' and y == a and z == nil)
-end
+end)()
 
 local function foo (e,i)
   assert(e == a)

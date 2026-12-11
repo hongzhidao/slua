@@ -219,8 +219,7 @@ a function's formal parameter is equivalent to a local variable.)
 
 Lua is a lexically scoped language.
 The scope of a variable declaration begins at the first statement after
-the declaration and lasts until the end of the innermost block
-that includes the declaration.
+the declaration and lasts until the end of its enclosing chunk or function body.
 The name declared by a function definition is also visible
 inside its own body @see{func-def}.
 
@@ -230,16 +229,18 @@ shadow, any outer declaration for that name is void.
 See the next example:
 @verbatim{
 x = 10                -- the host has registered x
-do                    -- new block
+local function outer ()
   local x = x         -- new 'x', with value 10
   print(x)            --> 10
   x = x+1
-  do                  -- another block
+  local function inner ()
     local x = x+1     -- another 'x'
     print(x)          --> 12
   end
+  inner()
   print(x)            --> 11
 end
+outer()
 print(x)              --> 10  (the global one)
 }
 
@@ -260,9 +261,12 @@ Consider the following example:
 @verbatim{
 local a = {}
 local x = 20
-for i = 1, 10 do
+local function counter ()
   local y = 0
-  a[i] = function () y = y + 1; return x + y end
+  return function () y = y + 1; return x + y end
+end
+for i = 1, 10 do
+  a[i] = counter()
 end
 }
 The loop creates ten closures
@@ -1167,7 +1171,7 @@ and variable declarations.
 A @x{block} is a list of statements,
 which are executed sequentially:
 @Produc{
-@producname{block}@producbody{@bnfrep{stat}}
+@producname{block}@producbody{@bnfrep{stat} @bnfopt{retstat}}
 }
 Lua has @def{empty statements}
 that allow you to separate statements with semicolons,
@@ -1206,9 +1210,7 @@ A block can be explicitly delimited to produce a single statement:
 @Produc{
 @producname{stat}@producbody{@Rw{do} block @Rw{end}}
 }
-Explicit blocks are useful
-to control the scope of variable declarations.
-Explicit blocks are also sometimes used to
+Explicit blocks can be used to
 add a @Rw{return} statement in the middle
 of another block @see{control}.
 
@@ -1217,10 +1219,10 @@ of another block @see{control}.
 @sect3{chunks| @title{Chunks}
 
 The unit of compilation of Lua is called a @def{chunk}.
-Syntactically,
-a chunk is simply a block:
+Like a function body, a chunk can contain declarations among its statements:
 @Produc{
-@producname{chunk}@producbody{block}
+@producname{chunk}@producbody{body}
+@producname{body}@producbody{@bnfrep{stat @Or decl} @bnfopt{retstat}}
 }
 
 Lua handles a chunk as the body of an anonymous function
@@ -1316,12 +1318,6 @@ Both @false and @nil test false.
 All values different from @nil and @false test true.
 In particular, the number 0 and the empty string also test true.
 
-In the @Rw{repeat}@En@Rw{until} loop,
-the inner block does not end at the @Rw{until} keyword,
-but only after the condition.
-So, the condition can refer to local variables
-declared inside the loop block.
-
 The @Rw{break} statement terminates the execution of a
 @Rw{while}, @Rw{repeat}, or @Rw{for} loop,
 skipping to the next statement after the loop:
@@ -1338,7 +1334,7 @@ from a function or a chunk
 Functions can return more than one value,
 so the syntax for the @Rw{return} statement is
 @Produc{
-@producname{stat}@producbody{@Rw{return} @bnfopt{explist} @bnfopt{@bnfter{;}}}
+@producname{retstat}@producbody{@Rw{return} @bnfopt{explist} @bnfopt{@bnfter{;}}}
 }
 
 The @Rw{return} statement can only be written
@@ -1355,6 +1351,9 @@ because now @Rw{return} is the last statement in its (inner) block.
 @index{for statement}
 The @Rw{for} statement has two forms:
 one numerical and one generic.
+Both forms declare their loop variables implicitly, without @Rw{local}.
+The names shadow any outer bindings while the body executes;
+a closure that captures a loop variable keeps that iteration's binding.
 
 @sect4{@title{The numerical @Rw{for} loop}
 
@@ -1453,19 +1452,20 @@ Function calls are explained in @See{functioncall}.
 }
 
 @sect3{localvar| @title{Variable Declarations}
-Local variables can be declared anywhere inside a block.
+Local variables and local functions can be declared only directly in a
+chunk or function body, including after other statements. A declaration
+in a conditional branch, explicit @Rw{do} block, or loop body is a syntax
+error. A function defined inside such a block has its own body where
+declarations are allowed.
 The declaration can include an initialization:
 @Produc{
-@producname{stat}@producbody{@Rw{local}
+@producname{decl}@producbody{@Rw{local}
   namelist @bnfopt{@bnfter{=} explist}}
 }
 If there is no initialization,
 local variables are initialized with @nil.
 Otherwise, the initialization gets the same adjustment
 of a multiple assignment @see{assignment}.
-
-A chunk is also a block @see{chunks},
-and so variables can be declared in a chunk outside any explicit block.
 
 The visibility rules for variable declarations
 are explained in @See{globalenv}.
@@ -1836,7 +1836,7 @@ a = { [f(1)] = g; "x", "y"; x = 1, f(x), [30] = 23; 45 }
 }
 is equivalent to
 @verbatim{
-do
+local function build ()
   local t = {}
   t[f(1)] = g
   t[1] = "x"         -- 1st exp
@@ -1845,8 +1845,9 @@ do
   t[3] = f(x)        -- 3rd exp
   t[30] = 23
   t[4] = 45          -- 4th exp
-  a = t
+  return t
 end
+a = build()
 }
 
 The order of the assignments in a constructor is undefined.
@@ -1931,21 +1932,22 @@ return x or f(x)     -- results adjusted to 1
 The syntax for a function definition is
 @Produc{
 @producname{functiondef}@producbody{@Rw{function} funcbody}
-@producname{funcbody}@producbody{@bnfter{(} @bnfopt{namelist} @bnfter{)} block @Rw{end}}
+@producname{funcbody}@producbody{@bnfter{(} @bnfopt{namelist} @bnfter{)} body @Rw{end}}
 }
 
 The following syntactic sugar simplifies function definitions:
 @Produc{
-@producname{stat}@producbody{@Rw{function} funcname funcbody}
-@producname{stat}@producbody{@Rw{local} @Rw{function} @bnfNter{Name} funcbody}
-@producname{funcname}@producbody{@bnfNter{Name} @bnfrep{@bnfter{.} @bnfNter{Name}} @bnfopt{@bnfter{:} @bnfNter{Name}}}
+@producname{decl}@producbody{@bnfopt{@Rw{local}} @Rw{function} @bnfNter{Name} funcbody}
+@producname{stat}@producbody{@Rw{function} fieldname funcbody}
+@producname{fieldname}@producbody{@bnfNter{Name} @bnfrep{@bnfter{.} @bnfNter{Name}}
+                      (@bnfter{.} @Or @bnfter{:}) @bnfNter{Name}}
 }
 The declarations
 @verbatim{
 function f () @rep{body} end
 local function f () @rep{body} end
 }
-both introduce a new local variable in the current block,
+both introduce a new local variable in the enclosing chunk or function body,
 even if a variable named @id{f} is already in scope.
 Each is equivalent to
 @verbatim{
@@ -1954,7 +1956,8 @@ local f; f = function () @rep{body} end
 The function can therefore refer to itself recursively.
 To update an existing binding instead, write @T{f = function () @rep{body} end}.
 
-A definition with a dotted name assigns to a table field. The statement
+A definition with a dotted or colon-qualified name assigns to a table field
+and is allowed in any block. The statement
 @verbatim{
 function t.a.b.c.f () @rep{body} end
 }
@@ -7475,7 +7478,9 @@ and @bnfNter{LiteralString}, see @See{lexical}.)
 
 @Produc{
 
-@producname{chunk}@producbody{block}
+@producname{chunk}@producbody{body}
+
+@producname{body}@producbody{@bnfrep{stat @Or decl} @bnfopt{retstat}}
 
 @producname{block}@producbody{@bnfrep{stat} @bnfopt{retstat}}
 
@@ -7493,16 +7498,19 @@ and @bnfNter{LiteralString}, see @See{lexical}.)
 @OrNL	@Rw{for} @bnfNter{Name} @bnfter{=} exp @bnfter{,} exp @bnfopt{@bnfter{,} exp}
 	@Rw{do} block @Rw{end}
 @OrNL   @Rw{for} namelist @Rw{in} explist @Rw{do} block @Rw{end}
-@OrNL	@Rw{function} funcname funcbody
-@OrNL	@Rw{local} @Rw{function} @bnfNter{Name} funcbody
+@OrNL	@Rw{function} fieldname funcbody
+}
+
+@producname{decl}@producbody{
+	@bnfopt{@Rw{local}} @Rw{function} @bnfNter{Name} funcbody
 @OrNL	@Rw{local} namelist @bnfopt{@bnfter{=} explist}
 }
 
 @producname{retstat}@producbody{@Rw{return}
                                    @bnfopt{explist} @bnfopt{@bnfter{;}}}
 
-@producname{funcname}@producbody{@bnfNter{Name} @bnfrep{@bnfter{.} @bnfNter{Name}}
-                              @bnfopt{@bnfter{:} @bnfNter{Name}}}
+@producname{fieldname}@producbody{@bnfNter{Name} @bnfrep{@bnfter{.} @bnfNter{Name}}
+                              (@bnfter{.} @Or @bnfter{:}) @bnfNter{Name}}
 
 @producname{varlist}@producbody{var @bnfrep{@bnfter{,} var}}
 
@@ -7545,7 +7553,7 @@ and @bnfNter{LiteralString}, see @See{lexical}.)
 
 @producname{functiondef}@producbody{@Rw{function} funcbody}
 
-@producname{funcbody}@producbody{@bnfter{(} @bnfopt{namelist} @bnfter{)} block @Rw{end}}
+@producname{funcbody}@producbody{@bnfter{(} @bnfopt{namelist} @bnfter{)} body @Rw{end}}
 
 @producname{tableconstructor}@producbody{@bnfter{@Open} @bnfopt{fieldlist} @bnfter{@Close}}
 

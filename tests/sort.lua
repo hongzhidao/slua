@@ -15,7 +15,7 @@ local function checkerror (msg, s, err)
 end
 
 
-do print "testing 'table.create'"
+;(function () print "testing 'table.create'"
   local N = 10000
   collectgarbage()
   local m = collectgarbage("count") * 1024
@@ -41,7 +41,7 @@ do print "testing 'table.create'"
   checkerror("out of range", pcall(table.create, maxint1))
   checkerror("out of range", pcall(table.create, 0, maxint1))
   checkerror("table overflow", pcall(table.create, 0, maxint1 - 1))
-end
+end)()
 
 
 print "testing unpack"
@@ -75,8 +75,8 @@ a,x = unpack({1,2}, 1, 1)
 assert(a==1 and x==nil)
 
 
-if T then  -- unpack with non-tables
-  local debug = debug
+;(function ()  -- unpack with non-tables
+  if not T then return end
   local oldmt = getmetatable(0)
   local str = "hello"
   T.setmetatable(0,
@@ -84,10 +84,10 @@ if T then  -- unpack with non-tables
                  __index = function (_, i) return string.sub(str, i, i) end})
   assert(table.concat({table.unpack(0)}) == str)
   T.setmetatable(0, oldmt)   -- restore original metatable for numbers
-end
+end)()
 
 
-do
+;(function ()
   local maxi = (1 << 31) - 1          -- maximum value for an int (usually)
   local mini = -(1 << 31)             -- minimum value for an int (usually)
   checkerror("too many results", pcall(unpack, {}, 0, maxi))
@@ -113,13 +113,13 @@ do
   a, b = unpack(t, minI, minI + 1); assert(a == 12.3 and b == 23.5)
   a, b = unpack(t, minI, minI); assert(a == 12.3 and b == nil)
   a, b = unpack(t, minI + 1, minI); assert(a == nil and b == nil)
-end
+end)()
 
-do   -- length is not an integer
+;(function ()   -- length is not an integer
   local t = setmetatable({}, {__len = function () return 'abc' end})
   assert(#t == 'abc')
   checkerror("object length is not an integer", pcall(table.insert, t, 1))
-end
+end)()
 
 print "testing pack"
 
@@ -134,7 +134,7 @@ assert(a[1] == nil and a.n == 4)
 
 
 -- testing move
-do
+;(function ()
 
   checkerror("table expected", pcall(table.move, 1, 2, 3, 4))
 
@@ -203,9 +203,9 @@ do
   assert(b[1] == "(3,100)(4,110)(5,120)(6,130)")
   local stat, msg = pcall(table.move, b, 10, 13, 3, b)
   assert(not stat and msg == b)
-end
+end)()
 
-do
+;(function ()
   -- for very long moves, just check initial accesses and interrupt
   -- move with an error
   local function checkmove (f, e, t, x, y)
@@ -222,7 +222,7 @@ do
   checkmove(minI + 1, -1, -2, -1, maxI - 3)
   checkmove(minI, -2, 0, minI, 0)  -- non overlapping
   checkmove(minI + 1, -1, 1, minI + 1, 1)  -- non overlapping
-end
+end)()
 
 checkerror("too many", pcall(table.move, {}, 0, maxI, 1))
 checkerror("too many", pcall(table.move, {}, -1, maxI - 1, 1))
@@ -269,8 +269,9 @@ check(a)
 
 local function perm (s, n)
   n = n or #s
+  local t
   if n == 1 then
-    local t = {unpack(s)}
+    t = {unpack(s)}
     table.sort(t)
     check(t)
   else

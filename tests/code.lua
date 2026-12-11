@@ -11,11 +11,11 @@ end
 print "testing code generation and optimizations"
 
 -- this code gave an error for the code checker
-do
+;(function ()
   local function f (a)
   for k,v,w in a do end
   end
-end
+end)()
 
 
 -- testing reuse in constant table
@@ -73,8 +73,9 @@ checkKlist(foo, {1, 1.0, 2, 2.0, 0, 0.0})
 -- check that the opcodes of 'f' match the expected sequence
 local function check (f, expected)
   local c = T.listcode(f)
+  local opcode
   for i=1, #expected do
-    local opcode = string.match(c[i], "%u%w+")
+    opcode = string.match(c[i], "%u%w+")
     -- print(expected[i], opcode)
     assert(expected[i] == opcode)
   end
@@ -128,11 +129,11 @@ check(function ()
   d=nil;c=nil;b=nil;a=nil
 end, {'LOADI', 'LOADI', 'LOADI', 'LOADI', 'LOADNIL', 'RETURN0'})
 
-do
+;(function ()
   local a,b,c,d = 1,1,1,1
   d=nil;c=nil;b=nil;a=nil
   assert(a == nil and b == nil and c == nil and d == nil)
-end
+end)()
 
 
 -- single return
@@ -140,13 +141,13 @@ check (function (a,b,c) return a end, {'RETURN1'})
 
 
 -- infinite loops
-check(function () while true do local a = -1 end end,
+check(function (a) while true do a = -1 end end,
 {'LOADI', 'JMP', 'RETURN0'})
 
-check(function () while 1 do local a = -1 end end,
+check(function (a) while 1 do a = -1 end end,
 {'LOADI', 'JMP', 'RETURN0'})
 
-check(function () repeat local x = 1 until true end,
+check(function (x) repeat x = 1 until true end,
 {'LOADI', 'RETURN0'})
 
 
@@ -377,13 +378,13 @@ end,
 -- check(function () if a==nil then a='a' end end,
 -- 'GETTABUP', 'EQ', 'JMP', 'SETTABUP', 'RETURN')
 
-do   -- tests for table access in upvalues
+;(function ()   -- tests for table access in upvalues
   local t
   check(function () t["x"] = t.y end, {'GETTABUP', 'SETTABUP'})
   check(function (a) t[a()] = t[a()] end,
   {'MOVE', 'CALL', 'GETUPVAL', 'MOVE', 'CALL',
   'GETUPVAL', 'GETTABLE', 'SETTABLE'})
-end
+end)()
 
 -- de morgan
 checkequal(function () local a, b; if not (a or b) then b=a end end,
@@ -400,7 +401,7 @@ check(function (a, b)
       end,
 {'TEST', 'JMP', 'TEST', 'JMP', 'JMP', 'JMP', 'ADDI', 'MMBINI', 'JMP', 'RETURN0'})
 
-do   -- string constants
+;(function ()   -- string constants
   local expected = "00000000000000000000000000000000000000000000000000"
   local function f1 ()
     return function ()
@@ -415,10 +416,10 @@ do   -- string constants
   -- string is not needed by other functions
   assert(T.listk(f1)[1] == nil)
   assert(T.listk(f2)[1] == nil)
-end
+end)()
 
 
-do   -- check number of available registers
+;(function ()   -- check number of available registers
   -- 1 register for local + 1 for function + 253 arguments
   local source = "local a; return a(" .. string.rep("a, ", 252) .. "a)"
   local prog = T.listcode(assert(load(source)))
@@ -430,10 +431,10 @@ do   -- check number of available registers
   source = "local a; return a(" .. string.rep("a, ", 253) .. "a)"
   local _, msg = load(source)
   assert(string.find(msg, "too many registers"))
-end
+end)()
 
 
-do   -- basic check for SETLIST
+;(function ()   -- basic check for SETLIST
   -- create a list constructor with 50 elements
   local source = "local a; return {" .. string.rep("a, ", 50) .. "}"
   local func = assert(load(source))
@@ -441,10 +442,10 @@ do   -- basic check for SETLIST
   local _, count = string.gsub(code, "SETLIST", "")
   -- code uses only 1 SETLIST for the constructor
   assert(count == 1)
-end
+end)()
 
 
-do   print("testing code for integer limits")
+;(function ()   print("testing code for integer limits")
   local function checkints (n)
     local source = string.format(
       "local a = {[true] = 0X%x}; return a[true]", n)
@@ -457,7 +458,7 @@ do   print("testing code for integer limits")
   checkints(math.mininteger)
   checkints(-1)
 
-end
+end)()
 
 print 'OK'
 end

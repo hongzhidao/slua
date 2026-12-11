@@ -53,7 +53,7 @@ assert(not e and string.find(m, "'newindex'"))
 
 f, X = nil, false
 
-if 2^32 == 0 then   -- (small integers) {   
+local function checklargeconcat ()
 
 print "testing string length overflow"
 
@@ -73,7 +73,8 @@ local a, b = pcall(rep, longs)   -- call that function
 -- it should fail without creating string (result would be too large)
 assert(not a and string.find(b, "overflow"))
 
-end   -- }
+end
+if 2^32 == 0 then checklargeconcat() end   -- small integers
 
 print'OK'
 

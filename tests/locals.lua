@@ -8,6 +8,23 @@ local debug = debug
 
 local load = host.compile
 
+local function rejectdecl(source, line)
+  local f, err = load(source)
+  assert(not f and string.find(err, ":" .. line .. ": local declaration only allowed directly", 1, true))
+end
+
+rejectdecl("do\n local\n function f() end end", 2)
+rejectdecl("if false then\n function\n f() end end", 2)
+rejectdecl("if false then else local x end", 1)
+rejectdecl("while false do local x end", 1)
+rejectdecl("repeat local x until true", 1)
+rejectdecl("for i = 1, 2 do local x end", 1)
+rejectdecl("for k in pairs({}) do local function f() end end", 1)
+
+local methods = {}
+do function methods:get() local n = 42; return n end end
+if true then function methods.f() return methods:get() end end
+assert(methods.f() == 42)
 
 -- bug in 5.1:
 
@@ -20,18 +37,12 @@ assert(f(10) == nil)
 local function f(x) x = nil; local y; return x, y end
 assert(f(10) == nil and select(2, f(20)) == nil)
 
-do
+;(function ()
   local i = 10
-  do local i = 100; assert(i==100) end
-  do local i = 1000; assert(i==1000) end
+  ;(function () local i = 100; assert(i==100) end)()
+  ;(function () local i = 1000; assert(i==1000) end)()
   assert(i == 10)
-  if i ~= 10 then
-    local i = 20
-  else
-    local i = 30
-    assert(i == 30)
-  end
-end
+end)()
 
 
 
@@ -40,11 +51,11 @@ f = nil
 local f
 local x = 1
 
-do
+;(function ()
   local a
   load('local a = {}')()
   assert(a == nil)
-end
+end)()
 
 function f (a)
   local _1, _2, _3, _4, _5
@@ -53,9 +64,7 @@ function f (a)
   local b = a
   local c,d = a,b
   if (d == b) then
-    local x = 'q'
-    x = b
-    assert(x == 2)
+    assert(b == 2)
   else
     assert(nil)
   end
@@ -63,8 +72,8 @@ function f (a)
   local f = 10
 end
 
-local b=10
-local a; repeat local b; a,b=1,2; assert(a+1==b); until a+b==3
+local a, b
+repeat a,b=1,2; assert(a+1==b); until a+b==3
 
 
 assert(x == 1)
@@ -73,17 +82,17 @@ f(2)
 assert(type(f) == 'function')
 
 -- A bare declaration binds a new local before compiling its body.
-do
+;(function ()
   local original = print
-  do
+  ;(function ()
     function print (n)
       if n == 0 then return 1 end
       return n * print(n - 1)
     end
     assert(print(4) == 24)
-  end
+  end)()
   assert(print == original)
-end
+end)()
 
 local c = {}; local f = assert(load("return function(t) t.a = 3 end"))()
 assert(c.a == nil)
@@ -91,7 +100,7 @@ f(c)
 assert(c.a == 3)
 
 -- old test for limits for special instructions
-do
+;(function ()
   local i = 2
   local p = 4    -- p == 2^i
   repeat
@@ -108,12 +117,12 @@ do
     end
     p = 2 * p;  i = i + 1
   until p <= 0
-end
+end)()
 
 print'+'
 
 
-if T then
+local function checktableallocation ()
   -- testing clearing of dead elements from tables
   collectgarbage("stop")   -- stop GC
   local a = {[{}] = 4, [3] = 0, alo = 1,
@@ -123,8 +132,9 @@ if T then
 
   for k,_ in pairs(a) do a[k] = nil end
   collectgarbage()   -- restore GC and collect dead fields in 'a'
+  local k
   for i=0,t-1 do
-    local k = T.querytab(a, i)
+    k = T.querytab(a, i)
     assert(k == nil or type(k) == 'number' or k == 'alo')
   end
 
@@ -135,11 +145,12 @@ if T then
     a[1] = true
     a[2] = true
   end
+  local st, msg, count
   for i = 1, math.huge do
     T.alloccount(i)
-    local st, msg = pcall(additems)
+    st, msg = pcall(additems)
     T.alloccount()
-    local count = 0
+    count = 0
     for k, v in pairs(a) do
       assert(a[k] == v)
       count = count + 1
@@ -149,13 +160,15 @@ if T then
 end
 
 
+if T then checktableallocation() end
+
 -- These are ordinary lexical names; neither changes free-name lookup.
-do
+;(function ()
   local _ENV, _G = {math = false}, 42
   local function capture() return _ENV.math, _G end
   local x, y = capture()
   assert(x == false and y == 42 and math.sqrt(9) == 3)
-end
+end)()
 
 print('OK')
 return 5,f

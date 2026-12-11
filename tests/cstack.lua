@@ -17,7 +17,7 @@ local function checkerror (msg, s, err)
   assert(not s and string.find(err, msg))
 end
 
-do  print("testing stack overflow in message handling")
+;(function ()  print("testing stack overflow in message handling")
   local count = 0
   local function loop (x, y, z)
     count = count + 1
@@ -28,11 +28,11 @@ do  print("testing stack overflow in message handling")
   tracegc.start()
   assert(msg == "error in error handling")
   print("final count: ", count)
-end
+end)()
 
 
 -- bug since 2.5 (C-stack overflow in recursion inside pattern matching)
-do  print("testing recursion inside pattern matching")
+;(function ()  print("testing recursion inside pattern matching")
   local function f (size)
     local s = string.rep("a", size)
     local p = string.rep(".?", size)
@@ -41,10 +41,10 @@ do  print("testing recursion inside pattern matching")
   local m = f(80)
   assert(#m == 80)
   checkerror("too complex", pcall(f, 2000))
-end
+end)()
 
 
-do  print("testing stack-overflow in recursive 'gsub'")
+;(function ()  print("testing stack-overflow in recursive 'gsub'")
   local count = 0
   local function foo ()
     count = count + 1
@@ -62,17 +62,17 @@ do  print("testing stack-overflow in recursive 'gsub'")
   end
   checkerror("stack overflow", pcall(foo))
   print("final count: ", count)
-end
+end)()
 
 
-if T then
+local function checkoverflow ()
   print("testing stack recovery")
   local N = 0      -- trace number of calls
   local LIM = -1   -- will store N just before stack overflow
 
   -- trace stack size; after stack overflow, it should be
   -- the maximum allowed stack size.
-  local stack1
+  local stack1, stacknow
   local dummy
 
   local function err(msg)
@@ -90,7 +90,7 @@ if T then
     dummy, stack1 = T.stacklevel()
     if N == LIM then
       xpcall(f, err)
-      local _, stacknow = T.stacklevel()
+      dummy, stacknow = T.stacklevel()
       assert(stacknow == stack1)
       return
     end
@@ -115,6 +115,7 @@ if T then
   tracegc.start()
   print"+"
 end
+if T then checkoverflow() end
 
 
 -- A large open argument list must fit even when the Lua callee discards it.

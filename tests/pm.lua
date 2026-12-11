@@ -182,7 +182,7 @@ assert(string.gsub('', '$', 'r') == 'r')
 print('+')
 
 
-do   -- new (5.3.3) semantics for empty matches
+;(function ()   -- new (5.3.3) semantics for empty matches
   assert(string.gsub("a b cd", " *", "-") == "-a-b-c-d-")
 
   local res = ""
@@ -193,17 +193,17 @@ do   -- new (5.3.3) semantics for empty matches
     i = e
   end
   assert(res == "-a-b-c-d-")
-end
+end)()
 
 
 assert(string.gsub("um (dois) tres (quatro)", "(%(%w+%))", string.upper) ==
             "um (DOIS) tres (QUATRO)")
 
-do
+;(function ()
   local t = {}
   string.gsub("a=roberto,roberto=a", "(%w+)=(%w%w*)", function (n,v) t[n] = v end)
   assert(t.a=="roberto" and t.roberto=="a")
-end
+end)()
 
 function f(a,b) return string.gsub(a,'.',b) end
 assert(string.gsub("trocar tudo em |teste|b| é |beleza|al|", "|([^|]*)|([^|]*)|", f) ==
@@ -258,9 +258,10 @@ checkerror("invalid capture index %%1", pcall(string.gsub, "alo", "(%1)", "a"))
 checkerror("invalid use of '%%'", pcall(string.gsub, "alo", ".", "%x"))
 
 
+local a
 if not _soft then
   print("big strings")
-  local a = string.rep('a', 300000)
+  a = string.rep('a', 300000)
   assert(string.find(a, '^a*.?$'))
   assert(not string.find(a, '^a*.?b$'))
   assert(string.find(a, '^a-.?$'))
@@ -317,7 +318,7 @@ for k,v in pairs(t) do assert(k+1 == v+0); a=a+1 end
 assert(a == 3)
 
 
-do   -- init parameter in gmatch
+;(function ()   -- init parameter in gmatch
   local s = 0
   for k in string.gmatch("10 20 30", "%d+", 3) do
     s = s + tonumber(k)
@@ -343,17 +344,17 @@ do   -- init parameter in gmatch
     s = s + 1
   end
   assert(s == 0)
-end
+end)()
 
 
-do  -- bug since 5.3
+;(function ()  -- bug since 5.3
   local N = 20000
   local iter = string.gmatch(string.rep("a", N), string.rep("a?", N))
   pcall(iter)   -- error for pattern too complex
   -- calling function again found recursion count ('matchdepth') equal
   -- to -1, so it did not detect next C-stack overflow
   pcall(iter)
-end
+end)()
 
 
 -- tests for `%f' (`frontiers')
@@ -418,7 +419,7 @@ assert(string.find("abc\0\0","\0.") == 4)
 assert(string.find("abcx\0\0abc\0abc","x\0\0abc\0a.") == 4)
 
 
-do   -- test reuse of original string in gsub
+;(function ()   -- test reuse of original string in gsub
   local s = string.rep("a", 100)
   local r = string.gsub(s, "b", "c")   -- no match
   assert(string.format("%p", s) == string.format("%p", r))
@@ -445,7 +446,7 @@ do   -- test reuse of original string in gsub
   assert(count == 100)
   -- no reuse in this case
   assert(r == s and string.format("%p", s) ~= string.format("%p", r))
-end
+end)()
 
 print('OK')
 end

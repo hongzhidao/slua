@@ -40,7 +40,7 @@ assert(a | b ~ c & d == 0xF4000000 << 32)
 assert(~~a == a and ~a == -1 ~ a and -d == ~d + 1)
 
 
-do   -- constant folding
+;(function ()   -- constant folding
   local code = string.format("return -1 >> %d", math.maxinteger)
   assert(load(code)() == 0)
   local code = string.format("return -1 >> %d", math.mininteger)
@@ -49,7 +49,7 @@ do   -- constant folding
   assert(load(code)() == 0)
   local code = string.format("return -1 << %d", math.mininteger)
   assert(load(code)() == 0)
-end
+end)()
 
 assert(-1 >> 1 == (1 << (numbits - 1)) - 1 and 1 << 31 == 0x80000000)
 assert(-1 >> (numbits - 1) == 1)
@@ -257,10 +257,11 @@ end
 
 -- for this test, use at most 24 bits (mantissa of a single float)
 c = {0, 1, 2, 3, 10, 0x800000, 0xaaaaaa, 0x555555, 0xffffff, 0x7fffff}
+local x, y
 for _, b in pairs(c) do
   for i = -40, 40 do
-    local x = bit32.lshift(b, i)
-    local y = math.floor(math.fmod(b * 2.0^i, 2.0^32))
+    x = bit32.lshift(b, i)
+    y = math.floor(math.fmod(b * 2.0^i, 2.0^32))
     assert(math.fmod(x - y, 2.0^32) == 0)
   end
 end

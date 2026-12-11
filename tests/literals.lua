@@ -120,8 +120,9 @@ lexerror("'alo \\z", "<eof>")
 lexerror([['alo \98]], "<eof>")
 
 -- valid characters in variable names
+local s
 for i = 0, 255 do
-  local s = string.char(i)
+  s = string.char(i)
   assert(not string.find(s, "[a-zA-Z_]") == not load("local " .. s .. "=1", ""))
   assert(not string.find(s, "[a-zA-Z_0-9]") ==
          not load("local a" .. s .. "1 = 1", ""))
@@ -209,7 +210,7 @@ x = false
 
 
 
-do  -- reuse of long strings
+;(function ()  -- reuse of long strings
 
   -- get the address of a string
   local function getadd (s) return string.format("%p", s) end
@@ -230,7 +231,7 @@ do  -- reuse of long strings
 
   local sd = "0123456789" .. "0123456789012345678901234567890123456789"
   assert(sd == s1 and getadd(sd) ~= a1)
-end
+end)()
 
 
 -- testing line ends
@@ -248,9 +249,10 @@ hello\r\n\
 return tonumber(string.match(debug.traceback(), ":(%d+):"))
 ]]
 
+local source, nn
 for _, n in pairs{"\n", "\r", "\n\r", "\r\n"} do
-  local prog, nn = string.gsub(prog, "\n", n)
-  assert(dostring(prog) == nn)
+  source, nn = string.gsub(prog, "\n", n)
+  assert(dostring(source) == nn)
   assert(x == "hi\n" and y == "\nhello\r\n\n")
 end
 x, y = false, false
@@ -293,6 +295,7 @@ gen("", len)
 
 
 -- testing decimal point locale
+local bad, err
 if setlocale("pt_BR") or setlocale("ptb") then
   assert(tonumber("3,4") == 3.4 and tonumber"3.4" == 3.4)
   assert(tonumber("  -.4  ") == -0.4)
@@ -309,8 +312,8 @@ if setlocale("pt_BR") or setlocale("ptb") then
 
   assert(assert(load(string.format("return %q", 4.51)))() == 4.51)
 
-  local a,b = load("return 4.5.")
-  assert(string.find(b, "'4%.5%.'"))
+  bad, err = load("return 4.5.")
+  assert(not bad and string.find(err, "'4%.5%.'"))
 
   assert(setlocale("C"))
 else

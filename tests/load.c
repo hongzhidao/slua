@@ -133,7 +133,8 @@ static void checkglobals (lua_State *L) {
   assert(luaL_loadstring(L,
     "local _G, _ENV, global = 3, {binding = true}, 4;"
     "assert(binding == false and _G + global == 7);"
-    "do local binding; local function f() return binding end; assert(f() == nil) end;"
+    "local function shadow() local binding; return function() return binding end end;"
+    "assert(shadow()() == nil);"
     "math = nil; math = 1; assert(math == 1); binding = nil;"
     "return function(x) binding = x end") == LUA_OK);
   assert(lua_getupvalue(L, -1, 1) == NULL);

@@ -164,7 +164,7 @@ local function topointer (s)
 end
 
 
-do  -- tests for '%p' format
+;(function ()  -- tests for '%p' format
   -- not much to test, as C does not specify what '%p' does.
   -- ("The value of the pointer is converted to a sequence of printing
   -- characters, in an implementation-defined manner.")
@@ -177,7 +177,7 @@ do  -- tests for '%p' format
   local u
   if T then
     u = T.newuserdata(0)
-    assert(string.format("%p", u) ~= null)
+    assert(topointer(u) ~= null and topointer(u) == topointer(u))
   end
   assert(string.format("%p", print) == string.format("%p", print))
   assert(string.format("%p", print) ~= string.format("%p", assert))
@@ -187,22 +187,22 @@ do  -- tests for '%p' format
   assert(string.format("%10p", false) == string.rep(" ", 10 - #null) .. null)
   assert(string.format("%-12p", 1.5) == null .. string.rep(" ", 12 - #null))
 
-  do
+  ;(function ()
     local t1 = {}; local t2 = {}
     assert(topointer(t1) ~= topointer(t2))
-  end
+  end)()
 
-  do     -- short strings are internalized
+  ;(function ()     -- short strings are internalized
     local s1 = string.rep("a", 10)
     local s2 = string.rep("aa", 5)
   assert(topointer(s1) == topointer(s2))
-  end
+  end)()
 
-  do     -- long strings aren't internalized
+  ;(function ()     -- long strings aren't internalized
     local s1 = string.rep("a", 300); local s2 = string.rep("a", 300)
     assert(topointer(s1) ~= topointer(s2))
-  end
-end
+  end)()
+end)()
 
 local x = '"ílo"\n\\'
 assert(string.format('%q%s', x, x) == '"\\"ílo\\"\\\n\\\\""ílo"\n\\')
@@ -225,7 +225,7 @@ assert(string.format("-%.20s.20s", string.rep("%", 2000)) ==
 assert(string.format('"-%20s.20s"', string.rep("%", 2000)) ==
        string.format("%q", "-"..string.rep("%", 2000)..".20s"))
 
-do
+;(function ()
   local function checkQ (v)
     local s = string.format("%q", v)
     local nv = load("return " .. s)()
@@ -243,7 +243,7 @@ do
   checkQ(-math.huge)
   assert(string.format("%q", 0/0) == "(0/0)")   -- NaN
   checkerror("no literal", pcall(string.format, "%q", {}))
-end
+end)()
 
 assert(string.format("\0%s\0", "\0\0\1") == "\0\0\0\1\0")
 checkerror("contains zeros", pcall(string.format, "%10s", "\0"))
@@ -269,11 +269,12 @@ assert(string.format("%+08d", 31501) == "+0031501")
 assert(string.format("%+08d", -30927) == "-0030927")
 
 
-do    -- longest number that can be formatted
+;(function ()    -- longest number that can be formatted
   local i = 1
   local j = 10000
+  local m
   while i + 1 < j do   -- binary search for maximum finite float
-    local m = (i + j) // 2
+    m = (i + j) // 2
     if 10^m < math.huge then i = m else j = m end
   end
   assert(10^i < math.huge and 10^j == math.huge)
@@ -286,11 +287,11 @@ do    -- longest number that can be formatted
   local s = string.format('%.99f', -(10^38))
   assert(string.len(s) >= 38 + 101)
   assert(tonumber(s) == -(10^38))
-end
+end)()
 
 
 -- testing large numbers for format
-do   -- assume at least 32 bits
+;(function ()   -- assume at least 32 bits
   local max, min = 0x7fffffff, -0x80000000    -- "large" for 32 bits
   assert(string.sub(string.format("%8x", -1), -8) == "ffffffff")
   assert(string.format("%x", max) == "7fffffff")
@@ -313,10 +314,10 @@ do   -- assume at least 32 bits
     assert(string.format("%u", ~(-1 << 64)) == "18446744073709551615")
     assert(tostring(1234567890123) == '1234567890123')
   end
-end
+end)()
 
 
-do print("testing 'format %a %A'")
+;(function () print("testing 'format %a %A'")
   local function matchhexa (n)
     local s = string.format("%a", n)
     -- result matches ISO C requirements
@@ -347,7 +348,7 @@ do print("testing 'format %a %A'")
     assert(string.find(string.format("%+.2A", 12), "^%+0X%x%.%x0P%+?%d$"))
     assert(string.find(string.format("%.4A", -12), "^%-0X%x%.%x000P%+?%d$"))
   end
-end
+end)()
 
 
 -- testing some flags  (all these results are required by ISO C)
@@ -427,7 +428,7 @@ assert(table.concat(a, ",", 2) == "b,c")
 assert(table.concat(a, ",", 3) == "c")
 assert(table.concat(a, ",", 4) == "")
 
-if not _port then
+local function checklocales ()
 
   local locales = { "ptb", "pt_BR.iso88591", "ISO-8859-1" }
   local function trylocale (w)
@@ -459,10 +460,9 @@ if not _port then
 end
 
 
-if not T then
-  (Message or print)
-     ("\n >>> testC not active: skipping 'pushfstring' tests <<<\n")
-else
+if not _port then checklocales() end
+
+local function checkpushfstring ()
 
   print"testing 'pushfstring'"
 
@@ -498,8 +498,9 @@ else
   testpfs("I", str, 2^14)
   testpfs("I", str, -2^15)
 
+  local str1
   for l = 12, 14 do
-    local str1 = string.rep("a", l)
+    str1 = string.rep("a", l)
     for i = 0, 500, 13 do
       for j = 0, 500, 13 do
         str = string.rep("a", i) .. "%s" .. string.rep("d", j)
@@ -521,8 +522,12 @@ else
 end
 
 if not T then
-  (Message or print)('\n >>> testC not active: skipping external strings tests <<<\n')
+  (Message or print)('\n >>> testC not active: skipping pushfstring tests <<<\n')
 else
+  checkpushfstring()
+end
+
+local function checkexternalstrings ()
   print("testing external strings")
   local x = T.externKstr("hello")   -- external fixed short string
   assert(x == "hello")
@@ -544,6 +549,11 @@ else
   assert(next(t))
   collectgarbage()
   assert(next(t) == nil)
+end
+if not T then
+  (Message or print)('\n >>> testC not active: skipping external strings tests <<<\n')
+else
+  checkexternalstrings()
 end
 
 print('OK')

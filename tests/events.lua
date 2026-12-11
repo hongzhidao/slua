@@ -53,13 +53,13 @@ t.__newindex = f
 a[1] = 30; a.x = 101; a[5] = 200
 assert(a[1] == 27 and a.x == 98 and a[5] == 197)
 
-do    -- bug in Lua 5.3.2
+;(function ()    -- bug in Lua 5.3.2
   local mt = {}
   mt.__newindex = mt
   local t = setmetatable({}, mt)
   t[1] = 10     -- will segfault on some machines
   assert(mt[1] == 10)
-end
+end)()
 
 
 local c = {}
@@ -73,7 +73,7 @@ for i = 4, 20 do assert(a[i] == i * 10) end
 assert(next(a) == nil)
 
 
-do
+;(function ()
   local a;
   a = setmetatable({}, {__index = setmetatable({},
                      {__index = setmetatable({},
@@ -82,10 +82,10 @@ do
   for i=0,10 do
     assert(a[i*3] == 20 + i*4)
   end
-end
+end)()
 
 
-do  -- newindex
+;(function ()  -- newindex
   local foi
   local a = {}
   for i=1,10 do a[i] = 0; a['a'..i] = 0; end
@@ -97,19 +97,19 @@ do  -- newindex
   foi = false; a[1]=nil; assert(not foi)
   a[1] = nil
   foi = false; a[1]=nil; assert(foi)
-end
+end)()
 
 
 setmetatable(t, nil)
 function f (t, x, y) return t, {x, y} end
 t.__call = f
 
-do
+;(function ()
   local x,y = a(table.unpack{'a', 1})
   assert(x==a and y[1]=='a' and y[2]==1 and y[3]==nil)
   x,y = a()
   assert(x==a and y[1]==nil)
-end
+end)()
 
 
 local b = setmetatable({}, t)
@@ -244,13 +244,13 @@ end
 test(Op(1), Op(2), Op(3))
 
 
-do  -- test nil as false
+;(function ()  -- test nil as false
   local x = setmetatable({12}, {__eq= function (a,b)
     return a[1] == b[1] or nil
   end})
   assert(not (x == {20}))
   assert(x == {12})
-end
+end)()
 
 
 -- test `partial order'
@@ -310,7 +310,7 @@ t[Set{1,3,5}] = 1
 assert(t[Set{1,3,5}] == nil)
 
 
-do   -- test invalidating flags
+;(function ()   -- test invalidating flags
   local mt = {__eq = true}
   local a = setmetatable({10}, mt)
   local b = setmetatable({10}, mt)
@@ -318,13 +318,10 @@ do   -- test invalidating flags
   assert(a ~= b)   -- no metamethod
   mt.__eq = function (x,y) return x[1] == y[1] end
   assert(a == b)   -- must use metamethod now
-end
+end)()
 
 
-if not T then
-  (Message or print)('\n >>> testC not active: skipping tests for \z
-userdata <<<\n')
-else
+local function checkuserdata ()
   local u1 = T.newuserdata(0, 1)
   local u2 = T.newuserdata(0, 1)
   local u3 = T.newuserdata(0, 1)
@@ -347,6 +344,12 @@ else
   T.setmetatable(u3, {__index = mirror, __newindex = mirror})
   for i = 1, 10 do u3[i] = i end
   for i = 1, 10 do assert(u3[i] == i) end
+end
+if not T then
+  (Message or print)('\n >>> testC not active: skipping tests for \z
+userdata <<<\n')
+else
+  checkuserdata()
 end
 
 
@@ -376,7 +379,7 @@ x = 0 .."a".."b"..c..d.."e".."f".."g"
 assert(x.val == "0abcdefg")
 
 
-do
+;(function ()
   -- bug since 5.4.1 (test needs T)
   local mt = setmetatable({__newindex={}}, {__mode='v'})
   local t = setmetatable({}, mt)
@@ -385,10 +388,10 @@ do
 
   -- seg. fault
   for i=1, 10 do t[i] = 1 end
-end
+end)()
 
 
-do   -- bug since 5.4
+;(function ()   -- bug since 5.4
   local parent = {}
   parent.__newindex = parent
   collectgarbage()
@@ -396,7 +399,7 @@ do   -- bug since 5.4
   child.__newindex = {x = "hello"}
   collectgarbage("step")
   assert(parent.__newindex.x == "hello")
-end
+end)()
 
 
 -- concat metamethod x numbers (bug in 5.1.1)

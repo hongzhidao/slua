@@ -54,16 +54,17 @@ local function check (s, t, nonstrict)
   assert(#t == #t1)
   for i = 1, #t do assert(t[i] == t1[i]) end   -- 't' is equal to 't1'
 
+  local pi, pie, pi1, off1, off2
   for i = 1, l do   -- for all codepoints
-    local pi, pie = utf8.offset(s, i)        -- position of i-th char
-    local pi1 = utf8.offset(s, 2, pi)   -- position of next char
+    pi, pie = utf8.offset(s, i)        -- position of i-th char
+    pi1 = utf8.offset(s, 2, pi)   -- position of next char
     assert(pi1 == pie + 1)
     assert(string.find(string.sub(s, pi, pi1 - 1), justone))
     assert(utf8.offset(s, -1, pi1) == pi)
     assert(utf8.offset(s, i - l - 1) == pi)
     assert(pi1 - pi == #utf8.char(utf8.codepoint(s, pi, pi, nonstrict)))
     for j = pi, pi1 - 1 do
-      local off1, off2 = utf8.offset(s, 0, j)
+      off1, off2 = utf8.offset(s, 0, j)
       assert(off1 == pi and off2 == pi1 - 1)
     end
     for j = pi + 1, pi1 - 1 do
@@ -77,8 +78,9 @@ local function check (s, t, nonstrict)
   end
 
   local expected = 1    -- expected position of "current" character
+  local p, e
   for i = 1, l + 1 do
-    local p, e = utf8.offset(s, i)
+    p, e = utf8.offset(s, i)
     assert(p == expected)
     expected = e + 1
   end
@@ -106,7 +108,7 @@ local function check (s, t, nonstrict)
 end
 
 
-do    -- error indication in utf8.len
+;(function ()    -- error indication in utf8.len
   local function checklen (s, p)
     local a, b = utf8.len(s)
     assert(not a and b == p)
@@ -121,10 +123,10 @@ do    -- error indication in utf8.len
   checklen("汉字\xBF", #("汉字") + 1)
   checklen("\xBFhello", 1)
   checklen("hel\xBFlo", 4)
-end
+end)()
 
 -- errors in utf8.codes
-do
+;(function ()
   local function errorcodes (s)
     checkerror("invalid UTF%-8 code",
       pcall(function ()
@@ -143,7 +145,7 @@ do
   assert(f("", -1) == nil)
   assert(f("", math.mininteger) == nil)
 
-end
+end)()
 
 -- error in initial position for offset
 checkerror("position out of bounds", pcall(utf8.offset, "abc", 1, 5))
@@ -159,13 +161,13 @@ checkerror("continuation byte", pcall(utf8.offset, "\x9c", -1))
 checkerror("out of bounds", pcall(utf8.len, "abc", 0, 2))
 checkerror("out of bounds", pcall(utf8.len, "abc", 1, 4))
 
-do  -- missing continuation bytes
+;(function ()  -- missing continuation bytes
   -- get what is available
   local p, e = utf8.offset("\xE0", 1)
   assert(p == 1 and e == 1)
   local p, e = utf8.offset("\xE0\x9e", -1)
   assert(p == 1 and e == 2)
-end
+end)()
 
 
 local s = "hello World"
@@ -175,7 +177,7 @@ check(s, t)
 
 check("汉字/漢字", {27721, 23383, 47, 28450, 23383,})
 
-do
+;(function ()
   local s = "áéí\128"
   local t = {utf8.codepoint(s,1,#s - 1)}
   assert(#t == 3 and t[1] == 225 and t[2] == 233 and t[3] == 237)
@@ -191,7 +193,7 @@ do
   assert(utf8.codepoint("\u{D800}", 1, 1, true) == 0xD800)
   assert(utf8.codepoint("\u{DFFF}", 1, 1, true) == 0xDFFF)
   assert(utf8.codepoint("\u{7FFFFFFF}", 1, 1, true) == 0x7FFFFFFF)
-end
+end)()
 
 assert(utf8.char() == "")
 assert(utf8.char(0, 97, 98, 99, 1) == "\0abc\1")
@@ -247,7 +249,7 @@ s = "\xF0\x90\x80\x80 \xF7\xBF\xBF\xBF\z
 s = string.gsub(s, " ", "")
 check(s, {0x10000,0x1FFFFF, 0x200000,0x3FFFFFF, 0x4000000,0x7FFFFFFF}, true)
 
-do
+;(function ()
   -- original UTF-8 values
   local s = "\u{4000000}\u{7FFFFFFF}"
   assert(s == "\xFC\x84\x80\x80\x80\x80\xFD\xBF\xBF\xBF\xBF\xBF")
@@ -260,7 +262,7 @@ do
   s = "\u{10000}\u{1fffff}"
   assert(#s == 8)
   check(s, {0x10000, 0x1FFFFF}, true)
-end
+end)()
 
 local x = "日本語a-4\0éó"
 check(x, {26085, 26412, 35486, 97, 45, 52, 0, 233, 243})

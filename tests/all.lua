@@ -32,14 +32,15 @@ if usertests then T = false end
 
 print("\n\tStarting Tests")
 
-do
+;(function ()
   -- set random seed
   local random_x, random_y = math.randomseed()
   print(string.format("random seeds: %d, %d", random_x, random_y))
-end
+end)()
 
+local f, msg
 for _, name in ipairs{"require", "package", "io"} do
-  local f, msg = host.compile("return " .. name)
+  f, msg = host.compile("return " .. name)
   assert(not f and string.find(msg, "unknown global '" .. name .. "'", 1, true))
 end
 
@@ -51,7 +52,7 @@ local walltime = os.time()
 local collectgarbage = collectgarbage
 local showmem
 
-do   -- (
+;(function ()   -- (
 
 -- track messages for tests not performed
 local msgs = {}
@@ -85,8 +86,9 @@ end
 
 local Cstacklevel
 
+local max
 if not T then
-  local max = 0
+  max = 0
   showmem = function ()
     local m = collectgarbage("count") * 1024
     max = (m > max) and m or max
@@ -174,8 +176,7 @@ assert(dofile('verybig.lua', host) == 10); collectgarbage()
 dofile('files.lua', host)
 
 if #msgs > 0 then
-  local m = table.concat(msgs, "\n  ")
-  warn("#tests not performed:\n  ", m, "\n")
+  warn("#tests not performed:\n  ", table.concat(msgs, "\n  "), "\n")
 end
 
 print("(there should be two warnings now)")
@@ -191,11 +192,10 @@ print(string.format("%d-bit integers, %d-bit floats",
         string.packsize("j") * 8, string.packsize("n") * 8))
 
 
-
 assert(Cstack == Cstacklevel(),
   "should be at the same C-stack level it was when started the tests")
 
-end   --)
+end)()   --)
 
 local print, format, clock, time, difftime,
       assert, warn =
@@ -207,7 +207,6 @@ local fname = T and "time-debug.txt" or "time.txt"
 local lasttime
 
 if not usertests then
-  -- open file with time of last performed test
   lasttime = tonumber((host.readfile(fname)))
 end
 
@@ -223,16 +222,17 @@ walltime = difftime(time(), walltime)
 
 print(format("\n\ntotal time: %.2fs (wall time: %gs)\n", clocktime, walltime))
 
+local diff, tolerance
 if not usertests then
   lasttime = lasttime or clocktime    -- if no last time, ignore difference
   -- check whether current test time differs more than 5% from last time
-  local diff = (clocktime - lasttime) / lasttime
-  local tolerance = 0.05    -- 5%
+  diff = (clocktime - lasttime) / lasttime
+  tolerance = 0.05    -- 5%
   if (diff >= tolerance or diff <= -tolerance) then
     warn(format("#time difference from previous test: %+.1f%%",
                   diff * 100))
   end
-  assert(host.writefile(fname, tostring(clocktime)))
+  assert(host.writefile(fname, format("%g", clocktime)))
 end
 
 print("final OK !!!")
