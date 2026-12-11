@@ -7,7 +7,9 @@ print('testing local variables and environments')
 
 local debug = debug
 
-local tracegc = ... or dofile("tracegc.lua")
+local host, tracegc = ...
+local load = host.compile
+tracegc = tracegc or assert(host.compilefile("tracegc.lua"))()
 
 
 -- bug in 5.1:
@@ -172,7 +174,7 @@ A = nil
 
 
 do   print("testing local constants")
-  global assert<const>, load, string, X
+  global assert<const>, string, X
   X = 1   -- not a constant
   local a<const>, b, c<const> = 10, 20, 30
   b = a + c + b    -- 'b' is not constant

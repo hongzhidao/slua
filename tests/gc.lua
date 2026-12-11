@@ -1,6 +1,8 @@
 -- $Id: tests/gc.lua $
 -- See Copyright Notice in file lua.h
 
+local load = (...).compile
+
 print('testing incremental garbage collection')
 
 assert(collectgarbage("isrunning"))

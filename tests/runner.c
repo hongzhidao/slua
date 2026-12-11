@@ -3,10 +3,65 @@
 #include <locale.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 #include <time.h>
 
 #include "lua.h"
 #include "lauxlib.h"
+
+/* Compile fixtures in the suite's state without exposing loaders to scripts. */
+static int compileresult (lua_State *L, int status, int env) {
+  if (status != LUA_OK) {
+    lua_pushnil(L);
+    lua_insert(L, -2);
+    return 2;
+  }
+  if (env) {
+    lua_pushvalue(L, env);
+    if (!lua_setupvalue(L, -2, 1)) lua_pop(L, 1);
+  }
+  return 1;
+}
+
+static const char *fixturemode (lua_State *L, int idx) {
+  const char *mode = luaL_optstring(L, idx, NULL);
+  luaL_argcheck(L, !mode || !strchr(mode, 'B'), idx, "invalid mode");
+  return mode;
+}
+
+static const char *readpiece (lua_State *L, void *ud, size_t *len) {
+  int *first = (int *)ud;
+  luaL_checkstack(L, 2, "too many nested functions");
+  if (!*first) lua_pop(L, 1);  /* release the preceding piece */
+  *first = 0;
+  lua_pushvalue(L, 1);
+  lua_call(L, 0, 1);
+  if (lua_isnil(L, -1)) { *len = 0; return NULL; }
+  return luaL_checklstring(L, -1, len);
+}
+
+static int compile (lua_State *L) {
+  size_t len;
+  int status;
+  int env = lua_isnone(L, 4) ? 0 : 4;
+  const char *mode = fixturemode(L, 3);
+  const char *text = lua_tolstring(L, 1, &len);
+  const char *name = luaL_optstring(L, 2, text ? text : "=(fixture)");
+  if (text) status = luaL_loadbufferx(L, text, len, name, mode);
+  else {
+    int first = 1;
+    luaL_checktype(L, 1, LUA_TFUNCTION);
+    status = lua_load(L, readpiece, &first, name, mode);
+  }
+  return compileresult(L, status, env);
+}
+
+static int compilefile (lua_State *L) {
+  const char *name = luaL_checkstring(L, 1);
+  const char *mode = fixturemode(L, 2);
+  int env = lua_isnone(L, 3) ? 0 : 3;
+  return compileresult(L, luaL_loadfilex(L, name, mode), env);
+}
 
 static int readall (lua_State *L) {
   FILE *f = (FILE *)lua_touserdata(L, 1);
@@ -72,6 +127,7 @@ static int testlocale (lua_State *L) {
 static int runsuite (lua_State *L) {
   char **argv = (char **)lua_touserdata(L, 1);
   static const luaL_Reg fixtures[] = {
+    {"compile", compile}, {"compilefile", compilefile},
     {"readfile", readfile}, {"writefile", writefile},
     {"run", runcommand}, {"clock", cpuclock}, {"setlocale", testlocale},
     {NULL, NULL}

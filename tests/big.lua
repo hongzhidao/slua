@@ -1,6 +1,8 @@
 -- $Id: tests/big.lua $
 -- See Copyright Notice in file lua.h
 
+local load = (...).compile
+
 if _soft then
   return 'a'
 end

@@ -1,8 +1,10 @@
 -- $Id: tests/goto.lua $
 -- See Copyright Notice in file lua.h
 
+local load = (...).compile
+
 global<const> select
-global<const> print, load, assert, string, setmetatable
+global<const> print, assert, string, setmetatable
 global<const> collectgarbage, error
 
 print("testing goto and global declarations")

@@ -1,6 +1,8 @@
 -- $Id: tests/bitwise.lua $
 -- See Copyright Notice in file lua.h
 
+local load = (...).compile
+
 print("testing bitwise operations")
 
 local numbits = string.packsize('j') * 8

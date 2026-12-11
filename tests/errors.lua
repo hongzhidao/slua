@@ -1,6 +1,8 @@
 -- $Id: tests/errors.lua $
 -- See Copyright Notice in file lua.h
 
+local load = (...).compile
+
 print("testing errors")
 
 local debug = debug
@@ -663,7 +665,7 @@ checksyntax("a\1a = 1", "", "<\\1>", 1)
 -- test 255 as first char in a chunk
 checksyntax("\255a = 1", "", "<\\255>", 1)
 
-doit('I = load("a=9+"); aaa=3')
+assert(load('local compile = ...; I = compile("a=9+"); aaa=3'))(load)
 assert(_G.aaa==3 and not _G.I)
 _G.I,_G.aaa = nil
 print('+')

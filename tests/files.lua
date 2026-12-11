@@ -2,6 +2,7 @@
 -- See Copyright Notice in file lua.h
 
 local host = ...
+local loadfile = host.compilefile
 
 local maxint = math.maxinteger
 

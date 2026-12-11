@@ -1,6 +1,9 @@
 -- $Id: tests/memerr.lua $
 -- See Copyright Notice in file lua.h
 
+local host = ...
+local load, loadfile = host.compile, host.compilefile
+
 
 local function checkerr (msg, f, ...)
   local stat, err = pcall(f, ...)
@@ -191,7 +194,6 @@ return true
 
 -- testing memory x dofile
 _G.AA = nil
-local host = ...
 local t = host.tmpdir .. "/fixture"
 assert(host.writefile(t, testprog))
 testamem("dofile", function ()

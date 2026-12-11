@@ -1,6 +1,8 @@
 -- $Id: tests/math.lua $
 -- See Copyright Notice in file lua.h
 
+local load = (...).compile
+
 print("testing numbers and math lib")
 
 local math = math
@@ -8,7 +10,7 @@ local string = string
 
 global none
 
-global<const> print, assert, pcall, type, pairs, load
+global<const> print, assert, pcall, type, pairs
 global<const> tonumber, tostring, select
 
 local<const> minint, maxint = math.mininteger, math.maxinteger

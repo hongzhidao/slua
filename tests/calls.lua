@@ -1,6 +1,8 @@
 -- $Id: tests/calls.lua $
 -- See Copyright Notice in file lua.h
 
+local load = (...).compile
+
 global <const> *
 
 print("testing functions and calls")
@@ -81,7 +83,7 @@ global function fat(x)
   end
 end
 
-assert(load "load 'assert(fat(6)==720)' () ")()
+assert(load "local compile = ...; compile 'assert(fat(6)==720)' () ")(load)
 a = load('return fat(5), 3')
 local a,b = a()
 assert(a == 120 and b == 3)

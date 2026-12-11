@@ -1,6 +1,8 @@
 -- $Id: tests/utf8.lua $
 -- See Copyright Notice in file lua.h
 
+local load = (...).compile
+
 -- UTF-8 file
 
 global <const> *

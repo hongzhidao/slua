@@ -62,7 +62,10 @@ end
 
 print(string.format("(temporary program file used in these tests: %s)", prog))
 
-prepfile("assert(arg == nil)")
+prepfile([[
+  assert(arg == nil)
+  assert(load == nil and loadfile == nil and dofile == nil)
+]])
 RUN('lua %s', prog)
 NoRun("usage:", "lua")
 
@@ -179,7 +182,7 @@ prepfile[[#comment in 1st line without \n at the end]]
 RUN('lua %s', prog)
 
 -- first-line comment with binary file
-prepfile("#comment\n" .. string.dump(load("print(3)")), true)
+prepfile("#comment\n" .. string.dump(function () print(3) end), true)
 RUN('lua %s > %s', prog, out)
 checkout('3\n')
 

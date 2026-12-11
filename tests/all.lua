@@ -139,7 +139,7 @@ local Cstack = Cstacklevel()
 -- redefine dofile to run files through dump/undump
 --
 local function report (n) print("\n***** FILE '"..n.."'*****") end
-local olddofile = dofile
+local loadfile = host.compilefile
 local dofile = function (n, strip, ...)
   showmem()
   local c = host.clock()
@@ -148,25 +148,25 @@ local dofile = function (n, strip, ...)
   report(n)
   local f = assert(loadfile(n))
   local b = string.dump(f, strip)
-  f = assert(load(b))
-  return f(...)
+  f = assert(host.compile(b))
+  return f(host, ...)
 end
 
-dofile('main.lua', false, host)
+dofile('main.lua')
 
 -- trace GC cycles
-local tracegc = olddofile('tracegc.lua')
+local tracegc = assert(loadfile('tracegc.lua'))()
 tracegc.start()
 
 report"gc.lua"
 local f = assert(loadfile('gc.lua'))
-f()
+f(host)
 
 dofile('db.lua')
 assert(dofile('calls.lua') == deep and deep)
 _G.deep = nil
-assert(loadfile('strings.lua'))(host.setlocale)
-assert(loadfile('literals.lua'))(host.setlocale)
+assert(loadfile('strings.lua'))(host)
+assert(loadfile('literals.lua'))(host)
 dofile('tpack.lua')
 assert(dofile('attrib.lua') == 27)
 dofile('gengc.lua')
@@ -175,24 +175,24 @@ dofile('constructs.lua')
 dofile('code.lua', true)
 if not _G._soft then
   report('big.lua')
-  assert(assert(loadfile('big.lua'))() == 'a')
+  assert(assert(loadfile('big.lua'))(host) == 'a')
 end
 dofile('cstack.lua', false, tracegc)
 dofile('nextvar.lua')
 dofile('pm.lua')
 dofile('utf8.lua')
 dofile('api.lua')
-dofile('memerr.lua', false, host)
+dofile('memerr.lua')
 assert(dofile('events.lua') == 12)
 dofile('vararg.lua')
 dofile('closure.lua')
 dofile('goto.lua', true)
 dofile('errors.lua')
 dofile('math.lua')
-dofile('sort.lua', true, host.clock)
+dofile('sort.lua', true)
 dofile('bitwise.lua')
 assert(dofile('verybig.lua', true) == 10); collectgarbage()
-dofile('files.lua', false, host)
+dofile('files.lua')
 
 if #msgs > 0 then
   local m = table.concat(msgs, "\n  ")

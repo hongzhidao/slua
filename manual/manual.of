@@ -314,16 +314,14 @@ so changing its value will affect only your own code.)
 
 When Lua loads a chunk,
 the default value for its @id{_ENV} variable
-is the global environment @seeF{load}.
+is the global environment @seeF{lua_load}.
 Therefore, by default,
 global variables in Lua code refer to entries in the global environment
 and, therefore, they act as conventional global variables.
 Moreover, all standard libraries are loaded in the global environment
 and some functions there operate on that environment.
-You can use @Lid{load} (or @Lid{loadfile})
-to load a chunk with a different environment.
-(In C, you have to load the chunk and then change the value
-of its first upvalue; see @See{lua_setupvalue}.)
+A C host can set a different environment after loading a main chunk
+by changing its first upvalue with @Lid{lua_setupvalue}.
 
 }
 
@@ -1283,7 +1281,7 @@ with an interpreter for the virtual machine.
 Chunks can also be precompiled into binary form;
 see the program @idx{luac} and the function @Lid{string.dump} for details.
 Programs in source and compiled forms are interchangeable;
-Lua automatically detects the file type and acts accordingly @seeF{load}.
+Lua automatically detects the file type and acts accordingly @seeF{lua_load}.
 Be aware that, unlike source code,
 maliciously crafted binary chunks can crash the interpreter.
 
@@ -3633,7 +3631,7 @@ which is used for error messages and in debug information @see{debugI}.
 
 @id{lua_load} automatically detects whether the chunk is text or binary
 and loads it accordingly (see program @idx{luac}).
-The string @id{mode} works as in function @Lid{load},
+The string @id{mode} selects text (@St{t}), binary (@St{b}), or both (@St{bt}),
 with the addition that
 a @id{NULL} value is equivalent to the string @St{bt}.
 Moreover, it may have a @Char{B} instead of a @Char{b},
@@ -6232,17 +6230,6 @@ This function should not be called by a finalizer.
 
 }
 
-@LibEntry{dofile ([filename])|
-Opens the named file and executes its content as a Lua chunk,
-returning all values returned by the chunk.
-When called without arguments,
-@id{dofile} executes the content of the standard input (@id{stdin}).
-In case of errors, @id{dofile} propagates the error
-to its caller.
-(That is, @id{dofile} does not run in protected mode.)
-
-}
-
 @LibEntry{error (message [, level])|
 Raises an error @see{error} with @id{message} as the error object.
 This function never returns.
@@ -6288,70 +6275,6 @@ for i,v in ipairs(t) do @rep{body} end
 will iterate over the key@En{}value pairs
 (@T{1,t[1]}), (@T{2,t[2]}), @ldots,
 up to the first absent index.
-
-}
-
-@LibEntry{load (chunk [, chunkname [, mode [, env]]])|
-
-Loads a chunk.
-
-If @id{chunk} is a string, the chunk is this string.
-If @id{chunk} is a function,
-@id{load} calls it repeatedly to get the chunk pieces.
-Each call to @id{chunk} must return a string that concatenates
-with previous results.
-A return of an empty string, @nil, or no value signals the end of the chunk.
-
-If there are no syntactic errors,
-@id{load} returns the compiled chunk as a function;
-otherwise, it returns @fail plus the error message.
-
-When you load a main chunk,
-the resulting function will always have exactly one upvalue,
-the @id{_ENV} variable @see{globalenv}.
-However,
-when you load a binary chunk created from a function @seeF{string.dump},
-the resulting function can have an arbitrary number of upvalues,
-and there is no guarantee that its first upvalue will be
-the @id{_ENV} variable.
-(A non-main function may not even have an @id{_ENV} upvalue.)
-
-Regardless, if the resulting function has any upvalues,
-its first upvalue is set to the value of @id{env},
-if that parameter is given,
-or to the value of the @x{global environment}.
-Other upvalues are initialized with @nil.
-All upvalues are fresh, that is,
-they are not shared with any other function.
-
-@id{chunkname} is used as the name of the chunk for error messages
-and debug information @see{debugI}.
-When absent,
-it defaults to @id{chunk}, if @id{chunk} is a string,
-or to @St{=(load)} otherwise.
-
-The string @id{mode} controls whether the chunk can be text or binary
-(that is, a precompiled chunk).
-It may be the string @St{b} (only @x{binary chunk}s),
-@St{t} (only text chunks),
-or @St{bt} (both binary and text).
-The default is @St{bt},
-but it is good practice to use an explicit mode
-when accepting binary chunks.
-
-Lua does not check the consistency of binary chunks.
-Maliciously crafted binary chunks can crash
-the interpreter.
-You can use the @id{mode} parameter to prevent loading binary chunks.
-
-}
-
-@LibEntry{loadfile ([filename [, mode [, env]]])|
-
-Similar to @Lid{load},
-but gets the chunk from file @id{filename}
-or from the standard input,
-if no file name is given.
 
 }
 
@@ -6623,7 +6546,7 @@ Numeric codes are not necessarily portable across platforms.
 Returns a string containing a binary representation
 (a @emph{binary chunk})
 of the given function,
-so that a later @Lid{load} on this string returns
+so that a later @Lid{lua_load} on this string returns
 a copy of the function (but with new upvalues).
 If @id{strip} is a true value,
 the binary representation may not include all debug information
@@ -6633,7 +6556,7 @@ to save space.
 Functions with upvalues have only their number of upvalues saved.
 When (re)loaded,
 those upvalues receive fresh instances.
-(See the @Lid{load} function for details about
+(See the @Lid{lua_load} function for details about
 how these upvalues are initialized.
 You can use the debug library to serialize
 and reload the upvalues of a function

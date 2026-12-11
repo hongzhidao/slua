@@ -2,7 +2,8 @@
 -- See Copyright Notice in file lua.h
 
 
-local tracegc = ... or dofile("tracegc.lua")
+local host, tracegc = ...
+tracegc = tracegc or assert(host.compilefile("tracegc.lua"))()
 
 print"testing stack overflow detection"
 

@@ -1,7 +1,8 @@
 -- $Id: tests/strings.lua $
 -- See Copyright Notice in file lua.h
 
-local setlocale = ...
+local host = ...
+local setlocale, load = host.setlocale, host.compile
 
 -- ISO Latin encoding
 

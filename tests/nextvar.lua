@@ -1,6 +1,8 @@
 -- $Id: tests/nextvar.lua $
 -- See Copyright Notice in file lua.h
 
+local load = (...).compile
+
 global <const> *
 
 print('testing tables, next, and for')

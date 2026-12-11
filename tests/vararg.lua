@@ -1,6 +1,8 @@
 -- $Id: tests/vararg.lua $
 -- See Copyright Notice in file lua.h
 
+local load = (...).compile
+
 print('testing vararg')
 
 local function f (a, ...t)

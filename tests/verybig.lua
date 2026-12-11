@@ -1,6 +1,8 @@
 -- $Id: tests/verybig.lua $
 -- See Copyright Notice in file lua.h
 
+local load = (...).compile
+
 print "testing RK"
 
 -- testing opcodes with RK arguments larger than K limit

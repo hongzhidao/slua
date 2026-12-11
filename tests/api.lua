@@ -1,6 +1,8 @@
 -- $Id: tests/api.lua $
 -- See Copyright Notice in file lua.h
 
+local load = (...).compile
+
 if T==nil then
   (Message or print)('\n >>> testC not active: skipping API tests <<<\n')
   return

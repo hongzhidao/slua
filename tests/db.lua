@@ -1,6 +1,8 @@
 -- $Id: tests/db.lua $
 -- See Copyright Notice in file lua.h
 
+local load = (...).compile
+
 
 print("testing stack tracebacks")
 for _, n in ipairs{0, 1, 127, 128, 255, 256, 1000, 10000} do

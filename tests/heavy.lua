@@ -1,6 +1,8 @@
 -- $Id: tests/heavy.lua,v $
 -- See Copyright Notice in file lua.h
 
+local load = (...).compile
+
 global <const> *
 
 local function teststring ()

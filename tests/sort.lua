@@ -1,7 +1,8 @@
 -- $Id: tests/sort.lua $
 -- See Copyright Notice in file lua.h
 
-local clock = ...
+local host = ...
+local clock, load = host.clock, host.compile
 
 print "testing (parts of) table library"
 

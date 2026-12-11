@@ -1,6 +1,8 @@
 -- $Id: tests/constructs.lua $
 -- See Copyright Notice in file lua.h
 
+local load = (...).compile
+
 ;;print "testing syntax";;
 
 

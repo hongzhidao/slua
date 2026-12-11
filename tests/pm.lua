@@ -1,6 +1,8 @@
 -- $Id: tests/pm.lua $
 -- See Copyright Notice in file lua.h
 
+local load = (...).compile
+
 -- UTF-8 file
 
 

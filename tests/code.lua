@@ -1,6 +1,8 @@
 -- $Id: tests/code.lua $
 -- See Copyright Notice in file lua.h
 
+local load = (...).compile
+
 global <const> *
 
 if T==nil then
