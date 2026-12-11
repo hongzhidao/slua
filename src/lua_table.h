@@ -147,6 +147,7 @@
 
 
 LUAI_FUNC lu_byte lua_table_get (Table *t, const TValue *key, TValue *res);
+LUAI_FUNC int lua_table_delete (Table *t, const TValue *key);
 LUAI_FUNC lu_byte lua_table_getshortstr (Table *t, TString *key, TValue *res);
 LUAI_FUNC lu_byte lua_table_getstr (Table *t, TString *key, TValue *res);
 LUAI_FUNC lu_byte lua_table_getint (Table *t, lua_Integer key, TValue *res);

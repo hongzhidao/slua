@@ -169,7 +169,7 @@ typedef union {
 /* Standard nil */
 #define LUA_VNIL	makevariant(LUA_TNIL, 0)
 
-/* Empty slot (which might be different from a slot containing nil) */
+/* Empty slot, distinct from a slot containing nil */
 #define LUA_VEMPTY	makevariant(LUA_TNIL, 1)
 
 /* Value returned for a key not found in a table (absent key) */
@@ -182,13 +182,10 @@ typedef union {
 /* macro to test for (any kind of) nil */
 #define ttisnil(v)		checktype((v), LUA_TNIL)
 
-/*
-** Macro to test the result of a table access. Formally, it should
-** distinguish between LUA_VEMPTY/LUA_VABSTKEY/LUA_VNOTABLE and
-** other tags. As currently nil is equivalent to LUA_VEMPTY, it is
-** simpler to just test whether the value is nil.
-*/
-#define tagisempty(tag)		(novariant(tag) == LUA_TNIL)
+/* A nil value is a successful lookup; only internal nil variants miss. */
+l_sinline int tagisempty (int tag) {
+  return novariant(tag) == LUA_TNIL && tag != LUA_VNIL;
+}
 
 
 /* macro to test for a standard nil */
@@ -208,12 +205,7 @@ typedef union {
 #define isnonstrictnil(v)	(ttisnil(v) && !ttisstrictnil(v))
 
 
-/*
-** By default, entries with any kind of nil are considered empty.
-** (In any definition, values associated with absent keys must also
-** be accepted as empty.)
-*/
-#define isempty(v)		ttisnil(v)
+#define isempty(v)		tagisempty(rawtt(v))
 
 
 /* macro defining a value corresponding to an absent key */

@@ -45,10 +45,6 @@
 
 
 
-/* limit for table tag-method chains (to avoid infinite loops) */
-#define MAXTAGLOOP	2000
-
-
 /*
 ** 'l_intfitsf' checks whether a given integer is in the range that
 ** can be converted to a float without rounding. Used in comparisons.
@@ -162,7 +158,8 @@ int lua_vm_tointeger (const TValue *obj, lua_Integer *p, F2Imod mode) {
 
 
 /*
-** Finish the table access 'val = t[key]' and return the tag of the result.
+** Finish 'val = t[key]'. Return LUA_VABSTKEY for a missing key,
+** including a functional __index that supplies no value.
 */
 lu_byte lua_vm_finishget (lua_State *L, const TValue *t, TValue *key,
                                       StkId val, lu_byte tag) {
@@ -180,13 +177,13 @@ lu_byte lua_vm_finishget (lua_State *L, const TValue *t, TValue *key,
       tm = fasttm(L, hvalue(t)->metatable, TM_INDEX);  /* table's metamethod */
       if (tm == NULL) {  /* no metamethod? */
         setnilvalue2s(val);  /* result is nil */
-        return LUA_VNIL;
+        return LUA_VABSTKEY;
       }
       /* else will try the metamethod */
     }
     if (ttisfunction(tm)) {  /* is metamethod a function? */
       tag = lua_tm_callTMres(L, tm, t, key, val);  /* call it */
-      return tag;  /* return tag of the result */
+      return tag == LUA_VNIL ? LUA_VABSTKEY : tag;
     }
     t = tm;  /* else try to access 'tm[key]' */
     lua_vm_fastget(t, key, s2v(val), lua_table_get, tag);

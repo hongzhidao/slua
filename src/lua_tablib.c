@@ -70,6 +70,24 @@ static int tcreate (lua_State *L) {
 }
 
 
+static int thas (lua_State *L) {
+  luaL_checktype(L, 1, LUA_TTABLE);
+  luaL_checkany(L, 2);
+  lua_settop(L, 2);
+  lua_pushboolean(L, lua_rawhas(L, 1));
+  return 1;
+}
+
+
+static int tdelete (lua_State *L) {
+  luaL_checktype(L, 1, LUA_TTABLE);
+  luaL_checkany(L, 2);
+  lua_settop(L, 2);
+  lua_pushboolean(L, lua_rawdelete(L, 1));
+  return 1;
+}
+
+
 static int tinsert (lua_State *L) {
   lua_Integer pos;  /* where to insert new element */
   lua_Integer e = aux_getn(L, 1, TAB_RW);
@@ -100,6 +118,37 @@ static int tinsert (lua_State *L) {
 }
 
 
+/* Delete the final slot in its backing table. A proxy with a function
+** for __newindex still handles the final write itself. */
+static void removelast (lua_State *L, lua_Integer pos) {
+  int loop;
+  lua_pushvalue(L, 1);
+  for (loop = 0; loop < MAXTAGLOOP; loop++) {
+    if (lua_istable(L, -1)) {
+      lua_pushinteger(L, pos);
+      if (lua_rawdelete(L, -2)) break;
+    }
+    switch (luaL_getmetafield(L, -1, "__newindex")) {
+      case LUA_TNIL:
+        luaL_checktype(L, -1, LUA_TTABLE);
+        lua_pop(L, 1);
+        return;
+      case LUA_TFUNCTION:
+        lua_insert(L, -2);
+        lua_pushinteger(L, pos);
+        lua_pushnil(L);
+        lua_call(L, 3, 0);
+        return;
+      default:
+        lua_remove(L, -2);  /* follow the proxy */
+    }
+  }
+  if (loop == MAXTAGLOOP)
+    luaL_error(L, "'__newindex' chain too long; possible loop");
+  lua_pop(L, 1);
+}
+
+
 static int tremove (lua_State *L) {
   lua_Integer size = aux_getn(L, 1, TAB_RW);
   lua_Integer pos = luaL_optinteger(L, 2, size);
@@ -112,8 +161,7 @@ static int tremove (lua_State *L) {
     lua_geti(L, 1, pos + 1);
     lua_seti(L, 1, pos);  /* t[pos] = t[pos + 1] */
   }
-  lua_pushnil(L);
-  lua_seti(L, 1, pos);  /* remove entry t[pos] */
+  removelast(L, pos);
   return 1;
 }
 
@@ -411,6 +459,8 @@ static int sort (lua_State *L) {
 static const luaL_Reg tab_funcs[] = {
   {"concat", tconcat},
   {"create", tcreate},
+  {"delete", tdelete},
+  {"has", thas},
   {"insert", tinsert},
   {"pack", tpack},
   {"unpack", tunpack},

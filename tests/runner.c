@@ -115,14 +115,15 @@ static int runsuite (lua_State *L) {
 #if defined(luai_openextralibs)
   luai_openextralibs(L);
 #endif
+  lua_pushglobaltable(L);
   for (name = names; *name != NULL; name++) {
-    int missing = lua_getglobal(L, *name) == LUA_TNIL;
-    lua_pop(L, 1);
-    if (missing) {
-      lua_pushboolean(L, 0);
-      lua_setglobal(L, *name);
+    lua_pushstring(L, *name);
+    if (!lua_rawhas(L, -2)) {
+      lua_pushnil(L);
+      lua_setfield(L, -2, *name);
     }
   }
+  lua_pop(L, 1);
   lua_warning(L, "@on", 0);
   lua_gc(L, LUA_GCGEN);
   if (luaL_loadfile(L, argv[2]) != LUA_OK) return lua_error(L);

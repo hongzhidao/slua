@@ -675,7 +675,7 @@ LUA_API int lua_getfield (lua_State *L, int idx, const char *k) {
 }
 
 
-LUA_API int lua_geti (lua_State *L, int idx, lua_Integer n) {
+lu_byte lua_stack_getitag (lua_State *L, int idx, lua_Integer n) {
   TValue *t;
   lu_byte tag;
   t = index2value(L, idx);
@@ -686,7 +686,12 @@ LUA_API int lua_geti (lua_State *L, int idx, lua_Integer n) {
     tag = lua_vm_finishget(L, t, &key, L->top.p, tag);
   }
   api_incr_top(L);
-  return novariant(tag);
+  return tag;
+}
+
+
+LUA_API int lua_geti (lua_State *L, int idx, lua_Integer n) {
+  return novariant(lua_stack_getitag(L, idx, n));
 }
 
 
@@ -713,6 +718,25 @@ LUA_API int lua_rawget (lua_State *L, int idx) {
   tag = lua_table_get(t, s2v(L->top.p - 1), s2v(L->top.p - 1));
   L->top.p--;  /* pop key */
   return finishrawget(L, tag);
+}
+
+
+LUA_API int lua_rawhas (lua_State *L, int idx) {
+  TValue value;
+  lu_byte tag;
+  api_checkpop(L, 1);
+  tag = lua_table_get(gettable(L, idx), s2v(L->top.p - 1), &value);
+  L->top.p--;
+  return !tagisempty(tag);
+}
+
+
+LUA_API int lua_rawdelete (lua_State *L, int idx) {
+  int present;
+  api_checkpop(L, 1);
+  present = lua_table_delete(gettable(L, idx), s2v(L->top.p - 1));
+  L->top.p--;
+  return present;
 }
 
 

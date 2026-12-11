@@ -86,7 +86,7 @@ assert(b["b"..30024] == -0xffffff)
 
 function b:xxx (a,b) return a+b end
 assert(b:xxx(10, 12) == 22)   // pushself with non-constant index
-b["xxx"] = nil
+table.delete(b, "xxx")
 
 local s = 0; local n=0
 for a,b in pairs(b) do s=s+b; n=n+1 end

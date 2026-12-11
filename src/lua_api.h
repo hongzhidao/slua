@@ -25,6 +25,9 @@ LUAI_FUNC char *lua_buffer_resize (lua_State *L, int idx, size_t capacity);
 LUAI_FUNC void lua_buffer_pushresult (lua_State *L, size_t len);
 LUAI_FUNC void lua_buffer_freefrom (lua_State *L, StkId level);
 
+/* Like lua_geti, but preserve the distinction between nil and a miss. */
+LUAI_FUNC lu_byte lua_stack_getitag (lua_State *L, int idx, lua_Integer n);
+
 #if defined(LUA_USE_APICHECK)
 #include <assert.h>
 #define api_check(l,e,msg)	assert(e)

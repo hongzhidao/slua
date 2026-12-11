@@ -184,7 +184,7 @@ assert(collectgarbage'isrunning')
   assert(not T or T.gcquery() == "genmajor")
 
   // shrink the table
-  for i = 1, lim do t[i] = nil end
+  for i = 1, lim do table.delete(t, i) end
   t[2 * lim] = true
   assert(collectgarbage"count" < M * 5/4)
 

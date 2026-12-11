@@ -232,7 +232,7 @@ b = {}
 for k,v in pairs(a) do b[k]=v end
 // remove all indices and collect them
 for n in pairs(b) do
-  a[n] = nil
+  table.delete(a, n)
   assert(type(n) == 'table' and next(n) == nil)
   collectgarbage()
 end
@@ -346,7 +346,7 @@ while n do n = a[n].k[1]; i = i + 1 end
 assert(i == 100)
 x = nil
 GC()
-for i = 1, 4 do assert(a[i][1] == i * 10); a[i] = nil end
+for i = 1, 4 do assert(a[i][1] == i * 10); table.delete(a, i) end
 assert(next(a) == nil)
 
 local K = {}
@@ -485,7 +485,7 @@ assert(m==10)
   assert(a[string.rep("b", 2^22)] == nil)
   collectgarbage()  // release temporary strings before measuring the live key
   local withkey = collectgarbage("count")
-  a[k] = nil        // erase this last entry
+  table.delete(a, k)        // erase this last entry
   k = nil
   collectgarbage()
   assert(next(a) == nil)

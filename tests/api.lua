@@ -491,7 +491,7 @@ prog[#prog + 1] = "return 2"
 prog = table.concat(prog, ";")
 local g, t = T.testC(prog)
 assert(g == math)
-for i = 1,lim do assert(t[i] == i*10); t[i] = nil end
+for i = 1,lim do assert(t[i] == i*10); table.delete(t, i) end
 assert(next(t) == nil)
 prog, g, t = nil
 
@@ -538,6 +538,10 @@ print"+"
   assert(a[T.pushuserdata(1)] == 20)
   local a1, res = T.testC("rawgetp -1 1; return 2", a)
   assert(a == a1 and res == 20)
+  T.testC("rawsetp 2 1", a, nil)
+  local key = T.pushuserdata(1)
+  assert(next(a) == key and table.has(a, key) and a[key] == nil)
+  assert(table.delete(a, key) and next(a) == nil)
 end)()
 
 
@@ -954,7 +958,7 @@ x = T.udataval(x)
 collectgarbage()
 // old `x' cannot be collected (`a' still uses it)
 assert(#cl == 0)
-for n in pairs(a) do a[n] = nil end
+for n in pairs(a) do table.delete(a, n) end
 collectgarbage()
 assert(#cl == 1 and cl[1] == x)   // old `x' must be collected
 

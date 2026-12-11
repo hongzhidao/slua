@@ -128,17 +128,25 @@ static void checkglobals (lua_State *L) {
     assert(luaL_loadstring(L, *p) == LUA_ERRSYNTAX);
     lua_pop(L, 1);
   }
-  lua_pushboolean(L, 0);
+  lua_pushnil(L);
   lua_setglobal(L, "binding");
   assert(luaL_loadstring(L,
     "local _G, _ENV, global = 3, {binding = true}, 4;"
-    "assert(binding == false and _G + global == 7);"
+    "assert(binding == nil and _G + global == 7);"
     "local function shadow() local binding; return function() return binding end end;"
     "assert(shadow()() == nil);"
     "math = nil; math = 1; assert(math == 1); binding = nil;"
     "return function(x) binding = x end") == LUA_OK);
   assert(lua_getupvalue(L, -1, 1) == NULL);
   lua_call(L, 0, 1);
+  assert(luaL_dostring(L, "return binding") == LUA_OK && lua_isnil(L, -1));
+  lua_pop(L, 1);
+  lua_pushglobaltable(L);
+  lua_pushliteral(L, "binding");
+  assert(lua_rawhas(L, -2) && lua_gettop(L) == 2);
+  lua_pushliteral(L, "binding");
+  assert(lua_rawdelete(L, -2) && lua_gettop(L) == 2);
+  lua_pop(L, 1);
   assert(luaL_loadstring(L, "return binding") == LUA_ERRSYNTAX);
   assert(strstr(lua_tostring(L, -1), "unknown global 'binding'"));
   lua_pop(L, 1);
@@ -148,6 +156,12 @@ static void checkglobals (lua_State *L) {
   lua_call(L, 0, 1);
   assert(lua_tointeger(L, -1) == 42);
   lua_pop(L, 1);
+
+  /* Opening libraries again must respect a registered nil binding. */
+  lua_pushnil(L);
+  lua_setglobal(L, "math");
+  luaL_openlibs(L);
+  assert(luaL_dostring(L, "assert(math == nil)") == LUA_OK);
 
   /* Compiled functions follow the registry slot, without consulting __index. */
   assert(luaL_loadstring(L, "binding = binding + 1; return binding") == LUA_OK);

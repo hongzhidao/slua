@@ -515,7 +515,7 @@ static void numusearray (const Table *t, Counters *ct) {
 
 /*
 ** Count keys in hash part of table 't'. As this only happens during
-** a rehash, all nodes have been used. A node can have a nil value only
+** a rehash, all nodes have been used. A node can have an empty value only
 ** if it was deleted after being created.
 */
 static void numusehash (const Table *t, Counters *ct) {
@@ -887,7 +887,7 @@ static int insertkey (Table *t, const TValue *key, TValue *value) {
 
 /*
 ** Insert a key in a table where there is space for that key, the
-** key is valid, and the value is not nil.
+** key is valid, and the value is not empty.
 */
 static void newcheckedkey (Table *t, const TValue *key, TValue *value) {
   unsigned i = keyinarray(t, key);
@@ -903,16 +903,14 @@ static void newcheckedkey (Table *t, const TValue *key, TValue *value) {
 
 static void lua_table_newkey (lua_State *L, Table *t, const TValue *key,
                                                  TValue *value) {
-  if (!ttisnil(value)) {  /* do not insert nil values */
-    int done = insertkey(t, key, value);
-    if (!done) {  /* could not find a free place? */
-      rehash(L, t, key);  /* grow table */
-      newcheckedkey(t, key, value);  /* insert key in grown table */
-    }
-    lua_gc_barrierback(L, obj2gco(t), key);
-    /* for debugging only: any new key may force an emergency collection */
-    condchangemem(L, (void)0, (void)0, 1);
+  int done = insertkey(t, key, value);
+  if (!done) {  /* could not find a free place? */
+    rehash(L, t, key);
+    newcheckedkey(t, key, value);
   }
+  lua_gc_barrierback(L, obj2gco(t), key);
+  /* for debugging only: any new key may force an emergency collection */
+  condchangemem(L, (void)0, (void)0, 1);
 }
 
 
@@ -938,8 +936,31 @@ static int hashkeyisempty (Table *t, lua_Unsigned key) {
 }
 
 
+/* Remove an entry without allocating or disturbing a traversal with next. */
+int lua_table_delete (Table *t, const TValue *key) {
+  const TValue *slot;
+  lua_Integer i;
+  if (ttisnil(key)) return 0;
+  if (lua_vm_tointegerns(key, &i, F2Ieq)) {
+    unsigned k = ikeyinarray(t, i);
+    if (k != 0) {
+      lu_byte *tag = getArrTag(t, k - 1);
+      if (tagisempty(*tag)) return 0;
+      *tag = LUA_VEMPTY;
+      return 1;
+    }
+    slot = getintfromhash(t, i);
+  }
+  else
+    slot = getgeneric(t, key, 0);
+  if (isempty(slot)) return 0;
+  setempty(cast(TValue *, slot));
+  return 1;
+}
+
+
 static lu_byte finishnodeget (const TValue *val, TValue *res) {
-  if (!ttisnil(val)) {
+  if (!isempty(val)) {
     setobj(((lua_State*)NULL), res, val);
   }
   return ttypetag(val);
@@ -1045,7 +1066,7 @@ static int retpsetcode (Table *t, const TValue *slot) {
 
 
 static int finishnodeset (Table *t, const TValue *slot, TValue *val) {
-  if (!ttisnil(slot)) {
+  if (!isempty(slot)) {
     setobj(((lua_State*)NULL), cast(TValue*, slot), val);
     return HOK;  /* success */
   }
@@ -1087,13 +1108,11 @@ static int psetint (Table *t, lua_Integer key, TValue *val) {
 
 int lua_table_psetshortstr (Table *t, TString *key, TValue *val) {
   const TValue *slot = lua_table_Hgetshortstr(t, key);
-  if (!ttisnil(slot)) {  /* key already has a value? (all too common) */
+  if (!isempty(slot)) {  /* key already has a value? */
     setobj(((lua_State*)NULL), cast(TValue*, slot), val);  /* update it */
     return HOK;  /* done */
   }
   else if (checknoTM(t->metatable, TM_NEWINDEX)) {  /* no metamethod? */
-    if (ttisnil(val))  /* new value is nil? */
-      return HOK;  /* done (value is already nil/absent) */
     if (isabstkey(slot) &&  /* key is absent? */
        !(isblack(t) && iswhite(key))) {  /* and don't need barrier? */
       TValue tk;  /* key as a TValue */
@@ -1284,7 +1303,7 @@ static lua_Unsigned newhint (Table *t, unsigned hint) {
 ** or 'maxinteger' if t[maxinteger] is present.)
 ** If there is an array part, try to find a border there. First try
 ** to find it in the vicinity of the previous result (hint), to handle
-** cases like 't[#t + 1] = val' or 't[#t] = nil', that move the border
+** appending or deleting the last element, operations that move the border
 ** by one entry. Otherwise, do a binary search to find the border.
 ** If there is no array part, or its last element is non empty, the
 ** border may be in the hash part.

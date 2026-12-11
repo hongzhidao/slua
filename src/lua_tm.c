@@ -58,7 +58,8 @@ const TValue *lua_tm_gettm_ (Table *events, TMS event, TString *ename) {
   const TValue *tm = lua_table_Hgetshortstr(events, ename);
   lua_assert(event <= TM_EQ);
   if (notm(tm)) {  /* no tag method? */
-    events->flags |= cast_byte(1u<<event);  /* cache this fact */
+    /* A present nil can be overwritten without inserting a new key. */
+    if (isempty(tm)) events->flags |= cast_byte(1u<<event);
     return NULL;
   }
   else return tm;

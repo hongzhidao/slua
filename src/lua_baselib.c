@@ -18,7 +18,7 @@
 #include "lua.h"
 
 #include "lauxlib.h"
-#include "lua_limits.h"
+#include "lua_api.h"
 
 
 static int lua_base_print (lua_State *L) {
@@ -304,7 +304,7 @@ static int ipairsaux (lua_State *L) {
   lua_Integer i = luaL_checkinteger(L, 2);
   i = luaL_intop(+, i, 1);
   lua_pushinteger(L, i);
-  return (lua_geti(L, 1, i) == LUA_TNIL) ? 1 : 2;
+  return tagisempty(lua_stack_getitag(L, 1, i)) ? 1 : 2;
 }
 
 

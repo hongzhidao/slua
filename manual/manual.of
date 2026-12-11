@@ -85,11 +85,6 @@ The type @emph{boolean} has two values, @false and @true.
 Both @nil and @false make a condition false;
 they are collectively called @def{false values}.
 Any other value makes a condition true.
-Despite its name,
-@false is frequently used as an alternative to @nil,
-with the key difference that @false behaves
-like a regular value in a table,
-while @nil in a table represents an absent key.
 
 The type @emph{number} represents both
 integer numbers and real (floating-point) numbers,
@@ -156,10 +151,10 @@ but any Lua value except @nil and @x{NaN}.
 used by the @x{IEEE 754} standard to represent
 undefined numerical results, such as @T{0/0}.)
 Tables can be @emph{heterogeneous};
-that is, they can contain values of all types (except @nil).
-Any key associated to the value @nil is not considered part of the table.
-Conversely, any key that is not part of a table has
-an associated value @nil.
+that is, they can contain values of all types, including @nil.
+Assigning @nil stores that value. Reading an absent key also gives @nil
+unless an @idx{__index} metamethod supplies another result.
+Use @Lid{table.has} to test membership and @Lid{table.delete} to remove an entry.
 
 Tables are the sole data-structuring mechanism in Lua;
 they can be used to represent ordinary arrays, lists,
@@ -279,9 +274,10 @@ The host registers global names with @Lid{lua_setglobal};
 opening the standard libraries registers names such as @id{print},
 @id{math}, and @id{string}.
 Lua code can read and update these bindings directly by name.
-Assigning @nil removes the key from the table, so new chunks cannot resolve
-that name. Previously compiled code still reads and writes the same key.
-The value @false is an existing binding.
+A binding with value @nil is still registered.
+If the host deletes the key with @Lid{lua_rawdelete}, new chunks cannot
+resolve that name. Previously compiled code can still read the missing
+key as @nil or write it again.
 These rules do not restrict adding fields to ordinary tables.
 
 The standard libraries do not expose the global environment to Lua as a table.
@@ -388,6 +384,8 @@ which is either a function or a value with a @idx{__call} metamethod.
 You can query the metatable of any value
 using the @Lid{getmetatable} function.
 Lua queries metamethods in metatables using a raw access @seeF{rawget}.
+A metavalue of @nil means there is no metamethod for that event,
+even if its key is present in the metatable.
 
 You can replace the metatable of tables
 using the @Lid{setmetatable} function.
@@ -880,7 +878,7 @@ before the change takes effect.
 
 Only objects that have an explicit construction
 are removed from weak tables.
-Values, such as numbers and @x{light @N{C functions}},
+Values such as @nil, numbers, and @x{light @N{C functions}}
 are not subject to garbage collection,
 and therefore are not removed from weak tables
 (unless their associated values are collected).
@@ -1729,8 +1727,8 @@ returns a @x{border} in that table.
 A @def{border} in a table @id{t} is any non-negative integer
 that satisfies the following condition:
 @verbatim{
-(border == 0 or t[border] ~= nil) and
-(t[border + 1] == nil or border == math.maxinteger)
+(border == 0 or table.has(t, border)) and
+(border == math.maxinteger or not table.has(t, border + 1))
 }
 In words,
 a border is any positive integer index present in the table
@@ -1744,10 +1742,11 @@ do not interfere with borders.
 A table with exactly one border is called a @def{sequence}.
 For instance, the table @T{{10,20,30,40,50}} is a sequence,
 as it has only one border (5).
-The table @T{{10,20,30,nil,50}} has two borders (3 and 5),
+The table @T{{10,20,30,nil,50}} is also a sequence of length 5.
+The table @T{{10,20,30,[5]=50}} has two borders (3 and 5),
 and therefore it is not a sequence.
-(The @nil at index 4 is called a @emphx{hole}.)
-The table @T{{nil,20,30,nil,nil,60,nil}}
+(The absent index 4 is called a @emphx{hole}.)
+The table @T{{[2]=20,[3]=30,[6]=60}}
 has three borders (0, 3, and 6),
 so it is not a sequence, too.
 The table @T{{}} is a sequence with border 0.
@@ -3722,6 +3721,22 @@ The value at @id{index} must be a table.
 
 }
 
+@APIEntry{int lua_rawhas (lua_State *L, int index);|
+@apii{1,0,-}
+
+Pops a key and returns whether it is present in the table at @id{index},
+without invoking metamethods.
+
+}
+
+@APIEntry{int lua_rawdelete (lua_State *L, int index);|
+@apii{1,0,-}
+
+Pops a key and removes its entry from the table at @id{index},
+without invoking metamethods. Returns whether there was an entry to remove.
+
+}
+
 @APIEntry{int lua_rawgeti (lua_State *L, int index, lua_Integer n);|
 @apii{0,1,-}
 
@@ -3911,8 +3926,8 @@ for the @Q{newindex} event @see{metatable}.
 @apii{1,0,e}
 
 Pops a value from the stack and sets the field @id{name} in the global
-table. This can register or update a binding, or remove it when the value
-is @nil @see{globalenv}. It can invoke the @Q{newindex} metamethod.
+table. This can register or update a binding even when the value is @nil
+@see{globalenv}. It can invoke the @Q{newindex} metamethod.
 
 }
 
@@ -5253,7 +5268,7 @@ not a pointer to it.
 @APIEntry{int luaL_newmetatable (lua_State *L, const char *tname);|
 @apii{0,1,m}
 
-If the registry already has the key @id{tname},
+If the registry already provides a value other than @nil for @id{tname},
 returns 0.
 Otherwise,
 creates a new table to be used as a metatable for userdata,
@@ -5819,7 +5834,9 @@ for i,v in ipairs(t) do @rep{body} end
 }
 will iterate over the key@En{}value pairs
 (@T{1,t[1]}), (@T{2,t[2]}), @ldots,
-up to the first absent index.
+up to the first absent index. A stored @nil does not stop iteration,
+including when the entry is found in a table through @idx{__index}.
+An @idx{__index} function returning @nil ends the iteration.
 
 }
 
@@ -5848,7 +5865,7 @@ use a numerical @Rw{for}.)
 You should not assign any value to a non-existent field in a table
 during its traversal.
 You may however modify existing fields.
-In particular, you may set existing fields to nil.
+You may also delete existing fields with @Lid{table.delete}.
 
 }
 
@@ -6797,7 +6814,7 @@ It provides all its functions inside the table @defid{table}.
 
 Remember that, whenever an operation needs the length of a table,
 all caveats about the length operator apply @see{len-op}.
-All functions ignore non-numeric keys
+The list operations ignore non-numeric keys
 in the tables given as arguments.
 
 
@@ -6822,6 +6839,19 @@ Parameter @id{nseq} is a hint for how many elements the table
 will have as a sequence.
 Optional parameter @id{nrec} is a hint for how many other elements
 the table will have; its default is zero.
+
+}
+
+@LibEntry{table.has (t, key)|
+
+Returns true if @id{key} is present in @id{t}, ignoring metamethods.
+
+}
+
+@LibEntry{table.delete (t, key)|
+
+Removes @id{key} from @id{t}, ignoring metamethods and without shifting
+other entries. Returns true if the key was present, false otherwise.
 
 }
 
@@ -6856,8 +6886,7 @@ Returns the destination table @id{a2}.
 
 Returns a new table with all arguments stored into keys 1, 2, etc.
 and with a field @St{n} with the total number of arguments.
-Note that the resulting table may not be a sequence,
-if some arguments are @nil.
+Arguments equal to @nil occupy their own indices in the sequence.
 
 }
 
@@ -6868,7 +6897,11 @@ returning the value of the removed element.
 When @id{pos} is an integer between 1 and @T{#list},
 it shifts down the elements
 @T{list[pos+1],list[pos+2],@Cdots,list[#list]}
-and erases element @T{list[#list]};
+and erases element @T{list[#list]}.
+For a proxy that forwards writes to a table via @idx{__newindex},
+the final entry is deleted from the backing table.
+A function handling that write receives @nil and can use @Lid{table.delete}
+to erase its backing entry.
 The index @id{pos} can also be 0 when @T{#list} is 0,
 or @T{#list + 1}.
 

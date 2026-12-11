@@ -130,7 +130,7 @@ local function checktableallocation ()
 
   local t = T.querytab(a)
 
-  for k,_ in pairs(a) do a[k] = nil end
+  for k,_ in pairs(a) do table.delete(a, k) end
   collectgarbage()   // restore GC and collect dead fields in 'a'
   local k
   for i=0,t-1 do

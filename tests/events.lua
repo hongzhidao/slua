@@ -10,7 +10,7 @@ child.X = child.X + 10
 assert(child.X == 30 and base.X == 20)
 child.B = false
 assert(child.B == false)
-child.B = nil
+table.delete(child, 'B')
 assert(child.B == 30)
 
 assert(getmetatable{} == nil)
@@ -94,8 +94,8 @@ end)()
   foi = false; a['a1']=0; assert(not foi)
   foi = false; a['a11']=0; assert(foi)
   foi = false; a[11]=0; assert(foi)
-  foi = false; a[1]=nil; assert(not foi)
-  a[1] = nil
+  foi = false; a[1]=nil; assert(not foi and table.has(a, 1))
+  table.delete(a, 1)
   foi = false; a[1]=nil; assert(foi)
 end)()
 
@@ -268,7 +268,7 @@ end
 t.__lt = function (a,b)
   for k in pairs(a) do
     if not b[k] then return false end
-    b[k] = nil
+    table.delete(b, k)
   end
   return next(b) ~= nil
 end
@@ -292,7 +292,7 @@ assert(not(Set{1,3} >= Set{3,5}))
 t.__eq = function (a,b)
   for k in pairs(a) do
     if not b[k] then return false end
-    b[k] = nil
+    table.delete(b, k)
   end
   return next(b) == nil
 end

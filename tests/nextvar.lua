@@ -45,9 +45,19 @@ end
 
 local a = {}
 
+;(function ()
+  local t = setmetatable({false, [9000]=1, [false]=2, field=3},
+                         {__index=error, __newindex=error})
+  for _, k in ipairs{1.0, 9000.0, false, 'field'} do
+    assert(table.has(t, k) and table.delete(t, k))
+    assert(not table.has(t, k) and not table.delete(t, k))
+  end
+  assert(next(t) == nil and not table.has(t, nil) and not table.delete(t, 0/0))
+end)()
+
 // make sure table has lots of space in hash part
 for i=1,100 do a[i.."+"] = true end
-for i=1,100 do a[i.."+"] = nil end
+for i=1,100 do table.delete(a, i.."+") end
 // fill hash part with numeric indices testing size operator
 for i=1,100 do
   a[i] = true
@@ -60,7 +70,7 @@ end
   for i = 1, 100 do a[i] = i end
   check(a, 128, 0)
 
-  for i = 5, 95 do a[i] = nil end
+  for i = 5, 95 do table.delete(a, i) end
   check(a, 128, 0)
 
   a[129] = 1     // force a re-hash
@@ -93,6 +103,40 @@ end)()
 
 
 // testing ipairs
+;(function ()
+  local t = {10, nil, 30, nil, field=nil}
+  local proxy = setmetatable({}, {__index=t})
+  local count = 0
+  for k,v in ipairs(proxy) do
+    count = count + 1
+    assert(k == count and v == t[k])
+  end
+  assert(count == 4 and #t == 4 and countentries(t) == 5)
+  assert(table.remove(t) == nil and #t == 3 and not table.has(t, 4))
+  local mt = {__index=nil, __newindex=nil}
+  setmetatable(t, mt)
+  assert(t.absent == nil)
+  t.other = nil
+  mt.__index = function () return 42 end
+  mt.__newindex = error
+  assert(t.absent == 42 and t.field == nil and table.has(t, 'other'))
+  t.field = 'ok'; assert(table.delete(t, 'field') and t.field == 42)
+  assert(not pcall(function () t.field = nil end))
+  local packed = table.pack(1, nil, nil)
+  assert(#packed == 3 and table.has(packed, 3))
+end)()
+
+;(function ()  // Rehashing and collection must retain keys with nil values.
+  local t = {[{}]=nil}
+  for i = 100, 1, -1 do rawset(t, i, nil) end
+  collectgarbage()
+  assert(countentries(t) == 101 and #t == 100)
+  for k,v in pairs(t) do assert(v == nil and table.has(t, k)) end
+  local weak = setmetatable({[{}]=nil, [1]=nil, x=nil}, {__mode='kv'})
+  collectgarbage()
+  assert(countentries(weak) == 2 and table.has(weak, 1) and table.has(weak, 'x'))
+end)()
+
 local x = 0
 for k,v in ipairs{10,20,30;x=12} do
   x = x + 1
@@ -137,7 +181,7 @@ end)()
   for i = 1, 1e5 do
     key = i .. "."
     a[key] = true
-    a[key] = nil
+    table.delete(a, key)
   end
   assert(countentries(a) == 2^11 - 1)
 end)()
@@ -243,7 +287,7 @@ local function forcerehash (t)
   repeat
     i = i + 1
     t[i] = true
-    t[i] = nil
+    table.delete(t, i)
     nna, nnh = T.querytab(t)
   until nna ~= na or nnh ~= nh
 end
@@ -253,15 +297,15 @@ end
   local a = {}
   for i=1,16 do a[i] = i end
   check(a, 16, 0)
-  for i=1,11 do a[i] = nil end
+  for i=1,11 do table.delete(a, i) end
   check(a, 16, 0)
   a[30] = true    // force a rehash
-  a[30] = nil
+  table.delete(a, 30)
   check(a, 0, 8)   // 5 elements in the hash part: [12]-[16]
   a[10] = 1
   forcerehash(a)
   check(a, 16, 1)
-  for i=1,14 do a[i] = true; a[i] = nil end
+  for i=1,14 do a[i] = true; table.delete(a, i) end
   check(a, 16, 1)   // no rehash...
   a[31] = true; a[32] = true   // force a rehash
   check(a, 0, 4)   // [15], [16], [31], [32]
@@ -299,7 +343,7 @@ end)()
     a[i .. ""] = true
   end
   check(a, 0, 256)    // hash part is full
-  a["256"] = nil    // delete a key
+  table.delete(a, "256")
   forcerehash(a)
   // table has only 255 elements, but it got some extra space;
   // otherwise, almost each delete-insert would rehash the table again.
@@ -332,11 +376,11 @@ end  //]
 
 // test size operation on tables with nils
 assert(#{} == 0)
-assert(#{nil} == 0)
-assert(#{nil, nil} == 0)
-assert(#{nil, nil, nil} == 0)
-assert(#{nil, nil, nil, nil} == 0)
-assert(#{1, 2, 3, nil, nil} == 3)
+assert(#{nil} == 1)
+assert(#{nil, nil} == 2)
+assert(#{nil, nil, nil} == 3)
+assert(#{nil, nil, nil, nil} == 4)
+assert(#{1, 2, 3, nil, nil} == 5)
 print'+'
 
 
@@ -379,7 +423,7 @@ local function find (name)
   while 1 do
     n,v = next(entries, n)
     if not n then return nofind end
-    assert(entries[n] ~= nil)
+    assert(table.has(entries, n))
     if n == name then return v end
   end
 end
@@ -398,6 +442,8 @@ assert(assert==find1("assert"))
 assert(nofind==find("return"))
 assert(not find1("return"))
 entries["ret" .. "urn"] = nil
+assert(find("return") == nil)
+assert(table.delete(entries, "return"))
 assert(nofind==find("return"))
 entries["xxx"] = 1
 assert(entries.xxx==find("xxx"))
@@ -432,7 +478,7 @@ a = nil
   for n,v in pairs(a) do
     if type(v) ~= "function" and
        not string.find(n, "^[%u_]") then
-      a[n] = nil
+      table.delete(a, n)
     end
     collectgarbage()
   end
@@ -478,7 +524,7 @@ assert(table.maxn{["1000"] = true, [24.5] = 3} == 24.5)
 assert(table.maxn{[1000] = true} == 1000)
 assert(table.maxn{[10] = true, [100*math.pi] = print} == 100*math.pi)
 
-table.maxn = nil
+table.delete(table, 'maxn')
 
 // int overflow
 a = {}
@@ -502,7 +548,7 @@ print('+')
   }
   local b = {}; for i = 1, 9 do b[i] = true end
   for k, v in pairs(a) do
-    assert(b[v]); b[v] = nil
+    assert(b[v]); table.delete(b, v)
   end
   assert(next(b) == nil)        // 'b' now is empty
 end)()
@@ -516,7 +562,7 @@ local n = 0
 for k, v in pairs( t ) do
   n = n+1
   assert(t[k] == v)
-  t[k] = nil
+  table.delete(t, k)
   collectgarbage()
   assert(t[k] == nil)
 end
@@ -538,7 +584,7 @@ assert(n == 5)
   local expected
   for k, v in pairs(t) do
     assert(k == next(t))   // all previous keys were deleted
-    t[k] = nil
+    table.delete(t, k)
     expected = (type(k) == "table" and k[1] or
                       type(k) == "function" and k() or string.sub(k, 1, 1))
     assert(expected == v)
@@ -641,6 +687,13 @@ assert(a[#a] == 30 and #a == 2)
   })
   test(proxy, t)
 
+  // A __newindex function can explicitly erase the last backing entry.
+  getmetatable(proxy).__newindex = function (_, k, v)
+    assert(k == 2 and v == nil)
+    assert(table.delete(t, k))
+  end
+  assert(table.remove(proxy) == 10 and #proxy == 1 and not table.has(t, 2))
+
   // only __newindex
   local count = 0
   t = setmetatable({}, {
@@ -708,7 +761,7 @@ print('+')
 
 a = {}
 for i=1,1000 do
-  a[i] = i; a[i - 1] = nil
+  a[i] = i; table.delete(a, i - 1)
 end
 assert(next(a,nil) == 1000 and next(a,1000) == nil)
 

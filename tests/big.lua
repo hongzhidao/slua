@@ -26,7 +26,7 @@ local f = assert(load(prog))()
 
 f(env)
 assert(env.X[lim] == lim - 1 and env.X[lim + 1] == lim)
-for k in pairs(env) do env[k] = nil end
+for k in pairs(env) do table.delete(env, k) end
 
 // accesses larger than K (in RK) through metamethods
 local accesses, values = {}, {}

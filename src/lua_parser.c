@@ -1047,8 +1047,8 @@ static void close_func (ParseState *ps) {
   lua_mem_shrinkvector(L, f->locvars, f->sizelocvars, fs->ndebugvars, LocVar);
   lua_mem_shrinkvector(L, f->upvalues, f->sizeupvalues, fs->nups, Upvaldesc);
   /* Release this function's constant cache from the chunk's anchor table. */
-  sethvalue(L, &temp, fs->kcache);  /* key to be set to nil */
-  lua_table_set(L, ps->anchor, &temp, &L->nilvalue);
+  sethvalue(L, &temp, fs->kcache);
+  lua_table_delete(ps->anchor, &temp);
   ps->fs = fs->prev;
   lua_gc_checkGC(L);
 }

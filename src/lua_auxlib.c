@@ -854,8 +854,7 @@ int luaL_pushabsentkey (lua_State *L, const char *name) {
   int missing;
   lua_pushstring(L, name);
   lua_pushvalue(L, -1);
-  missing = lua_rawget(L, -3) == LUA_TNIL;
-  lua_pop(L, 1);
+  missing = !lua_rawhas(L, -3);
   if (!missing) lua_pop(L, 1);
   return missing;
 }
