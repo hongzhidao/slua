@@ -175,7 +175,6 @@ static TString *anchorstr (ParseState *ps, TString *ts) {
     TValue *stv = s2v(L->top.p++);  /* reserve stack space for string */
     setsvalue(L, stv, ts);  /* push (anchor) the string on the stack */
     lua_table_set(L, ps->anchor, stv, stv);  /* t[string] = string */
-    /* table is not a metatable, so it does not need to invalidate cache */
     lua_gc_checkGC(L);
     L->top.p--;  /* remove string from stack */
     return ts;

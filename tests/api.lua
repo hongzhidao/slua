@@ -211,19 +211,7 @@ a,b,c = T.testC("""pushnum 1;
                   pushint 10; arith _;
                   pushstring 5; return 3""")
 assert(a == 1 and b == -10 and c == "5")
-local mt
-mt = {
-      __add = function (a,b) return setmetatable({a[1] + b[1]}, mt) end,
-      __mod = function (a,b) return setmetatable({a[1] % b[1]}, mt) end,
-      __unm = function (a) return setmetatable({a[1]* 2}, mt) end}
-a,b,c = setmetatable({4}, mt),
-        setmetatable({8}, mt),
-        setmetatable({-3}, mt)
-local x,y,z = T.testC("arith +; return 2", 10, a, b)
-assert(x == 10 and y[1] == 12 and z == nil)
-assert(T.testC("arith %; return 1", a, c)[1] == 4%-3)
-assert(T.testC("arith _; arith +; arith %; return 1", b, a, c)[1] ==
-               8 % (4 + (-3)*2))
+local x, y
 
 // errors in arithmetic
 checkerr("divide by zero", pcall(T.testC, "arith \\", 10, 0))
@@ -244,78 +232,15 @@ assert(not T.testC("compare LT 1 4, return 1"))
 assert(not T.testC("compare LE 9 1, return 1"))
 assert(not T.testC("compare EQ 9 9, return 1"))
 
-local b = {__lt = function (a,b) return a[1] < b[1] end,
-           __le = function (a,b) return a[1] <= b[1] end}
-local a1,a3,a4 = setmetatable({1}, b),
-                 setmetatable({3}, b),
-                 setmetatable({4}, b)
-assert(T.testC("compare LT 2 5, return 1", a3, 2, 2, a4, 2, 2))
-assert(T.testC("compare LE 2 5, return 1", a3, 2, 2, a4, 2, 2))
-assert(T.testC("compare LT 5 -6, return 1", a4, 2, 2, a3, 2, 2))
-a,b = T.testC("compare LT 5 -6, return 2", a1, 2, 2, a3, 2, 20)
-assert(a == 20 and b == false)
-a,b = T.testC("compare LE 5 -6, return 2", a1, 2, 2, a3, 2, 20)
-assert(a == 20 and b == false)
-a,b = T.testC("compare LE 5 -6, return 2", a1, 2, 2, a1, 2, 20)
-assert(a == 20 and b == true)
-
-
-;(function ()  // testing lessthan and lessequal with metamethods
-  local mt = {__lt = function (a,b) return a[1] < b[1] end,
-              __le = function (a,b) return a[1] <= b[1] end,
-              __eq = function (a,b) return a[1] == b[1] end}
-  local function O (x)
-    return setmetatable({x}, mt)
-  end
-
-  local a, b = T.testC("compare LT 2 3; pushint 10; return 2", O(1), O(2))
-  assert(a == true and b == 10)
-  local a, b = T.testC("compare LE 2 3; pushint 10; return 2", O(3), O(2))
-  assert(a == false and b == 10)
-  local a, b = T.testC("compare EQ 2 3; pushint 10; return 2", O(3), O(3))
-  assert(a == true and b == 10)
-end)()
-
 // testing length
-local t = setmetatable({x = 20}, {__len = function (t) return t.x end})
+local t = {1, nil}
 a,b,c = T.testC("""
    len 2;
    Llen 2;
    objsize 2;
    return 3
 """, t)
-assert(a == 20 and b == 20 and c == 0)
-
-t.x = "234"; t[1] = 20
-a,b,c = T.testC("""
-   len 2;
-   Llen 2;
-   objsize 2;
-   return 3
-""", t)
-assert(a == "234" and b == 234 and c == 1)
-
-t.x = print; t[1] = 20
-a,c = T.testC("""
-   len 2;
-   objsize 2;
-   return 2
-""", t)
-assert(a == print and c == 1)
-
-
-// testing __concat
-
-a = setmetatable({x="u"}, {__concat = function (a,b) return a.x..'.'..b.x end})
-x,y = T.testC("""
-  pushnum 5
-  pushvalue 2;
-  pushvalue 2;
-  concat 2;
-  pushvalue -2;
-  return 2;
-""", a, a)
-assert(x == a..a and y == 5)
+assert(a == 2 and b == 2 and c == 2)
 
 // concat with 0 elements
 assert(T.testC("concat 0; return 1") == "")
@@ -602,23 +527,6 @@ assert(x == print)
 T.testC("settable 2", a, "x")    // table and key are the same object!
 assert(a[a] == "x")
 
-b = setmetatable({p = a}, {})
-getmetatable(b).__index = function (t, i) return t.p[i] end
-local k, x = T.testC("gettable 3, return 2", 4, b, 20, 35, "x")
-assert(x == 15 and k == 35)
-k = T.testC("getfield 2 y, return 1", b)
-assert(k == 12)
-getmetatable(b).__index = function (t, i) return a[i] end
-getmetatable(b).__newindex = function (t, i,v ) a[i] = v end
-y = T.testC("insert 2; gettable -5; return 1", 2, 3, 4, "y", b)
-assert(y == 12)
-k = T.testC("settable -5, return 1", b, 3, 4, "x", 16)
-assert(a.x == 16 and k == 4)
-a[b] = 'xuxu'
-y = T.testC("gettable 2, return 1", b)
-assert(y == 'xuxu')
-T.testC("settable 2", b, 19)
-assert(a[b] == 19)
 
 //
 ;(function ()   // testing getfield/setfield with long keys
@@ -810,32 +718,6 @@ collectgarbage()
 assert(type(T.getref(a)) == 'table')
 
 
-// colect in cl the `val' of all collected userdata
-local tt = {}
-local cl = {n=0}
-local A, B
-local F
-F = function (x)
-  local udval = T.udataval(x)
-  table.insert(cl, udval)
-  local d = T.newuserdata(100)   // create garbage
-  d = nil
-  assert(getmetatable(x).__gc == F)
-  assert(load("table.insert({}, {})"))()   // create more garbage
-  assert(not collectgarbage())    // GC during GC (no op)
-  local dummy = {}    // create more garbage during GC
-  if A ~= nil then
-    assert(type(A) == "userdata")
-    assert(T.udataval(A) == B)
-    getmetatable(A)    // just access it
-  end
-  A = x   // resurrect userdata
-  B = udval
-  return 1,2,3
-end
-tt.__gc = F
-
-
 // test whether udate collection frees memory in the right time
 ;(function ()
   collectgarbage();
@@ -847,23 +729,11 @@ tt.__gc = F
   a = nil
   collectgarbage();
   assert(collectgarbage("count") <= x+1)
-  // udata without finalizer
   x = collectgarbage("count")
   collectgarbage("stop")
   for i=1,1000 do T.newuserdata(0) end
   assert(collectgarbage("count") > x+10)
   collectgarbage()
-  assert(collectgarbage("count") <= x+1)
-  // udata with finalizer
-  collectgarbage()
-  x = collectgarbage("count")
-  collectgarbage("stop")
-  a = {__gc = function () end}
-  for i=1,1000 do T.setmetatable(T.newuserdata(0), a) end
-  assert(collectgarbage("count") >= x+10)
-  collectgarbage()  // this collection only calls TM, without freeing memory
-  assert(collectgarbage("count") >= x+10)
-  collectgarbage()  // now frees memory
   assert(collectgarbage("count") <= x+1)
   collectgarbage("restart")
 end)()
@@ -871,17 +741,7 @@ end)()
 
 collectgarbage("stop")
 
-// create 3 userdatas with tag `tt'
-a = T.newuserdata(0); T.setmetatable(a, tt); local na = T.udataval(a)
-b = T.newuserdata(0); T.setmetatable(b, tt); local nb = T.udataval(b)
-c = T.newuserdata(0); T.setmetatable(c, tt); local nc = T.udataval(c)
-
-// create userdata without meta table
-x = T.newuserdata(4)
-y = T.newuserdata(0)
-
-
-assert(getmetatable(x) == nil and getmetatable(y) == nil)
+a, b, c = T.newuserdata(0), T.newuserdata(0), T.newuserdata(0)
 
 // Test references in an arbitrary table
 local reftable = {}
@@ -896,24 +756,8 @@ T.unref(e, reftable); T.unref(f, reftable)
 
 collectgarbage()
 
-// check that unref objects have been collected
-assert(#cl == 1 and cl[1] == nc)
-
-x = T.getref(d, reftable)
-assert(type(x) == 'userdata' and getmetatable(x) == tt)
-x =nil
-tt.b = b  // create cycle
-tt=nil    // frees tt for GC
-A = nil
-b = nil
-T.unref(d, reftable);
-local n5 = T.newuserdata(0)
-T.setmetatable(n5, {__gc=F})
-n5 = T.udataval(n5)
-collectgarbage()
-assert(#cl == 4)
-// check order of collection
-assert(cl[2] == n5 and cl[3] == nb and cl[4] == na)
+assert(type(T.getref(d, reftable)) == 'userdata')
+T.unref(d, reftable)
 
 // reuse a reference in 'reftable'
 T.unref(T.ref(23, reftable), reftable)
@@ -932,35 +776,9 @@ end)()
 
 collectgarbage"restart"
 
-
-a, na = {}, {}
-for i=30,1,-1 do
-  a[i] = T.newuserdata(0)
-  T.setmetatable(a[i], {__gc=F})
-  na[i] = T.udataval(a[i])
-end
-cl = {}
-a = nil; collectgarbage()
-assert(#cl == 30)
-for i=1,30 do assert(cl[i] == na[i]) end
-na = nil
-
-
 for i=2,Lim,2 do   // unlock the other half
   T.unref(Arr[i])
 end
-
-x = T.newuserdata(41); T.setmetatable(x, {__gc=F})
-assert(T.testC("objsize 2; return 1", x) == 41)
-cl = {}
-a = {[x] = 1}
-x = T.udataval(x)
-collectgarbage()
-// old `x' cannot be collected (`a' still uses it)
-assert(#cl == 0)
-for n in pairs(a) do table.delete(a, n) end
-collectgarbage()
-assert(#cl == 1 and cl[1] == x)   // old `x' must be collected
 
 // testing lua_equal
 assert(T.testC("compare EQ 2 4; return 1", print, 1, print, 20))
@@ -970,53 +788,6 @@ assert(not T.testC("compare EQ 2 3; return 1", {}, {}))
 assert(not T.testC("compare EQ 2 3; return 1"))
 assert(not T.testC("compare EQ 2 3; return 1", 3))
 
-// testing lua_equal with fallbacks
-;(function ()
-  local map = {}
-  local t = {__eq = function (a,b) return map[a] == map[b] end}
-  local function f(x)
-    local u = T.newuserdata(0)
-    T.setmetatable(u, t)
-    map[u] = x
-    return u
-  end
-  assert(f(10) == f(10))
-  assert(f(10) ~= f(11))
-  assert(T.testC("compare EQ 2 3; return 1", f(10), f(10)))
-  assert(not T.testC("compare EQ 2 3; return 1", f(10), f(20)))
-  t.__eq = nil
-  assert(f(10) ~= f(10))
-end)()
-
-print'+'
-
-
-
-//-----------------------------------------------------------------------
-;(function ()   // testing errors during GC
-  local count = {n = 0}
-  warn("@off")
-  collectgarbage("stop")
-  local a = {}
-  for i=1,20 do
-    a[i] = T.newuserdata(i)   // creates several udata
-  end
-  for i=1,20,2 do   // mark half of them to raise errors during GC
-    T.setmetatable(a[i],
-      {__gc = function (x) error("@expected error in gc") end})
-  end
-  for i=2,20,2 do   // mark the other half to count and to create more garbage
-    T.setmetatable(a[i], {__gc = function (x)
-      assert(load("return function(t) t.n = t.n + 1 end"))()(count)
-    end})
-  end
-  a = nil
-  collectgarbage()
-  assert(count.n == 10)  // number of normal collections
-  collectgarbage("restart")
-  warn("@on")
-end)()
-//-----------------------------------------------------------------------
 // test for userdata vals
 ;(function ()
   local a = {}; local lim = 30
@@ -1140,48 +911,6 @@ assert(gsub("", "alo", "//") == "")
 assert(gsub("...", ".", "/.") == "/././.")
 assert(gsub("...", "...", "") == "")
 
-
-// testing luaL_newmetatable
-local mt_xuxu, res, top = T.testC("newmetatable xuxu; gettop; return 3")
-assert(type(mt_xuxu) == "table" and res and top == 3)
-local d, res, top = T.testC("newmetatable xuxu; gettop; return 3")
-assert(mt_xuxu == d and not res and top == 3)
-d, res, top = T.testC("newmetatable xuxu1; gettop; return 3")
-assert(mt_xuxu ~= d and res and top == 3)
-
-x = T.newuserdata(0);
-y = T.newuserdata(0);
-T.testC("pushstring xuxu; gettable R; setmetatable 2", x)
-assert(getmetatable(x) == mt_xuxu)
-
-// testing luaL_testudata
-// correct metatable
-local res1, res2, top = T.testC("""testudata -1 xuxu
-   	 			  testudata 2 xuxu
-				  gettop
-				  return 3""", x)
-assert(res1 and res2 and top == 4)
-
-// wrong metatable
-res1, res2, top = T.testC("""testudata -1 xuxu1
-			    testudata 2 xuxu1
-			    gettop
-			    return 3""", x)
-assert(not res1 and not res2 and top == 4)
-
-// non-existent type
-res1, res2, top = T.testC("""testudata -1 xuxu2
-			    testudata 2 xuxu2
-			    gettop
-			    return 3""", x)
-assert(not res1 and not res2 and top == 4)
-
-// userdata has no metatable
-res1, res2, top = T.testC("""testudata -1 xuxu
-			    testudata 2 xuxu
-			    gettop
-			    return 3""", y)
-assert(not res1 and not res2 and top == 4)
 
 print'OK'
 end

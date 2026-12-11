@@ -26,7 +26,6 @@
 #include "lua_state.h"
 #include "lua_string.h"
 #include "lua_table.h"
-#include "lua_tm.h"
 #include "lua_vm.h"
 
 
@@ -36,8 +35,7 @@
 static const char strlocal[] = "local";
 static const char strupval[] = "upvalue";
 
-static const char *funcnamefromcall (lua_State *L, CallInfo *ci,
-                                                   const char **name);
+static const char *funcnamefromcall (CallInfo *ci, const char **name);
 
 
 static int currentpc (CallInfo *ci) {
@@ -235,15 +233,15 @@ static void collectvalidlines (lua_State *L, Closure *f) {
 }
 
 
-static const char *getfuncname (lua_State *L, CallInfo *ci, const char **name) {
+static const char *getfuncname (CallInfo *ci, const char **name) {
   /* calling function is a known function? */
   if (ci != NULL && !(ci->callstatus & CIST_TAIL))
-    return funcnamefromcall(L, ci->previous, name);
+    return funcnamefromcall(ci->previous, name);
   else return NULL;  /* no way to find a name */
 }
 
 
-static int auxgetinfo (lua_State *L, const char *what, lua_Debug *ar,
+static int auxgetinfo (const char *what, lua_Debug *ar,
                        Closure *f, CallInfo *ci) {
   int status = 1;
   for (; *what; what++) {
@@ -269,19 +267,11 @@ static int auxgetinfo (lua_State *L, const char *what, lua_Debug *ar,
         break;
       }
       case 't': {
-        if (ci != NULL) {
-          ar->istailcall = !!(ci->callstatus & CIST_TAIL);
-          ar->extraargs =
-                   cast_uchar((ci->callstatus & MAX_CCMT) >> CIST_CCMT);
-        }
-        else {
-          ar->istailcall = 0;
-          ar->extraargs = 0;
-        }
+        ar->istailcall = ci != NULL && (ci->callstatus & CIST_TAIL);
         break;
       }
       case 'n': {
-        ar->namewhat = getfuncname(L, ci, &ar->name);
+        ar->namewhat = getfuncname(ci, &ar->name);
         if (ar->namewhat == NULL) {
           ar->namewhat = "";  /* not found */
           ar->name = NULL;
@@ -320,7 +310,7 @@ LUA_API int lua_getinfo (lua_State *L, const char *what, lua_Debug *ar) {
     lua_assert(ttisfunction(func));
   }
   cl = ttisclosure(func) ? clvalue(func) : NULL;
-  status = auxgetinfo(L, what, ar, cl, ci);
+  status = auxgetinfo(what, ar, cl, ci);
   if (strchr(what, 'f')) {
     setobj2s(L, L->top.p, func);
     api_incr_top(L);
@@ -352,8 +342,6 @@ static int findsetreg (const Proto *p, int lastpc, int reg) {
   int pc;
   int setreg = -1;  /* keep last instruction that changed 'reg' */
   int jmptarget = 0;  /* any code before this address is conditional */
-  if (testMMMode(GET_OPCODE(p->code[lastpc])))
-    lastpc--;  /* previous instruction was not actually executed */
   for (pc = 0; pc < lastpc; pc++) {
     Instruction i = p->code[pc];
     OpCode op = GET_OPCODE(i);
@@ -506,12 +494,10 @@ static const char *getobjname (const Proto *p, int lastpc, int reg,
 /*
 ** Try to find a name for a function based on the code that called it.
 ** (Only works when function was called by a Lua function.)
-** Returns what the name is (e.g., "for iterator", "method",
-** "metamethod") and sets '*name' to point to the name.
+** Returns the kind of name (e.g., "for iterator", "method") and sets
+** '*name' to point to the name.
 */
-static const char *funcnamefromcode (lua_State *L, const Proto *p,
-                                     int pc, const char **name) {
-  TMS tm = (TMS)0;  /* (initial value avoids warnings) */
+static const char *funcnamefromcode (const Proto *p, int pc, const char **name) {
   Instruction i = p->code[pc];  /* calling instruction */
   switch (GET_OPCODE(i)) {
     case OP_CALL:
@@ -521,45 +507,18 @@ static const char *funcnamefromcode (lua_State *L, const Proto *p,
       *name = "for iterator";
        return "for iterator";
     }
-    /* other instructions can do calls through metamethods */
-    case OP_SELF: case OP_GETTABUP: case OP_GETTABLE:
-    case OP_GETI: case OP_GETFIELD:
-      tm = TM_INDEX;
-      break;
-    case OP_SETTABUP: case OP_SETTABLE: case OP_SETI: case OP_SETFIELD:
-      tm = TM_NEWINDEX;
-      break;
-    case OP_MMBIN: case OP_MMBINI: case OP_MMBINK: {
-      tm = cast(TMS, GETARG_C(i));
-      break;
-    }
-    case OP_UNM: tm = TM_UNM; break;
-    case OP_BNOT: tm = TM_BNOT; break;
-    case OP_LEN: tm = TM_LEN; break;
-    case OP_CONCAT: tm = TM_CONCAT; break;
-    case OP_EQ: tm = TM_EQ; break;
-    /* no cases for OP_EQI and OP_EQK, as they don't call metamethods */
-    case OP_LT: case OP_LTI: case OP_GTI: tm = TM_LT; break;
-    case OP_LE: case OP_LEI: case OP_GEI: tm = TM_LE; break;
     default:
       return NULL;  /* cannot find a reasonable name */
   }
-  *name = getshrstr(L->tmname[tm]) + 2;
-  return "metamethod";
 }
 
 
 /*
 ** Try to find a name for a function based on how it was called.
 */
-static const char *funcnamefromcall (lua_State *L, CallInfo *ci,
-                                                   const char **name) {
-  if (ci->callstatus & CIST_FIN) {  /* was it called as a finalizer? */
-    *name = "__gc";
-    return "metamethod";  /* report it as such */
-  }
-  else if (isLua(ci))
-    return funcnamefromcode(L, ci_func(ci)->p, currentpc(ci), name);
+static const char *funcnamefromcall (CallInfo *ci, const char **name) {
+  if (isLua(ci))
+    return funcnamefromcode(ci_func(ci)->p, currentpc(ci), name);
   else
     return NULL;
 }
@@ -637,7 +596,7 @@ static const char *varinfo (lua_State *L, const TValue *o) {
 */
 static l_noret typeerror (lua_State *L, const TValue *o, const char *op,
                           const char *extra) {
-  const char *t = lua_tm_objtypename(L, o);
+  const char *t = ttypename(ttype(o));
   lua_debug_runerror(L, "attempt to %s a %s value%s", op, t, extra);
 }
 
@@ -659,7 +618,7 @@ l_noret lua_debug_typeerror (lua_State *L, const TValue *o, const char *op) {
 l_noret lua_debug_callerror (lua_State *L, const TValue *o) {
   CallInfo *ci = L->ci;
   const char *name = NULL;  /* to avoid warnings */
-  const char *kind = funcnamefromcall(L, ci, &name);
+  const char *kind = funcnamefromcall(ci, &name);
   const char *extra = kind ? formatvarinfo(L, kind, name) : varinfo(L, o);
   typeerror(L, o, "call", extra);
 }
@@ -667,7 +626,7 @@ l_noret lua_debug_callerror (lua_State *L, const TValue *o) {
 
 l_noret lua_debug_forerror (lua_State *L, const TValue *o, const char *what) {
   lua_debug_runerror(L, "bad 'for' %s (number expected, got %s)",
-                   what, lua_tm_objtypename(L, o));
+                   what, ttypename(ttype(o)));
 }
 
 
@@ -686,10 +645,12 @@ l_noret lua_debug_opinterror (lua_State *L, const TValue *p1,
 
 
 /*
-** Error when both values are convertible to numbers, but not to integers
+** Choose the diagnostic for an invalid bitwise operand.
 */
-l_noret lua_debug_tointerror (lua_State *L, const TValue *p1, const TValue *p2) {
+l_noret lua_debug_bitwiseerror (lua_State *L, const TValue *p1, const TValue *p2) {
   lua_Integer temp;
+  if (!ttisnumber(p1) || !ttisnumber(p2))
+    lua_debug_opinterror(L, p1, p2, "perform bitwise operation on");
   if (!lua_vm_tointegerns(p1, &temp, LUA_FLOORN2I))
     p2 = p1;
   lua_debug_runerror(L, "number%s has no integer representation", varinfo(L, p2));
@@ -697,8 +658,8 @@ l_noret lua_debug_tointerror (lua_State *L, const TValue *p1, const TValue *p2) 
 
 
 l_noret lua_debug_ordererror (lua_State *L, const TValue *p1, const TValue *p2) {
-  const char *t1 = lua_tm_objtypename(L, p1);
-  const char *t2 = lua_tm_objtypename(L, p2);
+  const char *t1 = ttypename(ttype(p1));
+  const char *t2 = ttypename(ttype(p2));
   if (strcmp(t1, t2) == 0)
     lua_debug_runerror(L, "attempt to compare two %s values", t1);
   else

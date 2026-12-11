@@ -163,18 +163,16 @@ static void checkglobals (lua_State *L) {
   luaL_openlibs(L);
   assert(luaL_dostring(L, "assert(math == nil)") == LUA_OK);
 
-  /* Compiled functions follow the registry slot, without consulting __index. */
+  /* Compiled functions follow the global table installed by the host. */
   assert(luaL_loadstring(L, "binding = binding + 1; return binding") == LUA_OK);
-  assert(luaL_loadstring(L, "return function(old) "
-    "return setmetatable({binding = 9}, {__index = old}) end") == LUA_OK);
-  lua_call(L, 0, 1);
-  lua_pushglobaltable(L);
-  lua_call(L, 1, 1);
+  lua_newtable(L);
+  lua_pushinteger(L, 9);
+  lua_setfield(L, -2, "binding");
   lua_rawseti(L, LUA_REGISTRYINDEX, LUA_RIDX_GLOBALS);
   lua_call(L, 0, 1);
   assert(lua_tointeger(L, -1) == 10);
   lua_pop(L, 1);
-  assert(lua_getglobal(L, "print") == LUA_TFUNCTION);  /* C API honors __index */
+  assert(lua_getglobal(L, "print") == LUA_TNIL);
   lua_pop(L, 1);
   assert(luaL_loadstring(L, "return print") == LUA_ERRSYNTAX);
   lua_pop(L, 1);

@@ -288,10 +288,6 @@ assert(string.gsub("alo alo", "((.)(.?))", {al="AA", o=false}) == "AAo AAo")
 
 assert(string.gsub("alo alo", "().", {'x','yy','zzz'}) == "xyyzzz alo")
 
-t = {}; setmetatable(t, {__index = function (t,s) return string.upper(s) end})
-assert(string.gsub("a alo b hi", "%w%w+", t) == "a ALO b HI")
-
-
 // tests for gmatch
 local a = 0
 for i in string.gmatch('abcde', '()') do assert(i == a+1); a=i end

@@ -291,10 +291,6 @@ OP_BXOR,/*	A B C	R[A] := R[B] ~ R[C]				*/
 OP_SHL,/*	A B C	R[A] := R[B] << R[C]				*/
 OP_SHR,/*	A B C	R[A] := R[B] >> R[C]				*/
 
-OP_MMBIN,/*	A B C	call C metamethod over R[A] and R[B]		*/
-OP_MMBINI,/*	A sB C k	call C metamethod over R[A] and sB	*/
-OP_MMBINK,/*	A B C k		call C metamethod over R[A] and K[B]	*/
-
 OP_UNM,/*	A B	R[A] := -R[B]					*/
 OP_BNOT,/*	A B	R[A] := ~R[B]					*/
 OP_NOT,/*	A B	R[A] := not R[B]				*/
@@ -352,10 +348,6 @@ OP_EXTRAARG/*	Ax	extra (larger) argument for previous opcode	*/
   value, in a code equivalent to (not cond ? false : true).  (It
   produces false and skips the next instruction producing true.)
 
-  (*) Opcodes OP_MMBIN and variants follow each arithmetic and
-  bitwise opcode. If the operation succeeds, it skips this next
-  opcode. Otherwise, this opcode calls the corresponding metamethod.
-
   (*) Opcode OP_TESTSET is used in short-circuit expressions that need
   both to jump and to produce a value, such as (a = b or c).
 
@@ -382,18 +374,11 @@ OP_EXTRAARG/*	Ax	extra (larger) argument for previous opcode	*/
   (*) For comparisons, k specifies what condition the test should accept
   (true or false).
 
-  (*) In OP_MMBINI/OP_MMBINK, k means the arguments were flipped
-  (the constant is the first operand).
-
   (*) All comparison and test instructions assume that the instruction
   being skipped (pc++) is a jump.
 
   (*) In instructions OP_RETURN/OP_TAILCALL, 'k' specifies that the
   function builds upvalues, which may need to be closed.
-
-  (*) In comparisons with an immediate operand, C signals whether the
-  original operand was a float. (It must be corrected in case of
-  metamethods.)
 
 ===========================================================================*/
 
@@ -405,7 +390,6 @@ OP_EXTRAARG/*	Ax	extra (larger) argument for previous opcode	*/
 ** bit 4: operator is a test (next instruction must be a jump)
 ** bit 5: used by 'lua_opcodes_isIT'
 ** bit 6: used by 'lua_opcodes_isOT'
-** bit 7: instruction is an MM instruction (call a metamethod)
 */
 
 LUAI_DDEC(const lu_byte lua_opcodes_opmodes[NUM_OPCODES];)
@@ -413,7 +397,6 @@ LUAI_DDEC(const lu_byte lua_opcodes_opmodes[NUM_OPCODES];)
 #define getOpMode(m)	(cast(enum OpMode, lua_opcodes_opmodes[m] & 7))
 #define testAMode(m)	(lua_opcodes_opmodes[m] & (1 << 3))
 #define testTMode(m)	(lua_opcodes_opmodes[m] & (1 << 4))
-#define testMMMode(m)	(lua_opcodes_opmodes[m] & (1 << 7))
 
 
 /* Check whether instruction sets top for next instruction, that is,

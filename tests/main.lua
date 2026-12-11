@@ -23,15 +23,6 @@ local function getoutput ()
   return assert(host.readfile(out))
 end
 
-local function checkprogout (s)
-  // expected result must end with new line
-  assert(string.sub(s, -1) == "\n")
-  local t = getoutput()
-  for line in string.gmatch(s, ".-\n") do
-    assert(string.find(t, line, 1, true))
-  end
-end
-
 local function checkout (s)
   local t = getoutput()
   if s ~= t then print(string.format("'%s' - '%s'\n", s, t)) end
@@ -66,7 +57,7 @@ prepfile("assert(string.dump == nil)")
 RUN('lua %s', prog)
 NoRun("usage:", "lua")
 
-for _, name in ipairs{"arg", "load", "loadfile", "dofile", "_G", "_ENV"} do
+for _, name in ipairs{"arg", "load", "loadfile", "dofile", "_G", "_ENV", "getmetatable", "setmetatable"} do
   prepfile("return " .. name)
   NoRun("unknown global '" .. name .. "'", 'lua %s', prog)
 end
@@ -127,58 +118,6 @@ Lua warning: @offXXX@off
 Lua warning: @on
 Lua warning: ZZZ
 """
-
-prepfile"""
-warn("@on")
-warn("@allow")
-// create two objects to be finalized when closing state
-// the errors in the finalizers must generate warnings
-local u1 = setmetatable({}, {__gc = function () error("XYZ") end})
-local u2 = setmetatable({}, {__gc = function () error("ZYX") end})
-"""
-RUN('lua %s 2> %s', prog, out)
-checkprogout("ZYX)\nXYZ)\n")
-
-// bug since 5.2: finalizer called when closing a state could
-// subvert finalization order
-prepfile"""
-// ensure tables will be collected only at the end of the program
-collectgarbage"stop"
-
-print("creating 1")
-// this finalizer should be called last
-setmetatable({}, {__gc = function () print(1) end})
-
-print("creating 2")
-setmetatable({}, {__gc = function ()
-  print("2")
-  print("creating 3")
-  // this finalizer should not be called, as object will be
-  // created after 'lua_close' has been called
-  setmetatable({}, {__gc = function () print(3) end})
-  print(collectgarbage() or false)    // cannot call collector here
-end})
-"""
-RUN('lua %s > %s', prog, out)
-checkout"""
-creating 1
-creating 2
-2
-creating 3
-false
-1
-"""
-
-
-// test for error objects
-prepfile"""
-local m = {x=0}
-setmetatable(m, {__tostring = function(x)
-  return tostring(tonumber(string.match(debug.traceback(nil, 4), ":(%d+):")) + x.x)
-end})
-error(m)
-"""
-NoRun(progname .. ": 5\n", """lua %s""", prog)
 
 prepfile("error{}")
 NoRun("error object is a table value", """lua %s""", prog)

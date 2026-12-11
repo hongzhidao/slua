@@ -31,6 +31,16 @@
 #include "lua_vm.h"
 
 
+static const char udatatypename[] = "userdata";
+
+LUAI_DDEF const char *const lua_value_typenames_[LUA_TOTALTYPES] = {
+  "no value",
+  "nil", "boolean", udatatypename, "number",
+  "string", "table", "function", udatatypename,
+  "state", "upvalue", "proto" /* internal GC objects */
+};
+
+
 /*
 ** Computes ceil(log2(x)), which is the smallest integer n such that
 ** x <= (1 << n).
@@ -190,8 +200,9 @@ int lua_value_rawarith (lua_State *L, int op, const TValue *p1, const TValue *p2
 void lua_value_arith (lua_State *L, int op, const TValue *p1, const TValue *p2,
                  StkId res) {
   if (!lua_value_rawarith(L, op, p1, p2, s2v(res))) {
-    /* could not perform raw operation; try metamethod */
-    lua_tm_trybinTM(L, p1, p2, res, cast(TMS, (op - LUA_OPADD) + TM_ADD));
+    if ((LUA_OPBAND <= op && op <= LUA_OPSHR) || op == LUA_OPBNOT)
+      lua_debug_bitwiseerror(L, p1, p2);
+    lua_debug_opinterror(L, p1, p2, "perform arithmetic on");
   }
 }
 

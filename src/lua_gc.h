@@ -36,11 +36,8 @@
 #define GCSenteratomic	1
 #define GCSatomic	2
 #define GCSswpallgc	3
-#define GCSswpfinobj	4
-#define GCSswptobefnz	5
-#define GCSswpend	6
-#define GCScallfin	7
-#define GCSpause	8
+#define GCSswpend	4
+#define GCSpause	5
 
 
 #define issweepphase(gc)  \
@@ -79,7 +76,6 @@
 #define WHITE0BIT	3  /* object is white (type 0) */
 #define WHITE1BIT	4  /* object is white (type 1) */
 #define BLACKBIT	5  /* object is black */
-#define FINALIZEDBIT	6  /* object has been marked for finalization */
 
 #define TESTBIT		7
 
@@ -93,7 +89,6 @@
 #define isgray(x)  /* neither white nor black */  \
 	(!testbits((x)->marked, WHITEBITS | bitmask(BLACKBIT)))
 
-#define tofinalize(x)	testbit((x)->marked, FINALIZEDBIT)
 
 #define otherwhite(gc)	((gc)->currentwhite ^ WHITEBITS)
 #define isdeadm(ow,m)	((m) & (ow))
@@ -216,7 +211,6 @@
 */
 #define GCSTPUSR	1  /* bit true when GC stopped by user */
 #define GCSTPGC		2  /* bit true when GC stopped by itself */
-#define GCSTPCLS	4  /* bit true when closing Lua state */
 #define gcrunning(gc)	((gc)->stopflags == 0)
 
 
@@ -265,7 +259,6 @@ LUAI_FUNC void lua_gc_fullgc (lua_State *L, int isemergency);
 LUAI_FUNC GCObject *lua_gc_newobj (lua_State *L, lu_byte tt, size_t sz);
 LUAI_FUNC void lua_gc_barrier_ (lua_State *L, GCObject *o, GCObject *v);
 LUAI_FUNC void lua_gc_barrierback_ (lua_State *L, GCObject *o);
-LUAI_FUNC void lua_gc_checkfinalizer (lua_State *L, GCObject *o, Table *mt);
 LUAI_FUNC void lua_gc_changemode (lua_State *L, int newmode);
 
 

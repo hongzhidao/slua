@@ -75,18 +75,6 @@ a,x = unpack({1,2}, 1, 1)
 assert(a==1 and x==nil)
 
 
-;(function ()  // unpack with non-tables
-  if not T then return end
-  local oldmt = getmetatable(0)
-  local str = "hello"
-  T.setmetatable(0,
-               { __len = function () return #str end,
-                 __index = function (_, i) return string.sub(str, i, i) end})
-  assert(table.concat({table.unpack(0)}) == str)
-  T.setmetatable(0, oldmt)   // restore original metatable for numbers
-end)()
-
-
 ;(function ()
   local maxi = (1 << 31) - 1          // maximum value for an int (usually)
   local mini = -(1 << 31)             // minimum value for an int (usually)
@@ -113,12 +101,6 @@ end)()
   a, b = unpack(t, minI, minI + 1); assert(a == 12.3 and b == 23.5)
   a, b = unpack(t, minI, minI); assert(a == 12.3 and b == nil)
   a, b = unpack(t, minI + 1, minI); assert(a == nil and b == nil)
-end)()
-
-;(function ()   // length is not an integer
-  local t = setmetatable({}, {__len = function () return 'abc' end})
-  assert(#t == 'abc')
-  checkerror("object length is not an integer", pcall(table.insert, t, 1))
 end)()
 
 print "testing pack"
@@ -186,42 +168,6 @@ assert(a[1] == nil and a.n == 4)
 
   a = table.move({[minI] = 100}, minI, minI, maxI)
   eqT(a, {[minI] = 100, [maxI] = 100})
-
-  a = setmetatable({}, {
-        __index = function (_,k) return k * 10 end,
-        __newindex = error})
-  local b = table.move(a, 1, 10, 3, {})
-  eqT(a, {})
-  eqT(b, {nil,nil,10,20,30,40,50,60,70,80,90,100})
-
-  b = setmetatable({""}, {
-        __index = error,
-        __newindex = function (t,k,v)
-          t[1] = string.format("%s(%d,%d)", t[1], k, v)
-      end})
-  table.move(a, 10, 13, 3, b)
-  assert(b[1] == "(3,100)(4,110)(5,120)(6,130)")
-  local stat, msg = pcall(table.move, b, 10, 13, 3, b)
-  assert(not stat and msg == b)
-end)()
-
-;(function ()
-  // for very long moves, just check initial accesses and interrupt
-  // move with an error
-  local function checkmove (f, e, t, x, y)
-    local pos1, pos2
-    local a = setmetatable({}, {
-                __index = function (_,k) pos1 = k end,
-                __newindex = function (_,k) pos2 = k; error() end, })
-    local st, msg = pcall(table.move, a, f, e, t)
-    assert(not st and pos1 == x and pos2 == y)
-  end
-  checkmove(1, maxI, 0, 1, 0)
-  checkmove(0, maxI - 1, 1, maxI - 1, maxI)
-  checkmove(minI, -2, -5, -2, maxI - 6)
-  checkmove(minI + 1, -1, -2, -1, maxI - 3)
-  checkmove(minI, -2, 0, minI, 0)  // non overlapping
-  checkmove(minI + 1, -1, 1, minI + 1, 1)  // non overlapping
 end)()
 
 checkerror("too many", pcall(table.move, {}, 0, maxI, 1))
@@ -235,13 +181,6 @@ checkerror("wrap around", pcall(table.move, {}, minI, -2, 2))
 
 print"testing sort"
 
-
-// strange lengths
-local a = setmetatable({}, {__len = function () return -1 end})
-assert(#a == -1)
-table.sort(a, error)    // should not compare anything
-a = setmetatable({}, {__len = function () return maxI end})
-checkerror("too big", pcall(table.sort, a))
 
 // test checks for invalid order functions
 local function check (t)
@@ -347,12 +286,11 @@ table.sort(AA, function (x, y)
 
 AA = nil
 
-local tt = {__lt = function (a,b) return a.val < b.val end}
+local function byvalue (x, y) return x.val < y.val end
 a = {}
-for i=1,10 do  a[i] = {val=math.random(100)}; setmetatable(a[i], tt); end
-table.sort(a)
-check(a, tt.__lt)
-check(a)
+for i = 1, 10 do a[i] = {val = math.random(100)} end
+table.sort(a, byvalue)
+check(a, byvalue)
 
 print"OK"
 end

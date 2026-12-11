@@ -35,49 +35,6 @@ local oldmode = collectgarbage("generational")
 end)()
 
 
-;(function ()
-  // ensure that 'firstold1' is corrected when object is removed from
-  // the 'allgc' list
-  local function foo () end
-  local old = {10}
-  collectgarbage()    // make 'old' old
-  assert(not T or T.gcage(old) == "old")
-  setmetatable(old, {})    // new table becomes OLD0 (barrier)
-  assert(not T or T.gcage(getmetatable(old)) == "old0")
-  collectgarbage("step")   // new table becomes OLD1 and firstold1
-  assert(not T or T.gcage(getmetatable(old)) == "old1")
-  setmetatable(getmetatable(old), {__gc = foo})  // get it out of allgc list
-  collectgarbage("step")   // should not seg. fault
-end)()
-
-
-;(function ()   // bug in 5.4.0
-// When an object aged OLD1 is finalized, it is moved from the list
-// 'finobj' to the *beginning* of the list 'allgc', but that part of the
-// list was not being visited by 'markold'.
-  local A = {}
-  A[1] = false     // old anchor for object
-
-  // obj finalizer
-  local function gcf (obj)
-    A[1] = obj     // anchor object
-    assert(not T or T.gcage(obj) == "old1")
-    obj = nil      // remove it from the stack
-    collectgarbage("step")   // do a young collection
-    print(getmetatable(A[1]).x)   // metatable was collected
-  end
-
-  collectgarbage()   // make A old
-  local obj = {}     // create a new object
-  collectgarbage("step")   // make it a survival
-  assert(not T or T.gcage(obj) == "survival")
-  setmetatable(obj, {__gc = gcf, x = "+"})   // create its metatable
-  assert(not T or T.gcage(getmetatable(obj)) == "new")
-  obj = nil   // clear object
-  collectgarbage("step")   // will call obj's finalizer
-end)()
-
-
 ;(function ()   // another bug in 5.4.0
   local old = {10}
   collectgarbage()   // make 'old' old
@@ -99,7 +56,7 @@ end)()
 
 // Young values inserted into an old table survive minor collections.
 ;(function ()
-  local t = setmetatable({}, {__mode = 'kv'})
+  local t = {}
   collectgarbage()
   assert(not T or T.gcage(t) == 'old')
   t.value = {10}

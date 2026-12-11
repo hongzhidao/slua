@@ -98,7 +98,7 @@ static int runsuite (lua_State *L) {
   /* Names shared between independently compiled test chunks. */
   static const char *const names[] = {
     "T", "_U", "_soft", "_port", "_nomsg", "Message", "deep", "fat",
-    "_WARN", "___Glob", "traceback_test", "a", "b", "f", "g", "x", "y",
+    "_WARN", "traceback_test", "a", "b", "f", "g", "x", "y",
     "A", "AA", "B", "BB", "X", "XX", "aaa", "bbb", "bbbb", "insert",
     "NoSuchName", "__A", "xxx", "GLOB1", "IX", "YY", "I", "temp",
     "_012345678901234567890123456789012345678901234567890123456789", NULL

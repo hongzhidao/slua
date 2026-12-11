@@ -67,26 +67,20 @@ local function concat (f, g)
 end
 
 
-local Tag = {}
-
-
-setmetatable(Tag, {
-  __index = function (t, tag)
-      local v = function (n, att)
-        local e = ""
-        if type(att) == "table" then
-          for k,v in pairs(att) do e = string.format('%s %s="%s"', e, k, v) end
-        end
-        if n then
-          return string.format("<%s%s>%s</%s>", tag, e, n, tag)
-        else
-          return string.format("<%s%s>", tag, e)
-        end
-      end
-      t[tag] = v
-      return v
+local function element (tag, text, attributes)
+  local attrs = ""
+  if type(attributes) == "table" then
+    for k,v in pairs(attributes) do attrs = string.format('%s %s="%s"', attrs, k, v) end
   end
-})
+  if text then return string.format("<%s%s>%s</%s>", tag, attrs, text, tag) end
+  return string.format("<%s%s>", tag, attrs)
+end
+
+local Tag = {}
+for _, name in ipairs{"a", "b", "code", "em", "h3", "hr", "li", "p", "pre", "span",
+                      "sub", "sup", "table", "td", "title", "todo", "tr", "ul"} do
+  Tag[name] = function (text, attributes) return element(name, text, attributes) end
+end
 
 
 
@@ -249,7 +243,7 @@ local function section (what, nonum)
     title, h = getparamtitle(what, h, nonum)
     local fn = what == "h1" and dischargefoots() or ""
     h = fixpara(Tag.p(h))
-    return "</p>\n" .. Tag[what](title) .. h .. fn ..
+    return "</p>\n" .. element(what, title) .. h .. fn ..
            dischargelist() .. "<p>"
   end
 end

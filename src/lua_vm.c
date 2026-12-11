@@ -27,7 +27,6 @@
 #include "lua_state.h"
 #include "lua_string.h"
 #include "lua_table.h"
-#include "lua_tm.h"
 #include "lua_vm.h"
 
 
@@ -157,89 +156,21 @@ int lua_vm_tointeger (const TValue *obj, lua_Integer *p, F2Imod mode) {
 }
 
 
-/*
-** Finish 'val = t[key]'. Return LUA_VABSTKEY for a missing key,
-** including a functional __index that supplies no value.
-*/
-lu_byte lua_vm_finishget (lua_State *L, const TValue *t, TValue *key,
-                                      StkId val, lu_byte tag) {
-  int loop;  /* counter to avoid infinite loops */
-  const TValue *tm;  /* metamethod */
-  for (loop = 0; loop < MAXTAGLOOP; loop++) {
-    if (tag == LUA_VNOTABLE) {  /* 't' is not a table? */
-      lua_assert(!ttistable(t));
-      tm = lua_tm_gettmbyobj(L, t, TM_INDEX);
-      if (l_unlikely(notm(tm)))
-        lua_debug_typeerror(L, t, "index");  /* no metamethod */
-      /* else will try the metamethod */
-    }
-    else {  /* 't' is a table */
-      tm = fasttm(L, hvalue(t)->metatable, TM_INDEX);  /* table's metamethod */
-      if (tm == NULL) {  /* no metamethod? */
-        setnilvalue2s(val);  /* result is nil */
-        return LUA_VABSTKEY;
-      }
-      /* else will try the metamethod */
-    }
-    if (ttisfunction(tm)) {  /* is metamethod a function? */
-      tag = lua_tm_callTMres(L, tm, t, key, val);  /* call it */
-      return tag == LUA_VNIL ? LUA_VABSTKEY : tag;
-    }
-    t = tm;  /* else try to access 'tm[key]' */
-    lua_vm_fastget(t, key, s2v(val), lua_table_get, tag);
-    if (!tagisempty(tag))
-      return tag;  /* done */
-    /* else repeat (tail call 'lua_vm_finishget') */
-  }
-  lua_debug_runerror(L, "'__index' chain too long; possible loop");
-  return 0;  /* to avoid warnings */
+/* Keep the original tag for callers that distinguish stored nil from absence. */
+lu_byte lua_vm_gettable (lua_State *L, const TValue *t, const TValue *key,
+                       TValue *result) {
+  lu_byte tag;
+  if (!ttistable(t)) lua_debug_typeerror(L, t, "index");
+  tag = lua_table_get(hvalue(t), key, result);
+  if (tagisempty(tag)) setnilvalue(result);
+  return tag;
 }
 
 
-/*
-** Finish a table assignment 't[key] = val'.
-*/
-void lua_vm_finishset (lua_State *L, const TValue *t, TValue *key,
-                      TValue *val, int hres) {
-  int loop;  /* counter to avoid infinite loops */
-  for (loop = 0; loop < MAXTAGLOOP; loop++) {
-    const TValue *tm;  /* '__newindex' metamethod */
-    if (hres != HNOTATABLE) {  /* is 't' a table? */
-      Table *h = hvalue(t);  /* save 't' table */
-      tm = fasttm(L, h->metatable, TM_NEWINDEX);  /* get metamethod */
-      if (tm == NULL) {  /* no metamethod? */
-        lua_table_finishset(L, h, key, val, hres);  /* set new value */
-        invalidateTMcache(h);
-        lua_gc_barrierback(L, obj2gco(h), val);
-        return;
-      }
-      /* else will try the metamethod */
-    }
-    else {  /* not a table; check metamethod */
-      tm = lua_tm_gettmbyobj(L, t, TM_NEWINDEX);
-      if (l_unlikely(notm(tm)))
-        lua_debug_typeerror(L, t, "index");
-    }
-    /* try the metamethod */
-    if (ttisfunction(tm)) {
-      lua_tm_callTM(L, tm, t, key, val);
-      return;
-    }
-    t = tm;  /* else must repeat assignment over 'tm' */
-    /* do the equivalent to 'lua_vm_fastset', but saving 'h' */
-    if (!ttistable(t))
-      hres = HNOTATABLE;
-    else {
-      Table *h = hvalue(t);  /* next call can change the value at 't' */
-      hres = lua_table_pset(h, key, val);
-      if (hres == HOK) {
-        lua_gc_barrierback(L, obj2gco(h), val);  /* lua_vm_finishfastset */
-        return;  /* done */
-      }
-    }
-    /* else 'return lua_vm_finishset(L, t, key, val, hres)' (loop) */
-  }
-  lua_debug_runerror(L, "'__newindex' chain too long; possible loop");
+void lua_vm_settable (lua_State *L, const TValue *t, const TValue *key,
+                    TValue *value) {
+  if (!ttistable(t)) lua_debug_typeerror(L, t, "index");
+  lua_table_set(L, hvalue(t), key, value);
 }
 
 
@@ -484,7 +415,7 @@ static int lessthanothers (lua_State *L, const TValue *l, const TValue *r) {
   if (ttisstring(l) && ttisstring(r))  /* both are strings? */
     return l_strcmp(tsvalue(l), tsvalue(r)) < 0;
   else
-    return lua_tm_callorderTM(L, l, r, TM_LT);
+    lua_debug_ordererror(L, l, r);
 }
 
 
@@ -506,7 +437,7 @@ static int lessequalothers (lua_State *L, const TValue *l, const TValue *r) {
   if (ttisstring(l) && ttisstring(r))  /* both are strings? */
     return l_strcmp(tsvalue(l), tsvalue(r)) <= 0;
   else
-    return lua_tm_callorderTM(L, l, r, TM_LE);
+    lua_debug_ordererror(L, l, r);
 }
 
 
@@ -522,10 +453,8 @@ int lua_vm_lessequal (lua_State *L, const TValue *l, const TValue *r) {
 
 /*
 ** Main operation for equality of Lua values; return 't1 == t2'.
-** L == NULL means raw equality (no metamethods)
 */
-int lua_vm_equalobj (lua_State *L, const TValue *t1, const TValue *t2) {
-  const TValue *tm;
+int lua_vm_equalobj (const TValue *t1, const TValue *t2) {
   if (ttype(t1) != ttype(t2))  /* not the same type? */
     return 0;
   else if (ttypetag(t1) != ttypetag(t2)) {
@@ -567,32 +496,10 @@ int lua_vm_equalobj (lua_State *L, const TValue *t1, const TValue *t2) {
         return eqshrstr(tsvalue(t1), tsvalue(t2));
       case LUA_VLNGSTR:
         return lua_string_eqstr(tsvalue(t1), tsvalue(t2));
-      case LUA_VUSERDATA: {
-        if (uvalue(t1) == uvalue(t2)) return 1;
-        else if (L == NULL) return 0;
-        tm = fasttm(L, uvalue(t1)->metatable, TM_EQ);
-        if (tm == NULL)
-          tm = fasttm(L, uvalue(t2)->metatable, TM_EQ);
-        break;  /* will try TM */
-      }
-      case LUA_VTABLE: {
-        if (hvalue(t1) == hvalue(t2)) return 1;
-        else if (L == NULL) return 0;
-        tm = fasttm(L, hvalue(t1)->metatable, TM_EQ);
-        if (tm == NULL)
-          tm = fasttm(L, hvalue(t2)->metatable, TM_EQ);
-        break;  /* will try TM */
-      }
       case LUA_VLCF:
         return (fvalue(t1) == fvalue(t2));
-      default:  /* closures */
+      default:  /* tables, userdata, and closures compare by identity */
         return (gcvalue(t1) == gcvalue(t2));
-    }
-    if (tm == NULL)  /* no TM? */
-      return 0;  /* objects are different */
-    else {
-      int tag = lua_tm_callTMres(L, tm, t1, t2, L->top.p);  /* call TM */
-      return !tagisfalse(tag);
     }
   }
 }
@@ -634,7 +541,7 @@ void lua_vm_concat (lua_State *L, int total) {
     int n = 2;  /* number of elements handled in this pass (at least 2) */
     if (!(ttisstring(s2v(top - 2)) || cvt2str(s2v(top - 2))) ||
         !tostring(L, s2v(top - 1)))
-      lua_tm_tryconcatTM(L);  /* may invalidate 'top' */
+      lua_debug_concaterror(L, s2v(top - 2), s2v(top - 1));
     else if (isemptystr(s2v(top - 1)))  /* second operand is empty? */
       cast_void(tostring(L, s2v(top - 2)));  /* result is first operand */
     else if (isemptystr(s2v(top - 2))) {  /* first operand is empty string? */
@@ -674,13 +581,10 @@ void lua_vm_concat (lua_State *L, int total) {
 ** Main operation 'ra = #rb'.
 */
 void lua_vm_objlen (lua_State *L, StkId ra, const TValue *rb) {
-  const TValue *tm;
   switch (ttypetag(rb)) {
     case LUA_VTABLE: {
       Table *h = hvalue(rb);
-      tm = fasttm(L, h->metatable, TM_LEN);
-      if (tm) break;  /* metamethod? break switch to call it */
-      setivalue(s2v(ra), l_castU2S(lua_table_getn(L, h)));  /* else primitive len */
+      setivalue(s2v(ra), l_castU2S(lua_table_getn(L, h)));
       return;
     }
     case LUA_VSHRSTR: {
@@ -691,14 +595,8 @@ void lua_vm_objlen (lua_State *L, StkId ra, const TValue *rb) {
       setivalue(s2v(ra), cast_st2S(tsvalue(rb)->u.lnglen));
       return;
     }
-    default: {  /* try metamethod */
-      tm = lua_tm_gettmbyobj(L, rb, TM_LEN);
-      if (l_unlikely(notm(tm)))  /* no metamethod? */
-        lua_debug_typeerror(L, rb, "get length of");
-      break;
-    }
+    default: lua_debug_typeerror(L, rb, "get length of");
   }
-  lua_tm_callTMres(L, tm, rb, rb, ra);
 }
 
 
@@ -795,58 +693,6 @@ static void pushclosure (lua_State *L, Proto *p, UpVal **encup, StkId base,
 
 
 /*
-** finish execution of an opcode interrupted by a yield
-*/
-void lua_vm_finishOp (lua_State *L) {
-  CallInfo *ci = L->ci;
-  StkId base = ci->func.p + 1;
-  Instruction inst = *(ci->u.l.savedpc - 1);  /* interrupted instruction */
-  OpCode op = GET_OPCODE(inst);
-  switch (op) {  /* finish its execution */
-    case OP_MMBIN: case OP_MMBINI: case OP_MMBINK: {
-      setobjs2s(L, base + GETARG_A(*(ci->u.l.savedpc - 2)), --L->top.p);
-      break;
-    }
-    case OP_UNM: case OP_BNOT: case OP_LEN:
-    case OP_GETTABUP: case OP_GETTABLE: case OP_GETI:
-    case OP_GETFIELD: case OP_SELF: {
-      setobjs2s(L, base + GETARG_A(inst), --L->top.p);
-      break;
-    }
-    case OP_LT: case OP_LE:
-    case OP_LTI: case OP_LEI:
-    case OP_GTI: case OP_GEI:
-    case OP_EQ: {  /* note that 'OP_EQI'/'OP_EQK' cannot yield */
-      int res = !l_isfalse(s2v(L->top.p - 1));
-      L->top.p--;
-      lua_assert(GET_OPCODE(*ci->u.l.savedpc) == OP_JMP);
-      if (res != GETARG_k(inst))  /* condition failed? */
-        ci->u.l.savedpc++;  /* skip jump instruction */
-      break;
-    }
-    case OP_CONCAT: {
-      StkId top = L->top.p - 1;  /* top when 'lua_tm_tryconcatTM' was called */
-      int a = GETARG_A(inst);      /* first element to concatenate */
-      int total = cast_int(top - 1 - (base + a));  /* yet to concatenate */
-      setobjs2s(L, top - 2, top);  /* put TM result in proper position */
-      L->top.p = top - 1;  /* top is one after last element (at top-2) */
-      lua_vm_concat(L, total);  /* concat them (may yield again) */
-      break;
-    }
-    default: {
-      /* only these other opcodes can yield */
-      lua_assert(op == OP_TFORCALL || op == OP_CALL ||
-           op == OP_TAILCALL || op == OP_SETTABUP || op == OP_SETTABLE ||
-           op == OP_SETI || op == OP_SETFIELD);
-      break;
-    }
-  }
-}
-
-
-
-
-/*
 ** {==================================================================
 ** Macros for arithmetic/bitwise/comparison opcodes in 'lua_vm_execute'
 **
@@ -879,13 +725,14 @@ void lua_vm_finishOp (lua_State *L) {
   int imm = GETARG_sC(i);  \
   if (ttisinteger(v1)) {  \
     lua_Integer iv1 = ivalue(v1);  \
-    pc++; setivalue(ra, iop(L, iv1, imm));  \
+    setivalue(ra, iop(L, iv1, imm));  \
   }  \
   else if (ttisfloat(v1)) {  \
     lua_Number nb = fltvalue(v1);  \
     lua_Number fimm = cast_num(imm);  \
-    pc++; setfltvalue(ra, fop(L, nb, fimm)); \
-  }}
+    setfltvalue(ra, fop(L, nb, fimm)); \
+  }  \
+  else halfProtect(lua_debug_typeerror(L, v1, "perform arithmetic on")); }
 
 
 /*
@@ -896,8 +743,9 @@ void lua_vm_finishOp (lua_State *L) {
   lua_Number n1; lua_Number n2;  \
   if (tonumberns(v1, n1) && tonumberns(v2, n2)) {  \
     StkId ra = RA(i);  \
-    pc++; setfltvalue(s2v(ra), fop(L, n1, n2));  \
-  }}
+    setfltvalue(s2v(ra), fop(L, n1, n2));  \
+  }  \
+  else halfProtect(lua_debug_opinterror(L, v1, v2, "perform arithmetic on")); }
 
 
 /*
@@ -925,7 +773,7 @@ void lua_vm_finishOp (lua_State *L) {
   if (ttisinteger(v1) && ttisinteger(v2)) {  \
     StkId ra = RA(i); \
     lua_Integer i1 = ivalue(v1); lua_Integer i2 = ivalue(v2);  \
-    pc++; setivalue(s2v(ra), iop(L, i1, i2));  \
+    setivalue(s2v(ra), iop(L, i1, i2));  \
   }  \
   else op_arithf_aux(L, v1, v2, fop); }
 
@@ -958,8 +806,9 @@ void lua_vm_finishOp (lua_State *L) {
   lua_Integer i2 = ivalue(v2);  \
   if (tointegerns(v1, &i1)) {  \
     StkId ra = RA(i); \
-    pc++; setivalue(s2v(ra), op(i1, i2));  \
-  }}
+    setivalue(s2v(ra), op(i1, i2));  \
+  }  \
+  else halfProtect(lua_debug_bitwiseerror(L, v1, v2)); }
 
 
 /*
@@ -971,8 +820,9 @@ void lua_vm_finishOp (lua_State *L) {
   lua_Integer i1; lua_Integer i2;  \
   if (tointegerns(v1, &i1) && tointegerns(v2, &i2)) {  \
     StkId ra = RA(i); \
-    pc++; setivalue(s2v(ra), op(i1, i2));  \
-  }}
+    setivalue(s2v(ra), op(i1, i2));  \
+  }  \
+  else halfProtect(lua_debug_bitwiseerror(L, v1, v2)); }
 
 
 /*
@@ -1000,7 +850,7 @@ void lua_vm_finishOp (lua_State *L) {
 ** Order operations with immediate operand. (Immediate operand is
 ** always small enough to have an exact representation as a float.)
 */
-#define op_orderI(L,opi,opf,inv,tm) {  \
+#define op_orderI(L,opi,opf,inv) {  \
   TValue *ra = vRA(i); \
   int cond;  \
   int im = GETARG_sB(i);  \
@@ -1012,8 +862,9 @@ void lua_vm_finishOp (lua_State *L) {
     cond = opf(fa, fim);  \
   }  \
   else {  \
-    int isf = GETARG_C(i);  \
-    Protect(cond = lua_tm_callorderiTM(L, ra, im, inv, isf, tm));  \
+    TValue n;  \
+    setivalue(&n, im);  \
+    halfProtect(lua_debug_ordererror(L, (inv) ? &n : ra, (inv) ? ra : &n));  \
   }  \
   docondjump(); }
 
@@ -1218,110 +1069,39 @@ void lua_vm_execute (lua_State *L, CallInfo *ci) {
         vmbreak;
       }
       vmcase(OP_GETTABUP) {
-        StkId ra = RA(i);
-        TValue *upval = cl->upvals[GETARG_B(i)]->v.p;
-        TValue *rc = KC(i);
-        TString *key = tsvalue(rc);  /* key must be a short string */
-        lu_byte tag;
-        lua_vm_fastget(upval, key, s2v(ra), lua_table_getshortstr, tag);
-        if (tagisempty(tag))
-          Protect(lua_vm_finishget(L, upval, rc, ra, tag));
+        Protect(lua_vm_gettable(L, cl->upvals[GETARG_B(i)]->v.p, KC(i), vRA(i)));
         vmbreak;
       }
       vmcase(OP_GETTABLE) {
-        StkId ra = RA(i);
-        TValue *rb = vRB(i);
-        TValue *rc = vRC(i);
-        lu_byte tag;
-        if (ttisinteger(rc)) {  /* fast track for integers? */
-          lua_vm_fastgeti(rb, ivalue(rc), s2v(ra), tag);
-        }
-        else
-          lua_vm_fastget(rb, rc, s2v(ra), lua_table_get, tag);
-        if (tagisempty(tag))
-          Protect(lua_vm_finishget(L, rb, rc, ra, tag));
+        Protect(lua_vm_gettable(L, vRB(i), vRC(i), vRA(i)));
         vmbreak;
       }
       vmcase(OP_GETI) {
-        StkId ra = RA(i);
-        TValue *rb = vRB(i);
-        int c = GETARG_C(i);
-        lu_byte tag;
-        lua_vm_fastgeti(rb, c, s2v(ra), tag);
-        if (tagisempty(tag)) {
-          TValue key;
-          setivalue(&key, c);
-          Protect(lua_vm_finishget(L, rb, &key, ra, tag));
-        }
+        TValue key;
+        setivalue(&key, GETARG_C(i));
+        Protect(lua_vm_gettable(L, vRB(i), &key, vRA(i)));
         vmbreak;
       }
       vmcase(OP_GETFIELD) {
-        StkId ra = RA(i);
-        TValue *rb = vRB(i);
-        TValue *rc = KC(i);
-        TString *key = tsvalue(rc);  /* key must be a short string */
-        lu_byte tag;
-        lua_vm_fastget(rb, key, s2v(ra), lua_table_getshortstr, tag);
-        if (tagisempty(tag))
-          Protect(lua_vm_finishget(L, rb, rc, ra, tag));
+        Protect(lua_vm_gettable(L, vRB(i), KC(i), vRA(i)));
         vmbreak;
       }
       vmcase(OP_SETTABUP) {
-        int hres;
-        TValue *upval = cl->upvals[GETARG_A(i)]->v.p;
-        TValue *rb = KB(i);
-        TValue *rc = RKC(i);
-        TString *key = tsvalue(rb);  /* key must be a short string */
-        lua_vm_fastset(upval, key, rc, hres, lua_table_psetshortstr);
-        if (hres == HOK)
-          lua_vm_finishfastset(L, upval, rc);
-        else
-          Protect(lua_vm_finishset(L, upval, rb, rc, hres));
+        Protect(lua_vm_settable(L, cl->upvals[GETARG_A(i)]->v.p, KB(i), RKC(i)));
         vmbreak;
       }
       vmcase(OP_SETTABLE) {
-        StkId ra = RA(i);
-        int hres;
-        TValue *rb = vRB(i);  /* key (table is in 'ra') */
-        TValue *rc = RKC(i);  /* value */
-        if (ttisinteger(rb)) {  /* fast track for integers? */
-          lua_vm_fastseti(s2v(ra), ivalue(rb), rc, hres);
-        }
-        else {
-          lua_vm_fastset(s2v(ra), rb, rc, hres, lua_table_pset);
-        }
-        if (hres == HOK)
-          lua_vm_finishfastset(L, s2v(ra), rc);
-        else
-          Protect(lua_vm_finishset(L, s2v(ra), rb, rc, hres));
+        Protect(lua_vm_settable(L, vRA(i), vRB(i), RKC(i)));
         vmbreak;
       }
       vmcase(OP_SETI) {
-        StkId ra = RA(i);
-        int hres;
-        int b = GETARG_B(i);
-        TValue *rc = RKC(i);
-        lua_vm_fastseti(s2v(ra), b, rc, hres);
-        if (hres == HOK)
-          lua_vm_finishfastset(L, s2v(ra), rc);
-        else {
-          TValue key;
-          setivalue(&key, b);
-          Protect(lua_vm_finishset(L, s2v(ra), &key, rc, hres));
-        }
+        TValue key;
+        setivalue(&key, GETARG_B(i));
+        Protect(lua_vm_settable(L, vRA(i), &key, RKC(i)));
         vmbreak;
       }
       vmcase(OP_SETFIELD) {
-        StkId ra = RA(i);
-        int hres;
-        TValue *rb = KB(i);
-        TValue *rc = RKC(i);
-        TString *key = tsvalue(rb);  /* key must be a short string */
-        lua_vm_fastset(s2v(ra), key, rc, hres, lua_table_psetshortstr);
-        if (hres == HOK)
-          lua_vm_finishfastset(L, s2v(ra), rc);
-        else
-          Protect(lua_vm_finishset(L, s2v(ra), rb, rc, hres));
+        Protect(lua_vm_settable(L, vRA(i), KB(i), RKC(i)));
         vmbreak;
       }
       vmcase(OP_NEWTABLE) {
@@ -1347,14 +1127,9 @@ void lua_vm_execute (lua_State *L, CallInfo *ci) {
       }
       vmcase(OP_SELF) {
         StkId ra = RA(i);
-        lu_byte tag;
         TValue *rb = vRB(i);
-        TValue *rc = KC(i);
-        TString *key = tsvalue(rc);  /* key must be a short string */
         setobj2s(L, ra + 1, rb);
-        lua_vm_fastget(rb, key, s2v(ra), lua_table_getshortstr, tag);
-        if (tagisempty(tag))
-          Protect(lua_vm_finishget(L, rb, rc, ra, tag));
+        Protect(lua_vm_gettable(L, rb, KC(i), s2v(ra)));
         vmbreak;
       }
       vmcase(OP_ADDI) {
@@ -1409,8 +1184,9 @@ void lua_vm_execute (lua_State *L, CallInfo *ci) {
         int ic = GETARG_sC(i);
         lua_Integer ib;
         if (tointegerns(rb, &ib)) {
-          pc++; setivalue(s2v(ra), lua_vm_shiftl(ic, ib));
+          setivalue(s2v(ra), lua_vm_shiftl(ic, ib));
         }
+        else halfProtect(lua_debug_bitwiseerror(L, rb, rb));
         vmbreak;
       }
       vmcase(OP_SHRI) {
@@ -1419,8 +1195,9 @@ void lua_vm_execute (lua_State *L, CallInfo *ci) {
         int ic = GETARG_sC(i);
         lua_Integer ib;
         if (tointegerns(rb, &ib)) {
-          pc++; setivalue(s2v(ra), lua_vm_shiftl(ib, -ic));
+          setivalue(s2v(ra), lua_vm_shiftl(ib, -ic));
         }
+        else halfProtect(lua_debug_bitwiseerror(L, rb, rb));
         vmbreak;
       }
       vmcase(OP_ADD) {
@@ -1473,36 +1250,6 @@ void lua_vm_execute (lua_State *L, CallInfo *ci) {
         op_bitwise(L, lua_vm_shiftr);
         vmbreak;
       }
-      vmcase(OP_MMBIN) {
-        StkId ra = RA(i);
-        Instruction pi = *(pc - 2);  /* original arith. expression */
-        TValue *rb = vRB(i);
-        TMS tm = (TMS)GETARG_C(i);
-        StkId result = RA(pi);
-        lua_assert(OP_ADD <= GET_OPCODE(pi) && GET_OPCODE(pi) <= OP_SHR);
-        Protect(lua_tm_trybinTM(L, s2v(ra), rb, result, tm));
-        vmbreak;
-      }
-      vmcase(OP_MMBINI) {
-        StkId ra = RA(i);
-        Instruction pi = *(pc - 2);  /* original arith. expression */
-        int imm = GETARG_sB(i);
-        TMS tm = (TMS)GETARG_C(i);
-        int flip = GETARG_k(i);
-        StkId result = RA(pi);
-        Protect(lua_tm_trybiniTM(L, s2v(ra), imm, flip, result, tm));
-        vmbreak;
-      }
-      vmcase(OP_MMBINK) {
-        StkId ra = RA(i);
-        Instruction pi = *(pc - 2);  /* original arith. expression */
-        TValue *imm = KB(i);
-        TMS tm = (TMS)GETARG_C(i);
-        int flip = GETARG_k(i);
-        StkId result = RA(pi);
-        Protect(lua_tm_trybinassocTM(L, s2v(ra), imm, flip, result, tm));
-        vmbreak;
-      }
       vmcase(OP_UNM) {
         StkId ra = RA(i);
         TValue *rb = vRB(i);
@@ -1515,7 +1262,7 @@ void lua_vm_execute (lua_State *L, CallInfo *ci) {
           setfltvalue(s2v(ra), luai_numunm(L, nb));
         }
         else
-          Protect(lua_tm_trybinTM(L, rb, rb, ra, TM_UNM));
+          halfProtect(lua_debug_typeerror(L, rb, "perform arithmetic on"));
         vmbreak;
       }
       vmcase(OP_BNOT) {
@@ -1526,7 +1273,7 @@ void lua_vm_execute (lua_State *L, CallInfo *ci) {
           setivalue(s2v(ra), intop(^, ~l_castS2U(0), ib));
         }
         else
-          Protect(lua_tm_trybinTM(L, rb, rb, ra, TM_BNOT));
+          halfProtect(lua_debug_bitwiseerror(L, rb, rb));
         vmbreak;
       }
       vmcase(OP_NOT) {
@@ -1563,9 +1310,8 @@ void lua_vm_execute (lua_State *L, CallInfo *ci) {
       }
       vmcase(OP_EQ) {
         StkId ra = RA(i);
-        int cond;
         TValue *rb = vRB(i);
-        Protect(cond = lua_vm_equalobj(L, s2v(ra), rb));
+        int cond = lua_vm_equalobj(s2v(ra), rb);
         docondjump();
         vmbreak;
       }
@@ -1580,8 +1326,7 @@ void lua_vm_execute (lua_State *L, CallInfo *ci) {
       vmcase(OP_EQK) {
         StkId ra = RA(i);
         TValue *rb = KB(i);
-        /* basic types do not use '__eq'; we can use raw equality */
-        int cond = lua_vm_rawequalobj(s2v(ra), rb);
+        int cond = lua_vm_equalobj(s2v(ra), rb);
         docondjump();
         vmbreak;
       }
@@ -1599,19 +1344,19 @@ void lua_vm_execute (lua_State *L, CallInfo *ci) {
         vmbreak;
       }
       vmcase(OP_LTI) {
-        op_orderI(L, l_lti, luai_numlt, 0, TM_LT);
+        op_orderI(L, l_lti, luai_numlt, 0);
         vmbreak;
       }
       vmcase(OP_LEI) {
-        op_orderI(L, l_lei, luai_numle, 0, TM_LE);
+        op_orderI(L, l_lei, luai_numle, 0);
         vmbreak;
       }
       vmcase(OP_GTI) {
-        op_orderI(L, l_gti, luai_numgt, 1, TM_LT);
+        op_orderI(L, l_gti, luai_numgt, 1);
         vmbreak;
       }
       vmcase(OP_GEI) {
-        op_orderI(L, l_gei, luai_numge, 1, TM_LE);
+        op_orderI(L, l_gei, luai_numge, 1);
         vmbreak;
       }
       vmcase(OP_TEST) {
@@ -1798,8 +1543,6 @@ void lua_vm_execute (lua_State *L, CallInfo *ci) {
         TValue *ra = vRA(i);
         int index = globalindex(i, &pc);
         Protect(lua_table_set(L, globals, &k[index], ra));
-        invalidateTMcache(globals);
-        lua_gc_barrierback(L, obj2gco(globals), vRA(i));
         vmbreak;
       }
       vmcase(OP_EXTRAARG) {

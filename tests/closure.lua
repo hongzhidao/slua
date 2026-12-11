@@ -31,14 +31,7 @@ local function f(x)
 end
 
 local a = f(10)
-// Observe a GC cycle without holding the finalizable object alive.
-local collected = false
-setmetatable({}, {__gc = function () collected = true end})
-local garbage
-while not collected do   // repeat until GC
-  garbage = A..A..A..A  // create garbage
-  A = A+1
-end
+collectgarbage()
 assert(a[1]() == 20+A)
 assert(a[1]() == 30+A)
 assert(a[2]() == 10+A)

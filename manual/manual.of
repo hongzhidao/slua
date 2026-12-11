@@ -136,9 +136,6 @@ and @emphx{light userdata},
 which is simply a @N{C pointer} value.
 Userdata has no predefined operations in Lua,
 except assignment and identity test.
-By using @emph{metatables},
-the programmer can define operations for full userdata values
-@see{metatable}.
 Userdata values cannot be created or modified in Lua,
 only through the @N{C API}.
 This guarantees the integrity of data owned by
@@ -152,8 +149,7 @@ used by the @x{IEEE 754} standard to represent
 undefined numerical results, such as @T{0/0}.)
 Tables can be @emph{heterogeneous};
 that is, they can contain values of all types, including @nil.
-Assigning @nil stores that value. Reading an absent key also gives @nil
-unless an @idx{__index} metamethod supplies another result.
+Assigning @nil stores that value. Reading an absent key also gives @nil.
 Use @Lid{table.has} to test membership and @Lid{table.delete} to remove an entry.
 
 Tables are the sole data-structuring mechanism in Lua;
@@ -176,8 +172,7 @@ The indexing of tables follows
 the definition of raw equality in the language.
 The expressions @T{a[i]} and @T{a[j]}
 denote the same table element
-if and only if @id{i} and @id{j} are raw equal
-(that is, equal without metamethods).
+if and only if @id{i} and @id{j} are equal.
 In particular, floats with integral values
 are equal to their respective integers
 (e.g., @T{1.0 == 1}).
@@ -205,8 +200,8 @@ of a given value @seeF{type}.
 
 A variable name refers to the nearest local declaration in scope.
 If there is no such declaration, the name must already be present in the
-state's global environment when the chunk is compiled. This lookup ignores
-metamethods. Reading or assigning an unknown name is a syntax error, even
+state's global environment when the chunk is compiled.
+Reading or assigning an unknown name is a syntax error, even
 inside a function or branch that never runs. For example, @T{x = 1} updates
 an existing binding; @T{local x = 1} declares one.
 (For the purposes of this discussion,
@@ -347,281 +342,13 @@ If this loop goes on for too long,
 Lua breaks it and returns an appropriate message.
 The message handler is called only for regular runtime errors.
 It is not called for memory-allocation errors
-nor for errors while running finalizers or other message handlers.
+nor for errors while running another message handler.
 
 Lua also offers a system of @emph{warnings} @seeF{warn}.
 Unlike errors, warnings do not interfere
 in any way with program execution.
 They typically only generate a message to the user,
 although this behavior can be adapted from C @seeC{lua_setwarnf}.
-
-}
-
-@sect2{metatable| @title{Metatables and Metamethods}
-
-Every value in Lua can have a @emph{metatable}.
-This @def{metatable} is an ordinary Lua table
-that defines the behavior of the original value
-under certain events.
-You can change several aspects of the behavior
-of a value by setting specific fields in its metatable.
-For instance, when a non-numeric value is the operand of an addition,
-Lua checks for a function in the field @idx{__add} of the value's metatable.
-If it finds one,
-Lua calls this function to perform the addition.
-
-The key for each event in a metatable is a string
-with the event name prefixed by two underscores;
-the corresponding value is called a @def{metavalue}.
-For most events, the metavalue must be a function,
-which is then called a @def{metamethod}.
-In the previous example, the key is the string @St{__add}
-and the metamethod is the function that performs the addition.
-Unless stated otherwise,
-a metamethod can in fact be any @x{callable value},
-which is either a function or a value with a @idx{__call} metamethod.
-
-You can query the metatable of any value
-using the @Lid{getmetatable} function.
-Lua queries metamethods in metatables using a raw access @seeF{rawget}.
-A metavalue of @nil means there is no metamethod for that event,
-even if its key is present in the metatable.
-
-You can replace the metatable of tables
-using the @Lid{setmetatable} function.
-Lua code cannot change the metatable of other types.
-
-Tables and full userdata have individual metatables,
-although multiple tables and userdata can share their metatables.
-Values of all other types share one single metatable per type;
-that is, there is a single metatable for all numbers,
-one for all strings, etc.
-By default, a value has no metatable.
-
-A detailed list of operations controlled by metatables is given next.
-Each event is identified by its corresponding key.
-By convention, all metatable keys used by Lua are composed by
-two underscores followed by lowercase Latin letters.
-
-@description{
-
-@item{@idx{__add}|
-the addition (@T{+}) operation.
-If any operand for an addition is not a number,
-Lua will try to call a metamethod.
-It starts by checking the first operand (even if it is a number);
-if that operand does not define a metamethod for @idx{__add},
-then Lua will check the second operand.
-If Lua can find a metamethod,
-it calls the metamethod with the two operands as arguments,
-and the result of the call
-(adjusted to one value)
-is the result of the operation.
-Otherwise, if no metamethod is found,
-Lua raises an error.
-}
-
-@item{@idx{__sub}|
-the subtraction (@T{-}) operation.
-Behavior similar to the addition operation.
-}
-
-@item{@idx{__mul}|
-the multiplication (@T{*}) operation.
-Behavior similar to the addition operation.
-}
-
-@item{@idx{__div}|
-the division (@T{/}) operation.
-Behavior similar to the addition operation.
-}
-
-@item{@idx{__mod}|
-the modulo (@T{%}) operation.
-Behavior similar to the addition operation.
-}
-
-@item{@idx{__pow}|
-the exponentiation (@T{^}) operation.
-Behavior similar to the addition operation.
-}
-
-@item{@idx{__unm}|
-the negation (unary @T{-}) operation.
-Behavior similar to the addition operation.
-}
-
-@item{@idx{__idiv}|
-the floor division (@T{\}) operation.
-Behavior similar to the addition operation.
-}
-
-@item{@idx{__band}|
-the bitwise AND (@T{&}) operation.
-Behavior similar to the addition operation,
-except that Lua will try a metamethod
-if any operand is neither an integer
-nor a float coercible to an integer @see{coercion}.
-}
-
-@item{@idx{__bor}|
-the bitwise OR (@T{|}) operation.
-Behavior similar to the bitwise AND operation.
-}
-
-@item{@idx{__bxor}|
-the bitwise exclusive OR (binary @T{~}) operation.
-Behavior similar to the bitwise AND operation.
-}
-
-@item{@idx{__bnot}|
-the bitwise NOT (unary @T{~}) operation.
-Behavior similar to the bitwise AND operation.
-}
-
-@item{@idx{__shl}|
-the bitwise left shift (@T{<<}) operation.
-Behavior similar to the bitwise AND operation.
-}
-
-@item{@idx{__shr}|
-the bitwise right shift (@T{>>}) operation.
-Behavior similar to the bitwise AND operation.
-}
-
-@item{@idx{__concat}|
-the concatenation (@T{..}) operation.
-Behavior similar to the addition operation,
-except that Lua will try a metamethod
-if any operand is neither a string nor a number
-(which is always coercible to a string).
-}
-
-@item{@idx{__len}|
-the length (@T{#}) operation.
-If the object is not a string,
-Lua will try its metamethod.
-If there is a metamethod,
-Lua calls it with the object as argument,
-and the result of the call
-(always adjusted to one value)
-is the result of the operation.
-If there is no metamethod but the object is a table,
-then Lua uses the table length operation @see{len-op}.
-Otherwise, Lua raises an error.
-}
-
-@item{@idx{__eq}|
-the equal (@T{==}) operation.
-Behavior similar to the addition operation,
-except that Lua will try a metamethod only when the values
-being compared are either both tables or both full userdata
-and they are not primitively equal.
-The result of the call is always converted to a boolean.
-}
-
-@item{@idx{__lt}|
-the less than (@T{<}) operation.
-Behavior similar to the addition operation,
-except that Lua will try a metamethod only when the values
-being compared are neither both numbers nor both strings.
-Moreover, the result of the call is always converted to a boolean.
-}
-
-@item{@idx{__le}|
-the less equal (@T{<=}) operation.
-Behavior similar to the less than operation.
-}
-
-@item{@idx{__index}|
-The indexing access operation @T{table[key]}.
-This event happens when @id{table} is not a table or
-when @id{key} is not present in @id{table}.
-The metavalue is looked up in the metatable of @id{table}.
-
-The metavalue for this event can be either a function, a table,
-or any value with an @idx{__index} metavalue.
-If it is a function,
-it is called with @id{table} and @id{key} as arguments,
-and the result of the call
-(adjusted to one value)
-is the result of the operation.
-Otherwise,
-the final result is the result of indexing this metavalue with @id{key}.
-This indexing is regular, not raw,
-and therefore can trigger another @idx{__index} metavalue.
-}
-
-@item{@idx{__newindex}|
-The indexing assignment @T{table[key] = value}.
-Like the index event,
-this event happens when @id{table} is not a table or
-when @id{key} is not present in @id{table}.
-The metavalue is looked up in the metatable of @id{table}.
-
-Like with indexing,
-the metavalue for this event can be either a function, a table,
-or any value with an @idx{__newindex} metavalue.
-If it is a function,
-it is called with @id{table}, @id{key}, and @id{value} as arguments.
-Otherwise,
-Lua repeats the indexing assignment over this metavalue
-with the same key and value.
-This assignment is regular, not raw,
-and therefore can trigger another @idx{__newindex} metavalue.
-
-Whenever a @idx{__newindex} metavalue is invoked,
-Lua does not perform the primitive assignment.
-If needed,
-the metamethod itself can call @Lid{rawset}
-to do the assignment.
-}
-
-@item{@idx{__call}|
-The call operation @T{func(args)}.
-This event happens when Lua tries to call a non-function value
-(that is, @id{func} is not a function).
-The metamethod is looked up in @id{func}.
-If present,
-Lua calls the metamethod instead of the original (non-function) value,
-adding @id{func} as the first argument,
-followed by the arguments of the original call (@id{args}).
-All results of the call
-are the results of the operation.
-This is the only metamethod that allows multiple results.
-}
-
-}
-
-In addition to the previous list,
-the interpreter also respects the following keys in metatables:
-@idx{__gc} @see{finalizers}
-and @idx{__name}.
-(The entry @idx{__name},
-when it contains a string,
-may be used by @Lid{tostring} and in error messages.)
-
-For the unary operators (negation, length, and bitwise NOT),
-the metamethod is computed and called with a dummy second operand,
-equal to the first one.
-This extra operand is only to simplify Lua's internals
-(by making these operators behave like a binary operation)
-and may be removed in future versions.
-For most uses this extra operand is irrelevant.
-
-Because metatables are regular tables,
-they can contain arbitrary fields,
-not only the event names defined above.
-Some functions in the standard library
-(e.g., @Lid{tostring})
-use other fields in metatables for their own purposes.
-
-It is good practice to add all needed metamethods to a table
-before setting it as a metatable of some object.
-In particular, the @idx{__gc} metamethod works only when this order
-is followed @see{finalizers}.
-It is also good practice to set the metatable of an object
-right after its creation.
 
 }
 
@@ -641,8 +368,6 @@ strings, tables, userdata, functions, internal structures, etc.
 An object is considered @def{dead}
 as soon as the collector can be sure the object
 will not be accessed again in the normal execution of the program.
-(@Q{Normal execution} here excludes finalizers,
-which resurrect dead objects @see{finalizers}.)
 Note that the time when the collector can be sure that an object
 is dead may not coincide with the programmer's expectations.
 The only guarantees are that Lua will not collect an object
@@ -656,9 +381,8 @@ Because Lua has no knowledge about @N{C code},
 it never collects objects accessible through the stack, the registry
 @see{registry}, or the global environment @see{globalenv}.
 
-A reachable table keeps its metatable and all its keys and values alive.
-This includes keys whose value is @nil. A field named @id{__mode}
-in the metatable does not change this behavior.
+A reachable table keeps all its keys and values alive,
+including keys whose value is @nil.
 
 The garbage collector (GC) in Lua can work in two modes:
 incremental and generational.
@@ -765,79 +489,6 @@ of the bytes allocated during the last cycle.
 In particular, for a multiplier of 0,
 the collector will immediately shift back to minor collections
 after doing one major collection.
-
-}
-
-@sect3{finalizers| @title{Garbage-Collection Metamethods}
-
-You can set garbage-collector metamethods for tables
-and, using the @N{C API},
-for full userdata @see{metatable}.
-These metamethods, called @def{finalizers},
-are called when the garbage collector detects that the
-corresponding table or userdata is dead.
-Finalizers allow you to coordinate Lua's garbage collection
-with external resource management such as closing files,
-network or database connections,
-or freeing your own memory.
-
-For an object (table or userdata) to be finalized when collected,
-you must @emph{mark} it for finalization.
-@index{mark (for finalization)}
-You mark an object for finalization when you set its metatable
-and the metatable has a @idx{__gc} metamethod.
-Note that if you set a metatable without a @idx{__gc} field
-and later create that field in the metatable,
-the object will not be marked for finalization.
-
-When a marked object becomes dead,
-it is not collected immediately by the garbage collector.
-Instead, Lua puts it in a list.
-After the collection,
-Lua goes through that list.
-For each object in the list,
-it checks the object's @idx{__gc} metamethod:
-If it is present,
-Lua calls it with the object as its single argument.
-
-At the end of each garbage-collection cycle,
-the finalizers are called in
-the reverse order that the objects were marked for finalization,
-among those collected in that cycle;
-that is, the first finalizer to be called is the one associated
-with the object marked last in the program.
-The execution of each finalizer may occur at any point during
-the execution of the regular code.
-
-Because the object being collected must still be used by the finalizer,
-that object (and other objects accessible only through it)
-must be @emph{resurrected} by Lua.@index{resurrection}
-Usually, this resurrection is transient,
-and the object memory is freed in the next garbage-collection cycle.
-However, if the finalizer stores the object in some global place
-(e.g., a global variable),
-then the resurrection is permanent.
-Moreover, if the finalizer marks a finalizing object for finalization again,
-its finalizer will be called again in the next cycle where the
-object is dead.
-In any case,
-the object memory is freed only in a GC cycle where
-the object is dead and not marked for finalization.
-
-When you close a state @seeF{lua_close},
-Lua calls the finalizers of all objects marked for finalization,
-following the reverse order that they were marked.
-If any finalizer marks objects for collection during that phase,
-these marks have no effect.
-
-Finalizers cannot yield nor run the garbage collector.
-Because they can run in unpredictable times,
-it is good practice to restrict each finalizer
-to the minimum necessary to properly release
-its associated resource.
-
-Any error while running a finalizer generates a warning;
-the error is not propagated.
 
 }
 
@@ -1063,8 +714,6 @@ Square brackets are used to index a table:
 @Produc{
 @producname{var}@producbody{prefixexp @bnfter{[} exp @bnfter{]}}
 }
-The meaning of accesses to table fields can be changed via metatables
-@see{metatable}.
 
 The syntax @id{var.Name} is just syntactic sugar for
 @T{var["Name"]}:
@@ -1208,14 +857,13 @@ cyclically permutes the values of @id{x}, @id{y}, and @id{z}.
 
 Note that this guarantee covers only accesses
 syntactically inside the assignment statement.
-If a function or a metamethod called during the assignment
+If a function called during the assignment
 changes the value of a variable,
 Lua gives no guarantees about the order of that access.
 
 An assignment to a global name @T{x = val} writes the key @St{x}
 in the state's global environment
-@see{globalenv}. Assignments to table fields can invoke metamethods
-@see{metatable}.
+@see{globalenv}.
 
 }
 
@@ -1583,9 +1231,6 @@ Functions created at different times but with no detectable differences
 may be classified as equal or not
 (depending on internal caching details).
 
-You can change the way that Lua compares tables and userdata
-by using the @idx{__eq} metamethod @see{metatable}.
-
 Equality comparisons do not convert strings to numbers
 or vice versa.
 Thus, @T{"0"==0} evaluates to @false,
@@ -1600,8 +1245,7 @@ then they are compared according to their mathematical values,
 regardless of their subtypes.
 Otherwise, if both arguments are strings,
 then their values are compared according to the current locale.
-Otherwise, Lua tries to call the @idx{__lt} or the @idx{__le}
-metamethod @see{metatable}.
+Other operand types raise an error.
 A comparison @T{a > b} is translated to @T{b < a}
 and @T{a >= b} is translated to @T{b <= a}.
 
@@ -1648,7 +1292,7 @@ denoted by two dots (@Char{..}).
 If both operands are strings or numbers,
 then the numbers are converted to strings
 in a non-specified format @see{coercion}.
-Otherwise, the @idx{__concat} metamethod is called @see{metatable}.
+Other operand types raise an error.
 
 }
 
@@ -1703,8 +1347,7 @@ The computation of the length of a table
 has a guaranteed worst time of @M{O(log n)},
 where @M{n} is the largest integer key in the table.
 
-A program can modify the behavior of the length operator for
-any value but strings through the @idx{__len} metamethod @see{metatable}.
+Applying the length operator to any other type raises an error.
 
 }
 
@@ -1797,11 +1440,7 @@ first @bnfNter{prefixexp} and @bnfNter{args} are evaluated.
 If the value of @bnfNter{prefixexp} has type @emph{function},
 then this function is called
 with the given arguments.
-Otherwise, if present,
-the @bnfNter{prefixexp} @idx{__call} metamethod is called:
-its first argument is the value of @bnfNter{prefixexp},
-followed by the original call arguments
-@see{metatable}.
+Calling a value of any other type raises an error.
 
 The form
 @Produc{
@@ -2530,7 +2169,6 @@ tells whether the function may raise errors:
 @Char{m} means the function may raise only out-of-memory errors;
 @Char{v} means the function may raise the errors explained in the text;
 @Char{e} means the function can run arbitrary Lua code,
-either directly or through metamethods,
 and therefore may raise any errors.
 
 
@@ -2607,15 +2245,14 @@ that @T{free(NULL)} has no effect and that
 }
 
 @APIEntry{void lua_arith (lua_State *L, int op);|
-@apii{2|1,1,e}
+@apii{2|1,1,v}
 
 Performs an arithmetic or bitwise operation over the two values
 (or one, in the case of negations)
 at the top of the stack,
 with the value on the top being the second operand,
 pops these values, and pushes the result of the operation.
-The function follows the semantics of the corresponding Lua operator
-(that is, it may call metamethods).
+The function follows the semantics of the corresponding Lua operator.
 
 The value of @id{op} must be one of the following constants:
 @description{
@@ -2650,11 +2287,6 @@ Sets a new panic function and returns the old one @see{C-error}.
 @apii{nargs+1,nresults,e}
 
 Calls a function.
-Like regular Lua calls,
-@id{lua_call} respects the @idx{__call} metamethod.
-So, here the word @Q{function}
-means any callable value.
-
 To do a call you must use the following protocol:
 first, the function to be called is pushed onto the stack;
 then, the arguments to the call are pushed
@@ -2785,7 +2417,6 @@ it is left unchanged.
 @apii{0,0,-}
 
 Releases all objects in the given Lua state
-(calling the corresponding garbage-collection metamethods, if any),
 and frees all dynamic memory used by this state.
 
 On several platforms, you may not need to call this function,
@@ -2797,13 +2428,12 @@ will probably need to close states as soon as they are not needed.
 }
 
 @APIEntry{int lua_compare (lua_State *L, int index1, int index2, int op);|
-@apii{0,0,e}
+@apii{0,0,v}
 
 Compares two Lua values.
 Returns 1 if the value at index @id{index1} satisfies @id{op}
 when compared with the value at index @id{index2},
-following the semantics of the corresponding Lua operator
-(that is, it may call metamethods).
+following the semantics of the corresponding Lua operator.
 Otherwise @N{returns 0}.
 Also @N{returns 0} if any of the indices is not valid.
 
@@ -2819,7 +2449,7 @@ The value of @id{op} must be one of the following constants:
 }
 
 @APIEntry{void lua_concat (lua_State *L, int n);|
-@apii{n,1,e}
+@apii{n,1,v}
 
 Concatenates the @id{n} values at the top of the stack,
 pops them, and leaves the result on the top.
@@ -2937,8 +2567,6 @@ The argument @id{param} must have one of the following values:
 For more details about these options,
 see @Lid{collectgarbage}.
 
-This function should not be called by a finalizer.
-
 }
 
 @APIEntry{lua_Alloc lua_getallocf (lua_State *L, void **ud);|
@@ -2951,12 +2579,10 @@ opaque pointer given when the memory-allocator function was set.
 }
 
 @APIEntry{int lua_getfield (lua_State *L, int index, const char *k);|
-@apii{0,1,e}
+@apii{0,1,v}
 
 Pushes onto the stack the value @T{t[k]},
 where @id{t} is the value at the given index.
-As in Lua, this function may trigger a metamethod
-for the @Q{index} event @see{metatable}.
 
 Returns the type of the pushed value.
 
@@ -2977,38 +2603,25 @@ but you can recompile Lua with a different size for this area.
 }
 
 @APIEntry{int lua_getglobal (lua_State *L, const char *name);|
-@apii{0,1,e}
+@apii{0,1,m}
 
 Pushes onto the stack the value of the field @id{name} in the global table.
-This can invoke the @Q{index} metamethod.
 Returns the type of that value.
 
 }
 
 @APIEntry{int lua_geti (lua_State *L, int index, lua_Integer i);|
-@apii{0,1,e}
+@apii{0,1,v}
 
 Pushes onto the stack the value @T{t[i]},
 where @id{t} is the value at the given index.
-As in Lua, this function may trigger a metamethod
-for the @Q{index} event @see{metatable}.
 
 Returns the type of the pushed value.
 
 }
 
-@APIEntry{int lua_getmetatable (lua_State *L, int index);|
-@apii{0,0|1,-}
-
-If the value at the given index has a metatable,
-the function pushes that metatable onto the stack and @N{returns 1}.
-Otherwise,
-the function @N{returns 0} and pushes nothing on the stack.
-
-}
-
 @APIEntry{int lua_gettable (lua_State *L, int index);|
-@apii{1,1,e}
+@apii{1,1,v}
 
 Pushes onto the stack the value @T{t[k]},
 where @id{t} is the value at the given index
@@ -3016,8 +2629,6 @@ and @id{k} is the value on the top of the stack.
 
 This function pops the key from the stack,
 pushing the resulting value in its place.
-As in Lua, this function may trigger a metamethod
-for the @Q{index} event @see{metatable}.
 
 Returns the type of the pushed value.
 
@@ -3198,11 +2809,10 @@ Type for continuation functions @see{continuations}.
 }
 
 @APIEntry{void lua_len (lua_State *L, int index);|
-@apii{0,1,e}
+@apii{0,1,v}
 
 Returns the length of the value at the given index.
-It is equivalent to the @Char{#} operator in Lua @see{len-op} and
-may trigger a metamethod for the @Q{length} event @see{metatable}.
+It is equivalent to the @Char{#} operator in Lua @see{len-op}.
 The result is pushed on the stack.
 
 }
@@ -3282,8 +2892,6 @@ alignment requirements.)
 The function returns the address of the block of memory.
 Lua ensures that this address is valid as long as
 the corresponding userdata is alive @see{GC}.
-Moreover, if the userdata is marked for finalization @see{finalizers},
-its address is valid at least until the call to its finalizer.
 
 }
 
@@ -3366,7 +2974,7 @@ or zero if the value at @id{idx} is not a number.
 @APIEntry{int lua_pcall (lua_State *L, int nargs, int nresults, int msgh);|
 @apii{nargs + 1,nresults|1,-}
 
-Calls a function (or a callable object) in protected mode.
+Calls a function in protected mode.
 
 Both @id{nargs} and @id{nresults} have the same meaning as
 in @Lid{lua_call}.
@@ -3553,7 +3161,7 @@ Pushes a light userdata onto the stack.
 Userdata represent @N{C values} in Lua.
 A @def{light userdata} represents a pointer, a @T{void*}.
 It is a value (like a number):
-you do not create it, it has no individual metatable,
+you do not create it,
 and it is not collected (as it was never created).
 A light userdata is equal to @Q{any}
 light userdata with the same @N{C address}.
@@ -3643,8 +3251,7 @@ and returns @id{NULL}.
 @apii{0,0,-}
 
 Returns 1 if the two values in indices @id{index1} and
-@id{index2} are primitively equal
-(that is, equal without calling the @idx{__eq} metamethod).
+@id{index2} are equal.
 Otherwise @N{returns 0}.
 Also @N{returns 0} if any of the indices are not valid.
 
@@ -3653,8 +3260,7 @@ Also @N{returns 0} if any of the indices are not valid.
 @APIEntry{int lua_rawget (lua_State *L, int index);|
 @apii{1,1,-}
 
-Similar to @Lid{lua_gettable}, but does a raw access
-(i.e., without metamethods).
+Reads an entry as in @Lid{lua_gettable}.
 The value at @id{index} must be a table.
 
 }
@@ -3662,16 +3268,14 @@ The value at @id{index} must be a table.
 @APIEntry{int lua_rawhas (lua_State *L, int index);|
 @apii{1,0,-}
 
-Pops a key and returns whether it is present in the table at @id{index},
-without invoking metamethods.
+Pops a key and returns whether it is present in the table at @id{index}.
 
 }
 
 @APIEntry{int lua_rawdelete (lua_State *L, int index);|
 @apii{1,0,-}
 
-Pops a key and removes its entry from the table at @id{index},
-without invoking metamethods. Returns whether there was an entry to remove.
+Pops a key and removes its entry from the table at @id{index}. Returns whether there was an entry to remove.
 
 }
 
@@ -3680,8 +3284,6 @@ without invoking metamethods. Returns whether there was an entry to remove.
 
 Pushes onto the stack the value @T{t[n]},
 where @id{t} is the table at the given index.
-The access is raw,
-that is, it does not use the @idx{__index} metavalue.
 
 Returns the type of the pushed value.
 
@@ -3693,8 +3295,6 @@ Returns the type of the pushed value.
 Pushes onto the stack the value @T{t[k]},
 where @id{t} is the table at the given index and
 @id{k} is the pointer @id{p} represented as a light userdata.
-The access is raw;
-that is, it does not use the @idx{__index} metavalue.
 
 Returns the type of the pushed value.
 
@@ -3705,8 +3305,7 @@ Returns the type of the pushed value.
 
 Returns the raw @Q{length} of the value at the given index:
 for strings, this is the string length;
-for tables, this is the result of the length operator (@Char{#})
-with no metamethods;
+for tables, this is the result of the length operator (@Char{#});
 for userdata, this is the size of the block of memory allocated
 for the userdata.
 For other values, this call @N{returns 0}.
@@ -3716,8 +3315,7 @@ For other values, this call @N{returns 0}.
 @APIEntry{void lua_rawset (lua_State *L, int index);|
 @apii{2,0,m}
 
-Similar to @Lid{lua_settable}, but does a raw assignment
-(i.e., without metamethods).
+Writes an entry as in @Lid{lua_settable}.
 The value at @id{index} must be a table.
 
 }
@@ -3730,8 +3328,6 @@ where @id{t} is the table at the given index
 and @id{v} is the value on the top of the stack.
 
 This function pops the value from the stack.
-The assignment is raw,
-that is, it does not use the @idx{__newindex} metavalue.
 
 }
 
@@ -3744,14 +3340,12 @@ where @id{t} is the table at the given index,
 and @id{v} is the value on the top of the stack.
 
 This function pops the value from the stack.
-The assignment is raw,
-that is, it does not use the @idx{__newindex} metavalue.
 
 }
 
 
 @APIEntry{void lua_register (lua_State *L, const char *name, lua_CFunction f);|
-@apii{0,0,e}
+@apii{0,0,v}
 
 Sets the @N{C function} @id{f} as the new value of global @id{name}.
 It is defined as a macro:
@@ -3848,37 +3442,33 @@ with user data @id{ud}.
 }
 
 @APIEntry{void lua_setfield (lua_State *L, int index, const char *k);|
-@apii{1,0,e}
+@apii{1,0,v}
 
 Does the equivalent of @T{t[k] = v},
 where @id{t} is the value at the given index
 and @id{v} is the value on the top of the stack.
 
 This function pops the value from the stack.
-As in Lua, this function may trigger a metamethod
-for the @Q{newindex} event @see{metatable}.
 
 }
 
 @APIEntry{void lua_setglobal (lua_State *L, const char *name);|
-@apii{1,0,e}
+@apii{1,0,v}
 
 Pops a value from the stack and sets the field @id{name} in the global
 table. This can register or update a binding even when the value is @nil
-@see{globalenv}. It can invoke the @Q{newindex} metamethod.
+@see{globalenv}.
 
 }
 
 @APIEntry{void lua_seti (lua_State *L, int index, lua_Integer n);|
-@apii{1,0,e}
+@apii{1,0,v}
 
 Does the equivalent to @T{t[n] = v},
 where @id{t} is the value at the given index
 and @id{v} is the value on the top of the stack.
 
 This function pops the value from the stack.
-As in Lua, this function may trigger a metamethod
-for the @Q{newindex} event @see{metatable}.
 
 }
 
@@ -3904,20 +3494,8 @@ Returns 0 if the userdata does not have that value.
 
 }
 
-@APIEntry{int lua_setmetatable (lua_State *L, int index);|
-@apii{1,0,-}
-
-Pops a table or @nil from the stack and
-sets that value as the new metatable for the value at the given index.
-(@nil means no metatable.)
-
-(For historical reasons, this function returns an @id{int},
-which now is always 1.)
-
-}
-
 @APIEntry{void lua_settable (lua_State *L, int index);|
-@apii{2,0,e}
+@apii{2,0,v}
 
 Does the equivalent to @T{t[k] = v},
 where @id{t} is the value at the given index,
@@ -3925,8 +3503,6 @@ where @id{t} is the value at the given index,
 and @id{k} is the value just below the top.
 
 This function pops both the key and the value from the stack.
-As in Lua, this function may trigger a metamethod
-for the @Q{newindex} event @see{metatable}.
 
 }
 
@@ -4262,7 +3838,6 @@ typedef struct lua_Debug {
   unsigned char nups;         /* (u) number of upvalues */
   unsigned char nparams;      /* (u) number of parameters */
   char isvararg;              /* (u) */
-  unsigned char extraargs;    /* (t) number of extra arguments */
   char istailcall;            /* (t) */
   int ftransfer;              /* (r) always zero */
   int ntransfer;              /* (r) always zero */
@@ -4351,14 +3926,6 @@ true if this function invocation was called by a tail call.
 In this case, the caller of this level is not in the stack.
 }
 
-@item{@id{extraargs}|
-The number of extra arguments added by the call
-to functions called through @idx{__call} metamethods.
-(Each @idx{__call} metavalue adds a single extra argument,
-the object being called,
-but there may be a chain of @idx{__call} metavalues.)
-}
-
 @item{@id{nups}|
 the number of upvalues of the function.
 }
@@ -4429,7 +3996,7 @@ fills in the fields @id{source}, @id{srclen}, @id{short_src},
 @id{linedefined}, @id{lastlinedefined}, and @id{what};
 }
 
-@item{@Char{t}| fills in the fields @id{istailcall} and @id{extraargs};
+@item{@Char{t}| fills in the field @id{istailcall};
 }
 
 @item{@Char{u}| fills in the fields
@@ -4833,21 +4400,6 @@ The buffer must have at least that many bytes.
 
 }
 
-@APIEntry{int luaL_callmeta (lua_State *L, int obj, const char *e);|
-@apii{0,0|1,e}
-
-Calls a metamethod.
-
-If the object at index @id{obj} has a metatable and this
-metatable has a field @id{e},
-this function calls this field passing the object as its only argument.
-In this case this function returns true and pushes onto the
-stack the value returned by the call.
-If there is no metatable or no metamethod,
-this function returns false without pushing any value on the stack.
-
-}
-
 @APIEntry{void luaL_checkany (lua_State *L, int arg);|
 @apii{0,0,v}
 
@@ -4939,15 +4491,6 @@ See @Lid{lua_type} for the encoding of types for @id{t}.
 
 }
 
-@APIEntry{void *luaL_checkudata (lua_State *L, int arg, const char *tname);|
-@apii{0,0,v}
-
-Checks whether the function argument @id{arg} is a userdata
-of the type @id{tname} @seeC{luaL_newmetatable} and
-returns the userdata's memory-block address @seeC{lua_touserdata}.
-
-}
-
 @APIEntry{void luaL_checkversion (lua_State *L);|
 @apii{0,0,v}
 
@@ -5024,29 +4567,8 @@ if it is not @id{NULL}), and the value of @id{errno}.
 
 }
 
-@APIEntry{int luaL_getmetafield (lua_State *L, int obj, const char *e);|
-@apii{0,0|1,m}
-
-Pushes onto the stack the field @id{e} from the metatable
-of the object at index @id{obj} and returns the type of the pushed value.
-If the object does not have a metatable,
-or if the metatable does not have this field,
-pushes nothing and returns @id{LUA_TNIL}.
-
-}
-
-@APIEntry{int luaL_getmetatable (lua_State *L, const char *tname);|
-@apii{0,1,m}
-
-Pushes onto the stack the metatable associated with the name @id{tname}
-in the registry @seeC{luaL_newmetatable},
-or @nil if there is no metatable associated with that name.
-Returns the type of the pushed value.
-
-}
-
 @APIEntry{int luaL_getsubtable (lua_State *L, int idx, const char *fname);|
-@apii{0,1,e}
+@apii{0,1,v}
 
 Ensures that the value @T{t[fname]},
 where @id{t} is the value at stack index @id{idx},
@@ -5079,13 +4601,12 @@ Pushes the resulting string on the stack and returns it.
 }
 
 @APIEntry{lua_Integer luaL_len (lua_State *L, int index);|
-@apii{0,0,e}
+@apii{0,0,v}
 
 Returns the @Q{length} of the value at the given index
 as a number;
 it is equivalent to the @Char{#} operator in Lua @see{len-op}.
-Raises an error if the result of the operation is not an integer.
-(This case can only happen through metamethods.)
+Raises an error for a value without a length.
 
 }
 
@@ -5200,31 +4721,6 @@ It is intended to be used in conjunction with @Lid{luaL_setfuncs}
 It is implemented as a macro.
 The array @id{l} must be the actual array,
 not a pointer to it.
-
-}
-
-@APIEntry{int luaL_newmetatable (lua_State *L, const char *tname);|
-@apii{0,1,m}
-
-If the registry already provides a value other than @nil for @id{tname},
-returns 0.
-Otherwise,
-creates a new table to be used as a metatable for userdata,
-adds to this new table the pair @T{__name = tname},
-adds to the registry the pair @T{[tname] = new table},
-and returns 1.
-
-In both cases,
-the function pushes onto the stack the final value associated
-with @id{tname} in the registry.
-
-Usage note: Beware the use of the return value of this function
-to conditionally initialize the new metatable
-(e.g., by adding metamethods to it).
-If the initialization raises an error,
-the metatable will not be properly initialized,
-but a subsequent execution of that code will detect that the
-metatable already exists and then skip the initialization.
 
 }
 
@@ -5441,15 +4937,6 @@ which is filled with @false.
 
 }
 
-@APIEntry{void luaL_setmetatable (lua_State *L, const char *tname);|
-@apii{0,0,-}
-
-Sets the metatable of the object on the top of the stack
-as the metatable associated with name @id{tname}
-in the registry @seeC{luaL_newmetatable}.
-
-}
-
 @APIEntry{
 void *luaL_alloc (void *ud, void *ptr, size_t osize, size_t nsize);|
 
@@ -5459,17 +4946,8 @@ built on top of the C functions @id{realloc} and @id{free}.
 }
 
 
-@APIEntry{void *luaL_testudata (lua_State *L, int arg, const char *tname);|
-@apii{0,0,m}
-
-This function works like @Lid{luaL_checkudata},
-except that, when the test fails,
-it returns @id{NULL} instead of raising an error.
-
-}
-
 @APIEntry{const char *luaL_tolstring (lua_State *L, int idx, size_t *len);|
-@apii{0,1,e}
+@apii{0,1,m}
 
 Converts any Lua value at the given index to a @N{C string}
 in a reasonable format.
@@ -5477,11 +4955,6 @@ The resulting string is pushed onto the stack and also
 returned by the function @see{constchar}.
 If @id{len} is not @id{NULL},
 the function also sets @T{*len} with the string length.
-
-If the value has a metatable with a @idx{__tostring} field,
-then @id{luaL_tolstring} calls the corresponding metamethod
-with the value as argument,
-and uses the result of the call as its result.
 
 }
 
@@ -5561,7 +5034,7 @@ This function is used to build a prefix for error messages.
 The standard Lua libraries provide useful functions
 that are implemented @N{in C} through the @N{C API}.
 Some of these functions provide essential services to the language
-(e.g., @Lid{type} and @Lid{getmetatable});
+(e.g., @Lid{type} and @Lid{error});
 others provide access to outside services (e.g., I/O);
 and others could be implemented in Lua itself,
 but that for different reasons
@@ -5733,8 +5206,6 @@ exactly the last value set.
 See @See{GC} for more details about garbage collection
 and some of these options.
 
-This function should not be called by a finalizer.
-
 }
 
 @LibEntry{error (message [, level])|
@@ -5753,16 +5224,6 @@ to the message.
 
 }
 
-@LibEntry{getmetatable (object)|
-
-If @id{object} does not have a metatable, returns @nil.
-Otherwise,
-if the object's metatable has a @idx{__metatable} field,
-returns the associated value.
-Otherwise, returns the metatable of the given object.
-
-}
-
 @LibEntry{ipairs (t)|
 
 Returns three values (an iterator function, the value @id{t}, and 0)
@@ -5772,9 +5233,7 @@ for i,v in ipairs(t) do @rep{body} end
 }
 will iterate over the key@En{}value pairs
 (@T{1,t[1]}), (@T{2,t[2]}), @ldots,
-up to the first absent index. A stored @nil does not stop iteration,
-including when the entry is found in a table through @idx{__index}.
-An @idx{__index} function returning @nil ends the iteration.
+up to the first absent index. A stored @nil does not stop iteration.
 
 }
 
@@ -5809,12 +5268,7 @@ You may also delete existing fields with @Lid{table.delete}.
 
 @LibEntry{pairs (t)|
 
-If @id{t} has a metamethod @idx{__pairs},
-calls it with @id{t} as argument and returns the first four
-results from the call.
-
-Otherwise,
-returns the @Lid{next} function, the table @id{t}, plus two @nil values,
+Returns the @Lid{next} function, the table @id{t}, plus two @nil values,
 so that the construction
 @verbatim{
 for k,v in pairs(t) do @rep{body} end
@@ -5855,15 +5309,13 @@ To format a value before printing it, use @Lid{string.format}.
 }
 
 @LibEntry{rawequal (v1, v2)|
-Checks whether @id{v1} is equal to @id{v2},
-without invoking the @idx{__eq} metamethod.
+Checks whether @id{v1} is equal to @id{v2}.
 Returns a boolean.
 
 }
 
 @LibEntry{rawget (table, index)|
-Gets the real value of @T{table[index]},
-without using the @idx{__index} metavalue.
+Gets the real value of @T{table[index]}.
 @id{table} must be a table;
 @id{index} may be any value.
 
@@ -5871,15 +5323,13 @@ without using the @idx{__index} metavalue.
 
 @LibEntry{rawlen (v)|
 Returns the length of the object @id{v},
-which must be a table or a string,
-without invoking the @idx{__len} metamethod.
+which must be a table or a string.
 Returns an integer.
 
 }
 
 @LibEntry{rawset (table, index, value)|
-Sets the real value of @T{table[index]} to @id{value},
-without using the @idx{__newindex} metavalue.
+Sets the real value of @T{table[index]} to @id{value}.
 @id{table} must be a table,
 @id{index} any value different from @nil and @x{NaN},
 and @id{value} any Lua value.
@@ -5895,18 +5345,6 @@ returns all arguments after argument number @id{index};
 a negative number indexes from the end (@num{-1} is the last argument).
 Otherwise, @id{index} must be the string @T{"#"},
 and @id{select} returns the total number of extra arguments it received.
-
-}
-
-@LibEntry{setmetatable (table, metatable)|
-
-Sets the metatable for the given table.
-If @id{metatable} is @nil,
-removes the metatable of the given table.
-If the original metatable has a @idx{__metatable} field,
-raises an error.
-
-This function returns @id{table}.
 
 }
 
@@ -5939,14 +5377,6 @@ the function returns @fail.
 
 Receives a value of any type and
 converts it to a string in a human-readable format.
-
-If the metatable of @id{v} has a @idx{__tostring} field,
-then @id{tostring} calls the corresponding value
-with @id{v} as argument,
-and uses the result of the call as its result.
-Otherwise, if the metatable of @id{v} has a @idx{__name} field
-with a string value,
-@id{tostring} may use that string in its final result.
 
 For complete control of how numbers are converted,
 use @Lid{string.format}.
@@ -6782,13 +6212,13 @@ the table will have; its default is zero.
 
 @LibEntry{table.has (t, key)|
 
-Returns true if @id{key} is present in @id{t}, ignoring metamethods.
+Returns true if @id{key} is present in @id{t}.
 
 }
 
 @LibEntry{table.delete (t, key)|
 
-Removes @id{key} from @id{t}, ignoring metamethods and without shifting
+Removes @id{key} from @id{t} without shifting
 other entries. Returns true if the key was present, false otherwise.
 
 }
@@ -6836,10 +6266,6 @@ When @id{pos} is an integer between 1 and @T{#list},
 it shifts down the elements
 @T{list[pos+1],list[pos+2],@Cdots,list[#list]}
 and erases element @T{list[#list]}.
-For a proxy that forwards writes to a table via @idx{__newindex},
-the final entry is deleted from the backing table.
-A function handling that write receives @nil and can use @Lid{table.delete}
-to erase its backing entry.
 The index @id{pos} can also be 0 when @T{#list} is 0,
 or @T{#list + 1}.
 
@@ -7278,11 +6704,8 @@ The script is called with no arguments.
 
 In case of unprotected errors in the script,
 the interpreter reports the error to the standard error stream.
-If the error object is not a string but
-has a metamethod @idx{__tostring},
-the interpreter calls this metamethod to produce the final message.
-Otherwise, the interpreter converts the error object to a string
-and adds a stack traceback to it.
+It reports a string or numeric error object directly; for other values,
+it reports the type. The message includes a stack traceback.
 When warnings are on,
 they are simply printed in the standard error output.
 
@@ -7349,10 +6772,6 @@ using a new version.
 In a numerical @Rw{for}, assigning to the control variable affects the next
 step. To modify a value only for the current iteration, make a local copy
 inside the loop body.
-}
-
-@item{
-A chain of @id{__call} metamethods can have at most 15 objects.
 }
 
 @item{

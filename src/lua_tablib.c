@@ -20,43 +20,9 @@
 #include "lua_limits.h"
 
 
-/*
-** Operations that an object must define to mimic a table
-** (some functions only need some of them)
-*/
-#define TAB_R	1			/* read */
-#define TAB_W	2			/* write */
-#define TAB_L	4			/* length */
-#define TAB_RW	(TAB_R | TAB_W)		/* read/write */
-
-
-#define aux_getn(L,n,w)	(checktab(L, n, (w) | TAB_L), luaL_len(L, n))
-
-
-static int checkfield (lua_State *L, const char *key, int n) {
-  lua_pushstring(L, key);
-  return (lua_rawget(L, -n) != LUA_TNIL);
-}
-
-
-/*
-** Check that 'arg' either is a table or can behave like one (that is,
-** has a metatable with the required metamethods).
-*/
-static void checktab (lua_State *L, int arg, int what) {
-  int tp = lua_type(L, arg);
-  if (tp != LUA_TTABLE) {  /* is it not a table? */
-    int n = 1;  /* number of elements to pop */
-    if (lua_getmetatable(L, arg) &&  /* must have metatable */
-        (!(what & TAB_R) || checkfield(L, "__index", ++n)) &&
-        (!(what & TAB_W) || checkfield(L, "__newindex", ++n)) &&
-        (!(what & TAB_L) ||  /* strings don't need '__len' to have a length */
-             tp == LUA_TSTRING || checkfield(L, "__len", ++n))) {
-      lua_pop(L, n);  /* pop metatable and tested metamethods */
-    }
-    else
-      luaL_checktype(L, arg, LUA_TTABLE);  /* force an error */
-  }
+static lua_Integer aux_getn (lua_State *L, int arg) {
+  luaL_checktype(L, arg, LUA_TTABLE);
+  return luaL_len(L, arg);
 }
 
 
@@ -90,7 +56,7 @@ static int tdelete (lua_State *L) {
 
 static int tinsert (lua_State *L) {
   lua_Integer pos;  /* where to insert new element */
-  lua_Integer e = aux_getn(L, 1, TAB_RW);
+  lua_Integer e = aux_getn(L, 1);
   e = luaL_intop(+, e, 1);  /* first empty element */
   switch (lua_gettop(L)) {
     case 2: {  /* called with only 2 arguments */
@@ -118,39 +84,8 @@ static int tinsert (lua_State *L) {
 }
 
 
-/* Delete the final slot in its backing table. A proxy with a function
-** for __newindex still handles the final write itself. */
-static void removelast (lua_State *L, lua_Integer pos) {
-  int loop;
-  lua_pushvalue(L, 1);
-  for (loop = 0; loop < MAXTAGLOOP; loop++) {
-    if (lua_istable(L, -1)) {
-      lua_pushinteger(L, pos);
-      if (lua_rawdelete(L, -2)) break;
-    }
-    switch (luaL_getmetafield(L, -1, "__newindex")) {
-      case LUA_TNIL:
-        luaL_checktype(L, -1, LUA_TTABLE);
-        lua_pop(L, 1);
-        return;
-      case LUA_TFUNCTION:
-        lua_insert(L, -2);
-        lua_pushinteger(L, pos);
-        lua_pushnil(L);
-        lua_call(L, 3, 0);
-        return;
-      default:
-        lua_remove(L, -2);  /* follow the proxy */
-    }
-  }
-  if (loop == MAXTAGLOOP)
-    luaL_error(L, "'__newindex' chain too long; possible loop");
-  lua_pop(L, 1);
-}
-
-
 static int tremove (lua_State *L) {
-  lua_Integer size = aux_getn(L, 1, TAB_RW);
+  lua_Integer size = aux_getn(L, 1);
   lua_Integer pos = luaL_optinteger(L, 2, size);
   if (pos != size)  /* validate 'pos' if given */
     /* check whether 'pos' is in [1, size + 1] */
@@ -161,7 +96,8 @@ static int tremove (lua_State *L) {
     lua_geti(L, 1, pos + 1);
     lua_seti(L, 1, pos);  /* t[pos] = t[pos + 1] */
   }
-  removelast(L, pos);
+  lua_pushinteger(L, pos);
+  lua_rawdelete(L, 1);
   return 1;
 }
 
@@ -177,8 +113,8 @@ static int tmove (lua_State *L) {
   lua_Integer e = luaL_checkinteger(L, 3);
   lua_Integer t = luaL_checkinteger(L, 4);
   int tt = !lua_isnoneornil(L, 5) ? 5 : 1;  /* destination table */
-  checktab(L, 1, TAB_R);
-  checktab(L, tt, TAB_W);
+  luaL_checktype(L, 1, LUA_TTABLE);
+  luaL_checktype(L, tt, LUA_TTABLE);
   if (e >= f) {  /* otherwise, nothing to move */
     lua_Integer n, i;
     luaL_argcheck(L, f > 0 || e < LUA_MAXINTEGER + f, 3,
@@ -215,7 +151,7 @@ static void addfield (lua_State *L, luaL_Buffer *b, lua_Integer i) {
 
 static int tconcat (lua_State *L) {
   luaL_Buffer b;
-  lua_Integer last = aux_getn(L, 1, TAB_R);
+  lua_Integer last = aux_getn(L, 1);
   size_t lsep;
   const char *sep = luaL_optlstring(L, 2, "", &lsep);
   lua_Integer i = luaL_optinteger(L, 3, 1);
@@ -253,7 +189,7 @@ static int tpack (lua_State *L) {
 
 static int tunpack (lua_State *L) {
   lua_Unsigned n;
-  lua_Integer len = aux_getn(L, 1, TAB_R);
+  lua_Integer len = aux_getn(L, 1);
   lua_Integer i = luaL_optinteger(L, 2, 1);
   lua_Integer e = luaL_opt(L, luaL_checkinteger, 3, len);
   if (i > e) return 0;  /* empty range */
@@ -442,7 +378,7 @@ static void auxsort (lua_State *L, IdxT lo, IdxT up, unsigned rnd) {
 
 
 static int sort (lua_State *L) {
-  lua_Integer n = aux_getn(L, 1, TAB_RW);
+  lua_Integer n = aux_getn(L, 1);
   if (n > 1) {  /* non-trivial interval? */
     luaL_argcheck(L, n < INT_MAX, 1, "array too big");
     if (!lua_isnoneornil(L, 2))  /* is there a 2nd argument? */

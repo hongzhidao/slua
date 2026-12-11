@@ -46,8 +46,7 @@ end
 local a = {}
 
 ;(function ()
-  local t = setmetatable({false, [9000]=1, [false]=2, field=3},
-                         {__index=error, __newindex=error})
+  local t = {false, [9000]=1, [false]=2, field=3}
   for _, k in ipairs{1.0, 9000.0, false, 'field'} do
     assert(table.has(t, k) and table.delete(t, k))
     assert(not table.has(t, k) and not table.delete(t, k))
@@ -105,23 +104,14 @@ end)()
 // testing ipairs
 ;(function ()
   local t = {10, nil, 30, nil, field=nil}
-  local proxy = setmetatable({}, {__index=t})
   local count = 0
-  for k,v in ipairs(proxy) do
+  for k,v in ipairs(t) do
     count = count + 1
     assert(k == count and v == t[k])
   end
   assert(count == 4 and #t == 4 and countentries(t) == 5)
   assert(table.remove(t) == nil and #t == 3 and not table.has(t, 4))
-  local mt = {__index=nil, __newindex=nil}
-  setmetatable(t, mt)
-  assert(t.absent == nil)
-  t.other = nil
-  mt.__index = function () return 42 end
-  mt.__newindex = error
-  assert(t.absent == 42 and t.field == nil and table.has(t, 'other'))
-  t.field = 'ok'; assert(table.delete(t, 'field') and t.field == 42)
-  assert(not pcall(function () t.field = nil end))
+  assert(table.has(t, 'field') and t.field == nil)
   local packed = table.pack(1, nil, nil)
   assert(#packed == 3 and table.has(packed, 3))
 end)()
@@ -653,99 +643,10 @@ assert(a[#a] == 30)
 assert(table.remove(a, 2) == 20)
 assert(a[#a] == 30 and #a == 2)
 
-;(function ()   // testing table library with metamethods
-  local function test (proxy, t)
-    for i = 1, 10 do
-      table.insert(proxy, 1, i)
-    end
-    assert(#proxy == 10 and #t == 10 and proxy[1] ~= nil)
-    for i = 1, 10 do
-      assert(t[i] == 11 - i)
-    end
-    table.sort(proxy)
-    for i = 1, 10 do
-      assert(t[i] == i and proxy[i] == i)
-    end
-    assert(table.concat(proxy, ",") == "1,2,3,4,5,6,7,8,9,10")
-    for i = 1, 8 do
-      assert(table.remove(proxy, 1) == i)
-    end
-    assert(#proxy == 2 and #t == 2)
-    local a, b, c = table.unpack(proxy)
-    assert(a == 9 and b == 10 and c == nil)
-  end
-
-  // all virtual
-  local t = {}
-  local proxy = setmetatable({}, {
-    __len = function () return #t end,
-    __index = t,
-    __newindex = t,
-  })
-  test(proxy, t)
-
-  // A __newindex function can explicitly erase the last backing entry.
-  getmetatable(proxy).__newindex = function (_, k, v)
-    assert(k == 2 and v == nil)
-    assert(table.delete(t, k))
-  end
-  assert(table.remove(proxy) == 10 and #proxy == 1 and not table.has(t, 2))
-
-  // only __newindex
-  local count = 0
-  t = setmetatable({}, {
-    __newindex = function (t,k,v) count = count + 1; rawset(t,k,v) end})
-  test(t, t)
-  assert(count == 10)   // after first 10, all other sets are not new
-
-  // no __newindex
-  t = setmetatable({}, {
-    __index = function (_,k) return k + 1 end,
-    __len = function (_) return 5 end})
-  assert(table.concat(t, ";") == "2;3;4;5;6")
-
-end)()
-
-
-;(function ()   // testing overflow in table.insert (must wrap-around)
-
-  local t = setmetatable({},
-            {__len = function () return math.maxinteger end})
-  table.insert(t, 20)
-  local k, v = next(t)
-  assert(k == math.mininteger and v == 20)
-end)()
-
 local function checktablearguments ()
-  local tab = {10, 20, 30}
-  local mt = {}
   local u = T.newuserdata(0)
   checkerror("table expected", pcall(table.insert, u, 40))
   checkerror("table expected", pcall(table.remove, u))
-  T.setmetatable(u, mt)
-  checkerror("table expected", pcall(table.insert, u, 40))
-  checkerror("table expected", pcall(table.remove, u))
-  mt.__index = tab
-  checkerror("table expected", pcall(table.insert, u, 40))
-  checkerror("table expected", pcall(table.remove, u))
-  mt.__newindex = tab
-  checkerror("table expected", pcall(table.insert, u, 40))
-  checkerror("table expected", pcall(table.remove, u))
-  mt.__len = function () return #tab end
-  table.insert(u, 40)
-  assert(#u == 4 and #tab == 4 and u[4] == 40 and tab[4] == 40)
-  assert(table.remove(u) == 40)
-  table.insert(u, 1, 50)
-  assert(#u == 4 and #tab == 4 and u[4] == 30 and tab[1] == 50)
-
-  mt.__newindex = nil
-  mt.__len = nil
-  local tab2 = {}
-  local u2 = T.newuserdata(0)
-  T.setmetatable(u2, {__newindex = function (_, k, v) tab2[k] = v end})
-  table.move(u, 1, 4, 1, u2)
-  assert(#tab2 == 4 and tab2[1] == tab[1] and tab2[4] == tab[4])
-
 end
 if not T then
   (Message or print)
@@ -1014,52 +915,12 @@ end)()
 
 
 
-// testing __pairs and __ipairs metamethod
+// testing pairs
 a = {}
 ;(function ()
   local x,y,z = pairs(a)
   assert(type(x) == 'function' and y == a and z == nil)
 end)()
-
-local function foo (e,i)
-  assert(e == a)
-  if i <= 10 then return i+1, i+2 end
-end
-
-local function foo1 (e,i)
-  i = i + 1
-  assert(e == a)
-  if i <= e.n then return i,a[i] end
-end
-
-local extra = setmetatable({}, {__close = function() error("unexpected close") end})
-setmetatable(a, {__pairs = function (x)
-  return foo, x, 0, extra
- end})
-assert(select(4, pairs(a)) == extra)  // generic for ignores this result
-
-local i = 0
-for k,v in pairs(a) do
-  i = i + 1
-  assert(k == i and v == k+1)
-end
-assert(i == 11)
-
-a.n = 5
-a[3] = 30
-
-// testing ipairs with metamethods
-a = {n=10}
-setmetatable(a, { __index = function (t,k)
-                     if k <= t.n then return k * 10 end
-                  end})
-i = 0
-for k,v in ipairs(a) do
-  i = i + 1
-  assert(k == i and v == i * 10)
-end
-assert(i == a.n)
-
 
 print"OK"
 end

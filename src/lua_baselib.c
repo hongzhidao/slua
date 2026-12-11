@@ -124,29 +124,6 @@ static int lua_base_error (lua_State *L) {
 }
 
 
-static int lua_base_getmetatable (lua_State *L) {
-  luaL_checkany(L, 1);
-  if (!lua_getmetatable(L, 1)) {
-    lua_pushnil(L);
-    return 1;  /* no metatable */
-  }
-  luaL_getmetafield(L, 1, "__metatable");
-  return 1;  /* returns either __metatable field (if present) or metatable */
-}
-
-
-static int lua_base_setmetatable (lua_State *L) {
-  int t = lua_type(L, 2);
-  luaL_checktype(L, 1, LUA_TTABLE);
-  luaL_argexpected(L, t == LUA_TNIL || t == LUA_TTABLE, 2, "nil or table");
-  if (l_unlikely(luaL_getmetafield(L, 1, "__metatable") != LUA_TNIL))
-    return luaL_error(L, "cannot change a protected metatable");
-  lua_settop(L, 2);
-  lua_setmetatable(L, 1);
-  return 1;
-}
-
-
 static int lua_base_rawequal (lua_State *L) {
   luaL_checkany(L, 1);
   luaL_checkany(L, 2);
@@ -193,7 +170,7 @@ static int pushmode (lua_State *L, int oldmode) {
 
 
 /*
-** check whether call to 'lua_gc' was valid (not inside a finalizer)
+** check whether call to 'lua_gc' was valid (not during an internal GC stop)
 */
 #define checkvalres(res) { if (res == -1) break; }
 
@@ -251,7 +228,7 @@ static int lua_base_collectgarbage (lua_State *L) {
       return 1;
     }
   }
-  luaL_pushfail(L);  /* invalid call (inside a finalizer) */
+  luaL_pushfail(L);  /* invalid call during an internal GC stop */
   return 1;
 }
 
@@ -276,23 +253,12 @@ static int lua_base_next (lua_State *L) {
 }
 
 
-static int pairscont (lua_State *L, int status, lua_KContext k) {
-  (void)L; (void)status; (void)k;  /* unused */
-  return 4;  /* __pairs did all the work, just return its results */
-}
-
 static int lua_base_pairs (lua_State *L) {
-  luaL_checkany(L, 1);
-  if (luaL_getmetafield(L, 1, "__pairs") == LUA_TNIL) {  /* no metamethod? */
-    lua_pushcfunction(L, lua_base_next);  /* will return generator and */
-    lua_pushvalue(L, 1);  /* state */
-    lua_pushnil(L);  /* initial value */
-    lua_pushnil(L);  /* preserve the fourth result of pairs */
-  }
-  else {
-    lua_pushvalue(L, 1);  /* argument 'self' to metamethod */
-    lua_callk(L, 1, 4, 0, pairscont);  /* get 4 values from metamethod */
-  }
+  luaL_checktype(L, 1, LUA_TTABLE);
+  lua_pushcfunction(L, lua_base_next);
+  lua_pushvalue(L, 1);
+  lua_pushnil(L);
+  lua_pushnil(L);  /* preserve the fourth result of pairs */
   return 4;
 }
 
@@ -406,7 +372,6 @@ static const luaL_Reg base_funcs[] = {
   {"assert", lua_base_assert},
   {"collectgarbage", lua_base_collectgarbage},
   {"error", lua_base_error},
-  {"getmetatable", lua_base_getmetatable},
   {"ipairs", lua_base_ipairs},
   {"next", lua_base_next},
   {"pairs", lua_base_pairs},
@@ -418,7 +383,6 @@ static const luaL_Reg base_funcs[] = {
   {"rawget", lua_base_rawget},
   {"rawset", lua_base_rawset},
   {"select", lua_base_select},
-  {"setmetatable", lua_base_setmetatable},
   {"tonumber", lua_base_tonumber},
   {"tostring", lua_base_tostring},
   {"type", lua_base_type},

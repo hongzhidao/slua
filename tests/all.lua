@@ -124,22 +124,18 @@ local Cstack = Cstacklevel()
 //
 local function report (n) print("\n***** FILE '"..n.."'*****") end
 local loadfile = host.compilefile
-local dofile = function (n, input, helper)
+local dofile = function (n, input)
   showmem()
   local c = host.clock()
   print(string.format("time: %g (+%g)", c - initclock, c - lastclock))
   lastclock = c
   report(n)
   local f = assert(loadfile(n))
-  if input then return f()(input, helper) end
+  if input then return f()(input) end
   return f()
 end
 
 dofile('main.lua', host)
-
-// trace GC cycles
-local tracegc = assert(loadfile('tracegc.lua'))()
-tracegc.start()
 
 report"gc.lua"
 local f = assert(loadfile('gc.lua'))
@@ -160,13 +156,12 @@ if not _soft then
   report('big.lua')
   assert(assert(loadfile('big.lua'))()(host) == 'a')
 end
-dofile('cstack.lua', host, tracegc)
+dofile('cstack.lua')
 dofile('nextvar.lua', host)
 dofile('pm.lua', host)
 dofile('utf8.lua', host)
 dofile('api.lua', host)
 dofile('memerr.lua', host)
-assert(dofile('events.lua') == 12)
 dofile('closure.lua')
 dofile('errors.lua', host)
 dofile('math.lua', host)

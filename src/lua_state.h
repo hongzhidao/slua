@@ -15,7 +15,6 @@ typedef struct CallInfo CallInfo;
 
 
 #include "lua_value.h"
-#include "lua_tm.h"
 
 
 /*
@@ -24,32 +23,21 @@ typedef struct CallInfo CallInfo;
 ** belong to one (and only one) of these lists, using field 'next' of
 ** the 'CommonHeader' for the link:
 **
-** 'allgc': all objects not marked for finalization;
-** 'finobj': all objects marked for finalization;
-** 'tobefnz': all objects ready to be finalized;
+** 'allgc': all collectable objects;
 ** 'fixedgc': all objects that are not to be collected (currently
 ** only small strings, such as reserved words).
 **
-** For the generational collector, some of these lists have marks for
+** For the generational collector, the 'allgc' list has marks for
 ** generations. Each mark points to the first element in the list for
 ** that particular generation; that generation goes until the next mark.
 **
 ** 'allgc' -> 'survival': new objects;
-** 'survival' -> 'old': objects that survived one collection;
+** 'survival' -> 'old1': objects that survived one collection;
 ** 'old1' -> 'reallyold': objects that became old in last collection;
 ** 'reallyold' -> NULL: objects old for more than one cycle.
 **
-** 'finobj' -> 'finobjsur': new objects marked for finalization;
-** 'finobjsur' -> 'finobjold1': survived   """";
-** 'finobjold1' -> 'finobjrold': just old  """";
-** 'finobjrold' -> NULL: really old       """".
-**
-** All lists can contain elements older than their main ages, due
-** to 'lua_gc_checkfinalizer' and 'udata2finalize', which move
-** objects between the normal lists and the "marked for finalization"
-** lists. Moreover, barriers can age young objects in young lists as
-** OLD0, which then become OLD1. However, a list never contains
-** elements younger than their main ages.
+** A barrier can advance a young object's age to OLD0 without moving it.
+** Such an object can become OLD1 before it reaches the 'old1' boundary.
 **
 ** The generational collector also uses a pointer 'firstold1', which
 ** points to the first OLD1 object in the list. It is used to optimize
@@ -118,10 +106,9 @@ struct lua_longjmp;  /* defined in lua_do.c */
 
 
 /*
-** Extra stack space to handle TM calls and some other extras. This
-** space is not included in 'stack_last'. It is used only to avoid stack
-** checks, either because the element will be promptly popped or because
-** there will be a stack check soon after the push. Function frames
+** Extra stack space for temporary values (for example, error messages).
+** It is not included in 'stack_last'. The element will be promptly popped
+** or there will be a stack check soon after the push. Function frames
 ** never use this extra space, so it does not need to be kept clean.
 */
 #define EXTRA_STACK   5
@@ -202,10 +189,6 @@ struct CallInfo {
 /* bits 0-7 are the expected number of results from this function + 1 */
 #define CIST_NRESULTS	0xffu
 
-/* bits 8-11 count call metamethods (and their extra arguments) */
-#define CIST_CCMT	8  /* the offset, not the mask */
-#define MAX_CCMT	(0xfu << CIST_CCMT)
-
 /* call is running a C function (still in first 16 bits) */
 #define CIST_C		(1u << 12)
 /* call is on a fresh "lua_vm_execute" frame */
@@ -214,8 +197,6 @@ struct CallInfo {
 #define CIST_YPCALL	(CIST_FRESH << 1)
 /* call was tail called */
 #define CIST_TAIL	(CIST_YPCALL << 1)
-/* function "called" a finalizer */
-#define CIST_FIN	(CIST_TAIL << 1)
 
 
 #define get_nresults(cs)  (cast_int((cs) & CIST_NRESULTS) - 1)
@@ -242,19 +223,14 @@ typedef struct GC {
   lu_byte emergency;  /* true if this is an emergency collection */
   GCObject *allgc;  /* list of all collectable objects */
   GCObject **sweepgc;  /* current position of sweep in list */
-  GCObject *finobj;  /* list of collectable objects with finalizers */
   GCObject *gray;  /* list of gray objects */
   GCObject *grayagain;  /* list of objects to be traversed atomically */
-  GCObject *tobefnz;  /* list of userdata to be GC */
   GCObject *fixedgc;  /* list of objects not to be collected */
   /* fields for generational collector */
   GCObject *survival;  /* start of objects that survived one GC cycle */
   GCObject *old1;  /* start of old1 objects */
   GCObject *reallyold;  /* objects more than one cycle old ("really old") */
   GCObject *firstold1;  /* first OLD1 object in the list (if any) */
-  GCObject *finobjsur;  /* list of survival objects with finalizers */
-  GCObject *finobjold1;  /* list of old1 objects with finalizers */
-  GCObject *finobjrold;  /* list of really old objects with finalizers */
 } GC;
 
 
@@ -308,8 +284,6 @@ struct lua_State {
   Rand64 randstate[4];  /* math.random stream for this VM */
   lua_CFunction panic;  /* to be called in unprotected errors */
   TString *memerrmsg;  /* message for memory-allocation errors */
-  TString *tmname[TM_N];  /* array with tag-method names */
-  struct Table *mt[LUA_NUMTYPES];  /* metatables for basic types */
   TString *strcache[STRCACHE_N][STRCACHE_M];  /* cache for strings in API */
   lua_WarnFunction warnf;  /* warning function */
   void *ud_warn;         /* auxiliary data to 'warnf' */
@@ -376,12 +350,11 @@ union GCUnion {
 
 LUAI_FUNC lu_mem lua_state_statesize (lua_State *L);
 LUAI_FUNC Table *lua_state_globals (lua_State *L);
-LUAI_FUNC CallInfo *lua_state_extendCI (lua_State *L, int err);
+LUAI_FUNC CallInfo *lua_state_extendCI (lua_State *L);
 LUAI_FUNC void lua_state_shrinkCI (lua_State *L);
 LUAI_FUNC void lua_state_checkcstack (lua_State *L);
 LUAI_FUNC void lua_state_incCstack (lua_State *L);
 LUAI_FUNC void lua_state_warning (lua_State *L, const char *msg, int tocont);
-LUAI_FUNC void lua_state_warnerror (lua_State *L, const char *where);
 LUAI_FUNC TStatus lua_state_resetstate (lua_State *L, TStatus status);
 
 

@@ -21,7 +21,6 @@ $NAME/constructs.lua  \
 $NAME/cstack.lua  \
 $NAME/db.lua  \
 $NAME/errors.lua  \
-$NAME/events.lua  \
 $NAME/files.lua  \
 $NAME/gc.lua  \
 $NAME/gengc.lua  \
@@ -36,7 +35,6 @@ $NAME/pm.lua  \
 $NAME/sort.lua  \
 $NAME/strings.lua  \
 $NAME/tpack.lua  \
-$NAME/tracegc.lua  \
 $NAME/utf8.lua  \
 $NAME/verybig.lua  \
 $NAME/ltests/lua_tests.h \

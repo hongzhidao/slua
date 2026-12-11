@@ -1,6 +1,7 @@
 /* Host-driven suspension and recovery on a single Lua stack. */
 #undef NDEBUG
 #include <assert.h>
+#include <stdlib.h>
 #include <string.h>
 
 #include "lua.h"
@@ -20,14 +21,6 @@ static int waitforhost (lua_State *L) {
 static int call (lua_State *L) {
   lua_callk(L, 0, LUA_MULTRET, 42, continued);
   return lua_gettop(L);
-}
-
-static int checkfinalizer (lua_State *L) {
-  assert(lua_status(L) == LUA_OK && !lua_isyieldable(L));
-  lua_getglobal(L, "type");
-  lua_pushnil(L);
-  lua_call(L, 1, 1);
-  return 1;
 }
 
 static int checkrunning (lua_State *L) {
@@ -52,10 +45,8 @@ static void roundtrip (lua_State *L, int mode) {
   lua_pushliteral(L, "host value");
   assert(luaL_loadstring(L,
     "return function(x) checkrunning(); local get = function() return x end;"
-    "local finalized;"
-    "setmetatable({}, {__gc = function() finalized = checkfinalizer() end});"
     "local a,b = call(function() return waitforhost(11, 12) end);"
-    "assert(finalized == 'nil' and a == 21 and b == 22);"
+    "assert(a == 21 and b == 22);"
     "local ok,e = pcall(function() waitforhost(); error(37) end);"
     "assert(not ok and e == 37); return get(), a, b end") == LUA_OK);
   lua_call(L, 0, 1);
@@ -190,6 +181,41 @@ static void checkbuffer (lua_State *L, int cancel) {
   lua_gc(L, LUA_GCRESTART);
 }
 
+static void *releasebytes (void *ud, void *ptr, size_t osize, size_t nsize) {
+  int *released = (int *)ud;
+  assert(osize == 2 && nsize == 0);
+  (*released)++;
+  free(ptr);
+  return NULL;
+}
+
+/* A userdata's user value survives collection. Its external storage is
+** released once, either when the last reference is removed or at close. */
+static void checkuserdataownership (void) {
+  lua_State *L = luaL_newstate();
+  int i, released = 0;
+  assert(L != NULL);
+  for (i = 0; i < 2; i++) {
+    char *bytes = (char *)malloc(2);
+    assert(bytes != NULL);
+    memcpy(bytes, "x", 2);
+    lua_newuserdatauv(L, 0, 1);
+    lua_pushexternalstring(L, bytes, 1, releasebytes, &released);
+    assert(lua_setiuservalue(L, -2, 1));
+    lua_rawsetp(L, LUA_REGISTRYINDEX, &released);
+    lua_gc(L, LUA_GCCOLLECT);
+    assert(released == i);
+    if (i == 0) {
+      lua_pushlightuserdata(L, &released);
+      assert(lua_rawdelete(L, LUA_REGISTRYINDEX));
+      lua_gc(L, LUA_GCCOLLECT);
+      assert(released == 1);
+    }
+  }
+  lua_close(L);
+  assert(released == 2);
+}
+
 /* Allow frees and shrinks, but reject all requests for more memory. */
 static void *failalloc (void *ud, void *ptr, size_t osize, size_t nsize) {
   struct allocator *a = (struct allocator *)ud;
@@ -251,11 +277,7 @@ static void checkinterrupt (lua_State *L) {
   assert(luaL_loadstring(L,
     "return function(interrupt) local ok, err = pcall(interrupt);"
     "assert(not ok and string.find(err, 'interrupted!', 1, true));"
-    "local finished = false; collectgarbage('stop');"
-    "setmetatable({}, {__gc = function() interrupt(); finished = true end});"
-    "ok, err = pcall(collectgarbage, 'collect');"
-    "assert(finished and not ok and string.find(err, 'interrupted!', 1, true));"
-    "collectgarbage('restart') end") == LUA_OK);
+    "end") == LUA_OK);
   lua_call(L, 0, 1);
   lua_pushcfunction(L, requestinterrupt);
   lua_setinterruptflag(L, &interrupted);
@@ -312,11 +334,11 @@ int main (void) {
   luaL_openlibs(L);
   lua_register(L, "waitforhost", waitforhost);
   lua_register(L, "call", call);
-  lua_register(L, "checkfinalizer", checkfinalizer);
   lua_register(L, "checkrunning", checkrunning);
   checkmemerror(L);
   checkbuffer(L, 0);
   checkbuffer(L, 1);
+  checkuserdataownership();
   roundtrip(L, LUA_GCINC);
   roundtrip(L, LUA_GCGEN);
   checkreset(L, 0);

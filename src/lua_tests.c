@@ -408,7 +408,6 @@ static void checktable (lua_State *L, Table *h) {
   unsigned int asize = h->asize;
   Node *n, *limit = gnode(h, sizenode(h));
   GCObject *hgc = obj2gco(h);
-  checkobjrefN(gc, hgc, h->metatable);
   for (i = 0; i < asize; i++) {
     TValue aux;
     arr2obj(h, i, &aux);
@@ -429,7 +428,6 @@ static void checktable (lua_State *L, Table *h) {
 static void checkudata (GC *gc, Udata *u) {
   int i;
   GCObject *hgc = obj2gco(u);
-  checkobjrefN(gc, hgc, u->metatable);
   for (i = 0; i < u->nuvalue; i++)
     checkvalref(gc, hgc, &u->uv[i].uv);
 }
@@ -643,7 +641,7 @@ static void incifingray (GC *gc, GCObject *o, l_mem *count) {
 }
 
 
-static l_mem checklist (lua_State *L, int maybedead, int tof,
+static l_mem checklist (lua_State *L, int maybedead,
   GCObject *newl, GCObject *survival, GCObject *old, GCObject *reallyold) {
   GC *gc = &L->gc;
   GCObject *o;
@@ -651,22 +649,18 @@ static l_mem checklist (lua_State *L, int maybedead, int tof,
   for (o = newl; o != survival; o = o->next) {
     checkobject(L, o, maybedead, G_NEW);
     incifingray(gc, o, &total);
-    assert(!tof == !tofinalize(o));
   }
   for (o = survival; o != old; o = o->next) {
     checkobject(L, o, 0, G_SURVIVAL);
     incifingray(gc, o, &total);
-    assert(!tof == !tofinalize(o));
   }
   for (o = old; o != reallyold; o = o->next) {
     checkobject(L, o, 0, G_OLD1);
     incifingray(gc, o, &total);
-    assert(!tof == !tofinalize(o));
   }
   for (o = reallyold; o != NULL; o = o->next) {
     checkobject(L, o, 0, G_OLD);
     incifingray(gc, o, &total);
-    assert(!tof == !tofinalize(o));
   }
   return total;
 }
@@ -693,20 +687,9 @@ int lua_checkmemory (lua_State *L) {
 
   /* check 'allgc' list */
   maybedead = (GCSatomic < gc->state && gc->state <= GCSswpallgc);
-  totalshould = checklist(L, maybedead, 0, gc->allgc,
+  totalshould = checklist(L, maybedead, gc->allgc,
                              gc->survival, gc->old1, gc->reallyold);
 
-  /* check 'finobj' list */
-  totalshould += checklist(L, 0, 1, gc->finobj,
-                              gc->finobjsur, gc->finobjold1, gc->finobjrold);
-
-  /* check 'tobefnz' list */
-  for (o = gc->tobefnz; o != NULL; o = o->next) {
-    checkobject(L, o, 0, G_NEW);
-    incifingray(gc, o, &totalshould);
-    assert(tofinalize(o));
-    assert(o->tt == LUA_VUSERDATA || o->tt == LUA_VTABLE);
-  }
   if (keepinvariant(gc))
     assert(totalin == totalshould);
   return 0;
@@ -1035,14 +1018,12 @@ static int gc_printobj (lua_State *L) {
 
 
 static const char *const statenames[] = {
-  "propagate", "enteratomic", "atomic", "sweepallgc", "sweepfinobj",
-  "sweeptobefnz", "sweepend", "callfin", "pause", ""};
+  "propagate", "enteratomic", "atomic", "sweepallgc", "sweepend", "pause", ""};
 
 static int gc_state (lua_State *L) {
   GC *gc = &L->gc;
   static const int states[] = {
-    GCSpropagate, GCSenteratomic, GCSatomic, GCSswpallgc, GCSswpfinobj,
-    GCSswptobefnz, GCSswpend, GCScallfin, GCSpause, -1};
+    GCSpropagate, GCSenteratomic, GCSatomic, GCSswpallgc, GCSswpend, GCSpause, -1};
   int option = states[luaL_checkoption(L, 1, "", statenames)];
   if (option == -1) {
     lua_pushstring(L, statenames[gc->state]);
@@ -1114,25 +1095,6 @@ static int stacklevel (lua_State *L) {
   lua_pushinteger(L, L->nci);
   lua_pushinteger(L, (lua_Integer)(size_t)&a);
   return 5;
-}
-
-
-static int test_resetCI (lua_State *L) {
-  CallInfo *ci = L->ci;
-  while (ci->next != NULL) {
-    CallInfo *tofree = ci->next;
-    ci->next = ci->next->next;
-    lua_mem_free(L, tofree);
-    L->nci--;
-  }
-  return 0;
-}
-
-
-static int reallocstack (lua_State *L) {
-  int n = cast_int(luaL_checkinteger(L, 1));
-  lua_do_reallocstack(L, cast_int(L->top.p - L->stack.p) + n, 1);
-  return 0;
 }
 
 
@@ -1285,22 +1247,6 @@ static int upvalue (lua_State *L) {
 }
 
 
-static int setmetatable (lua_State *L) {
-  int t = lua_type(L, 2);
-  luaL_argexpected(L, t == LUA_TNIL || t == LUA_TTABLE, 2, "nil or table");
-  lua_settop(L, 2);
-  lua_setmetatable(L, 1);
-  return 1;
-}
-
-
-static int extraargs (lua_State *L) {
-  lua_Debug ar;
-  if (!lua_getstack(L, 1, &ar)) return 0;
-  lua_getinfo(L, "t", &ar);
-  lua_pushinteger(L, ar.extraargs);
-  return 1;
-}
 
 
 static int getuservalue (lua_State *L) {
@@ -1712,10 +1658,6 @@ static int runC (lua_State *L, const char *pc) {
     else if EQ("getglobal") {
       lua_getglobal(L, getstring);
     }
-    else if EQ("getmetatable") {
-      if (lua_getmetatable(L, getindex) == 0)
-        lua_pushnil(L);
-    }
     else if EQ("gettable") {
       int tp = lua_gettable(L, getindex);
       lua_assert(tp == lua_type(L, -1));
@@ -1774,9 +1716,6 @@ static int runC (lua_State *L, const char *pc) {
       const char *name = getstring;
       const char *mode = getstring;
       luaL_loadbufferx(L, s, slen, name, mode);
-    }
-    else if EQ("newmetatable") {
-      lua_pushboolean(L, luaL_newmetatable(L, getstring));
     }
     else if EQ("newtable") {
       lua_newtable(L);
@@ -1921,19 +1860,11 @@ static int runC (lua_State *L, const char *pc) {
       const char *s = getstring;
       lua_setglobal(L, s);
     }
-    else if EQ("setmetatable") {
-      int idx = getindex;
-      lua_setmetatable(L, idx);
-    }
     else if EQ("settable") {
       lua_settable(L, getindex);
     }
     else if EQ("settop") {
       lua_settop(L, getnum);
-    }
-    else if EQ("testudata") {
-      int i = getindex;
-      lua_pushboolean(L, luaL_testudata(L, i, getstring) != NULL);
     }
     else if EQ("error") {
       lua_error(L);
@@ -2063,17 +1994,16 @@ static const struct luaL_Reg tests_funcs[] = {
   {"listk", listk},
   {"listabslineinfo", listabslineinfo},
   {"listlocals", listlocals},
-  {"openlibs", openlibs},
   {"checkpanic", checkpanic},
   {"newstate", newstate},
+  {"openlibs", openlibs},
   {"newuserdata", newuserdata},
-  {"extraargs", extraargs},
   {"getuservalue", getuservalue},
   {"setuservalue", setuservalue},
-  {"setmetatable", setmetatable},
   {"num2int", num2int},
   {"makeseed", makeseed},
   {"pushuserdata", pushuserdata},
+  {"udataval", udataval},
   {"gcquery", gc_query},
   {"querystr", string_query},
   {"querytab", table_query},
@@ -2082,8 +2012,6 @@ static const struct luaL_Reg tests_funcs[] = {
   {"ref", tref},
   {"s2d", s2d},
   {"stacklevel", stacklevel},
-  {"resetCI", test_resetCI},
-  {"reallocstack", reallocstack},
   {"sizes", get_sizes},
   {"testC", testC},
   {"makeCfunc", makeCfunc},
@@ -2092,7 +2020,6 @@ static const struct luaL_Reg tests_funcs[] = {
   {"allocfailnext", alloc_failnext},
   {"allocfailhist", alloc_failhist},
   {"trick", settrick},
-  {"udataval", udataval},
   {"unref", unref},
   {"upvalue", upvalue},
   {"externKstr", externKstr},

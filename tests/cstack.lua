@@ -1,10 +1,6 @@
 // $Id: tests/cstack.lua $
 // See Copyright Notice in file lua.h
 
-return function (host, tracegc)
-
-tracegc = tracegc or assert(host.compilefile("tracegc.lua"))()
-
 print"testing stack overflow detection"
 
 // Segmentation faults in these tests probably result from a C-stack
@@ -23,9 +19,7 @@ end
     count = count + 1
     return 1 + loop(x, y, z)
   end
-  tracegc.stop()    // __gc should not be called with a full stack
   local res, msg = xpcall(loop, loop)
-  tracegc.start()
   assert(msg == "error in error handling")
   print("final count: ", count)
 end)()
@@ -49,16 +43,6 @@ end)()
   local function foo ()
     count = count + 1
     string.gsub("a", ".", foo)
-  end
-  checkerror("stack overflow", pcall(foo))
-  print("final count: ", count)
-
-  print("testing stack-overflow in recursive 'gsub' with metatables")
-  local count = 0
-  local t = setmetatable({}, {__index = foo})
-  foo = function ()
-    count = count + 1
-    string.gsub("a", ".", t)
   end
   checkerror("stack overflow", pcall(foo))
   print("final count: ", count)
@@ -101,18 +85,14 @@ local function checkoverflow ()
   local topB, sizeB   // top and size Before overflow
   local topA, sizeA   // top and size After overflow
   topB, sizeB = T.stacklevel()
-  tracegc.stop()    // __gc should not be called with a full stack
   xpcall(f, err)
-  tracegc.start()
   topA, sizeA = T.stacklevel()
   // sizes should be comparable
   assert(topA == topB and sizeA < sizeB * 2)
   print(string.format("maximum stack size: %d", stack1))
   LIM = N      // will stop recursion at maximum level
   N = 0        // to count again
-  tracegc.stop()    // __gc should not be called with a full stack
   f()
-  tracegc.start()
   print"+"
 end
 if T then checkoverflow() end
@@ -124,4 +104,3 @@ local many = {42}
 assert(first(table.unpack(many, 1, 10000)) == 42)
 
 print'OK'
-end

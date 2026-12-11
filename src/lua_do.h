@@ -81,7 +81,6 @@ LUAI_FUNC void lua_do_poscall (lua_State *L, CallInfo *ci, int nres);
 LUAI_FUNC int lua_do_reallocstack (lua_State *L, int newsize, int raiseerror);
 LUAI_FUNC int lua_do_growstack (lua_State *L, int n, int raiseerror);
 LUAI_FUNC void lua_do_shrinkstack (lua_State *L);
-LUAI_FUNC int lua_do_checkminstack (lua_State *L);
 LUAI_FUNC void lua_do_anchorobj (lua_State *L, Table *anchor, GCObject *obj);
 
 LUAI_FUNC l_noret lua_do_throw (lua_State *L, TStatus errcode);

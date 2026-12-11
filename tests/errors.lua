@@ -95,30 +95,6 @@ local function checkCerrors ()
   """
   assert(string.find(res, "xuxu.-stack traceback:.-errors%.lua:"))
 
-  ;(function ()   // tests for error messages about extra arguments from __call
-    local function createobj (n)
-      // function that raises an error on its n-th argument
-      local code = string.format("argerror %d 'msg'", n)
-      local func = T.makeCfunc(code)
-      // create a chain of 2 __call objects
-      local M = setmetatable({}, {__call = func})
-      M = setmetatable({}, {__call = M})
-      // put it as a method for a new object
-      return {foo = M}
-    end
-
-  a = createobj(1)   // error in first (extra) argument
-  checkmessage("a:foo()", "bad extra argument #1")
-
-  a = createobj(2)   // error in second (extra) argument
-  checkmessage("a:foo()", "bad extra argument #2")
-
-  a = createobj(3)   // error in self (after two extra arguments)
-  checkmessage("a:foo()", "bad self")
-
-  a = createobj(4)  // error in first regular argument (after self)
-  checkmessage("a:foo()", "bad argument #1")
-  end)()
 end
 
 
@@ -148,15 +124,6 @@ aaa, bbbb = false, false
 
 // calls
 checkmessage("local a; a(13)", "local 'a'")
-checkmessage("""
-  local a = setmetatable({}, {__add = 34})
-  a = a + 1
-""", "metamethod 'add'")
-checkmessage("""
-  local a = setmetatable({}, {__lt = {}})
-  a = a > a
-""", "metamethod 'lt'")
-
 // tail calls
 checkmessage("local a={}; return a.bbbb(3)", "field 'bbbb'")
 checkmessage("aaa={}; (function () local aaa=1 end)();; return aaa:bbbb(3)", "method 'bbbb'")
@@ -218,13 +185,6 @@ checkmessage("aaa = 24 \\ 0", "divide by zero")
 checkmessage("aaa = 1 % 0", "'n%0'")
 
 
-// type error for an object which is neither in an upvalue nor a register.
-// The following code will try to index the value 10 that is stored in
-// the metatable, without moving it to a register.
-checkmessage("local a = setmetatable({}, {__index = 10}).x",
-             "attempt to index a number value")
-
-
 // numeric for loops
 checkmessage("for i = {}, 10 do end", "table")
 checkmessage("for i = {}, 10 do end", "initial value")
@@ -234,30 +194,11 @@ checkmessage("for i = 1, {} do end", "limit")
 checkmessage("for i = 1, 10, print do end", "step")
 checkmessage("for i = 1, 10, print do end", "function")
 
-;(function ()   // named objects (field '__name')
-  XX = setmetatable({}, {__name = "My Type"})
-  assert(string.find(tostring(XX), "^My Type"))
-  checkmessage("return XX + 1", "on a My Type value")
-  checkmessage("return XX < XX", "two My Type values")
-  checkmessage("return {} < XX", "table with My Type")
-  XX = false
-
-  local function checktypename ()   // extra tests for 'luaL_tolstring'
-    // bug in 5.4.3; 'luaL_tolstring' with negative indices
-    local x = setmetatable({}, {__name="TABLE"})
-    assert(T.testC("Ltolstring -1; return 1", x) == tostring(x))
-
-    local a, b = T.testC("pushint 10; Ltolstring -2; return 2", x)
-    assert(a == 10 and b == tostring(x))
-
-    setmetatable(x, {__tostring=function (o)
-      assert(o == x)
-      return "ABC"
-    end})
-    local a, b, c = T.testC("pushint 10; Ltolstring -2; return 3", x)
-    assert(a == x and b == 10 and c == "ABC")
-  end
-  if T then checktypename() end
+;(function ()  // luaL_tolstring with a negative index
+  if not T then return end
+  local x = {}
+  local n, s = T.testC("pushint 10; Ltolstring -2; return 2", x)
+  assert(n == 10 and s == tostring(x))
 end)()
 
 // global functions
@@ -321,13 +262,13 @@ main()
 """, "global 'NoSuchName'")
 print'+'
 
-aaa = {join = table.concat}; setmetatable(aaa, {__index = string})
+aaa = {join = table.concat, sub = string.sub}
 checkmessage("aaa:sub()", "bad self")
 checkmessage("string.sub('a', {})", "#2")
 checkmessage("aaa:join({})", "#1")
 
 checkmessage("table.sort({1,2,3}, table.sort)", "'table.sort'")
-checkmessage("string.gsub('s', 's', setmetatable)", "'setmetatable'")
+checkmessage("string.gsub('s', 's', rawset)", "'rawset'")
 
 aaa = false
 
@@ -471,11 +412,7 @@ local function checkstackerrors ()
   // get line where stack overflow will happen
   local l = tonumber(string.match(debug.traceback(), ':(%d+):')) + 1
   local function auxy () C=C+1; auxy() end     // produce a stack overflow
-  YY = function ()
-    collectgarbage("stop")   // avoid running finalizers without stack space
-    auxy()
-    collectgarbage("restart")
-  end
+  YY = auxy
 
   local function checkstackmessage (m)
     print("(expected stack overflow after " .. C .. " calls)")
@@ -493,10 +430,8 @@ local function checkstackerrors ()
   // error lines in stack overflow
   local l1
   local function g(x)
-    l1 = tonumber(string.match(debug.traceback(nil, x), ':(%d+):')) + 2
-    collectgarbage("stop")   // avoid running finalizers without stack space
+    l1 = tonumber(string.match(debug.traceback(nil, x), ':(%d+):')) + 1
     auxy()
-    collectgarbage("restart")
   end
   local _, stackmsg = xpcall(g, debug.traceback, 1)
   print('+')

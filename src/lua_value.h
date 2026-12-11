@@ -31,6 +31,9 @@
 */
 #define LUA_TOTALTYPES		(LUA_TPROTO + 2)
 
+LUAI_DDEC(const char *const lua_value_typenames_[LUA_TOTALTYPES];)
+#define ttypename(t)	(lua_value_typenames_[(t) + 1])
+
 
 /*
 ** tags for Tagged Values have the following use of bits:
@@ -175,9 +178,6 @@ typedef union {
 /* Value returned for a key not found in a table (absent key) */
 #define LUA_VABSTKEY	makevariant(LUA_TNIL, 2)
 
-/* Special variant to signal that a fast get is accessing a non-table */
-#define LUA_VNOTABLE    makevariant(LUA_TNIL, 3)
-
 
 /* macro to test for (any kind of) nil */
 #define ttisnil(v)		checktype((v), LUA_TNIL)
@@ -236,7 +236,6 @@ l_sinline int tagisempty (int tag) {
 
 
 #define l_isfalse(o)	(ttisfalse(o) || ttisnil(o))
-#define tagisfalse(t)	((t) == LUA_VFALSE || novariant(t) == LUA_TNIL)
 
 
 
@@ -450,7 +449,6 @@ typedef struct Udata {
   CommonHeader;
   unsigned short nuvalue;  /* number of user values */
   size_t len;  /* number of bytes */
-  struct Table *metatable;
   GCObject *gclist;
   UValue uv[1];  /* user values */
 } Udata;
@@ -469,7 +467,6 @@ typedef struct Udata0 {
   CommonHeader;
   unsigned short nuvalue;  /* number of user values */
   size_t len;  /* number of bytes */
-  struct Table *metatable;
   union {LUAI_MAXALIGN;} bindata;
 } Udata0;
 
@@ -715,12 +712,10 @@ typedef union Node {
 
 typedef struct Table {
   CommonHeader;
-  lu_byte flags;  /* 1<<p means tagmethod(p) is not present */
   lu_byte lsizenode;  /* log2 of number of slots of 'node' array */
   unsigned int asize;  /* number of slots in 'array' array */
   Value *array;  /* array part */
   Node *node;
-  struct Table *metatable;
   GCObject *gclist;
 } Table;
 

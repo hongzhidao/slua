@@ -140,9 +140,6 @@ typedef LUAI_UACINT l_uacInt;
 #define cast_Integer(i)	cast(lua_Integer, (i))
 #define cast_Inst(i)	cast(Instruction, (i))
 
-/* Limit for table tag-method chains (to avoid infinite loops). */
-#define MAXTAGLOOP	2000
-
 
 /* cast a signed lua_Integer to lua_Unsigned */
 #if !defined(l_castS2U)

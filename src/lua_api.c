@@ -25,7 +25,6 @@
 #include "lua_state.h"
 #include "lua_string.h"
 #include "lua_table.h"
-#include "lua_tm.h"
 #include "lua_vm.h"
 
 
@@ -283,7 +282,7 @@ LUA_API int lua_isuserdata (lua_State *L, int idx) {
 LUA_API int lua_rawequal (lua_State *L, int index1, int index2) {
   const TValue *o1 = index2value(L, index1);
   const TValue *o2 = index2value(L, index2);
-  return (isvalid(L, o1) && isvalid(L, o2)) ? lua_vm_rawequalobj(o1, o2) : 0;
+  return (isvalid(L, o1) && isvalid(L, o2)) ? lua_vm_equalobj(o1, o2) : 0;
 }
 
 
@@ -309,7 +308,7 @@ LUA_API int lua_compare (lua_State *L, int index1, int index2, int op) {
   o2 = index2value(L, index2);
   if (isvalid(L, o1) && isvalid(L, o2)) {
     switch (op) {
-      case LUA_OPEQ: i = lua_vm_equalobj(L, o1, o2); break;
+      case LUA_OPEQ: i = lua_vm_equalobj(o1, o2); break;
       case LUA_OPLT: i = lua_vm_lessthan(L, o1, o2); break;
       case LUA_OPLE: i = lua_vm_lessequal(L, o1, o2); break;
       default: api_check(L, 0, "invalid option");
@@ -637,16 +636,11 @@ LUA_API void lua_pushlightuserdata (lua_State *L, void *p) {
 
 
 static int auxgetstr (lua_State *L, const TValue *t, const char *k) {
+  TValue key;
   lu_byte tag;
-  TString *str = lua_string_new(L, k);
-  lua_vm_fastget(t, str, s2v(L->top.p), lua_table_getstr, tag);
-  if (!tagisempty(tag))
-    api_incr_top(L);
-  else {
-    setsvalue2s(L, L->top.p, str);
-    api_incr_top(L);
-    tag = lua_vm_finishget(L, t, s2v(L->top.p - 1), L->top.p - 1, tag);
-  }
+  setsvalue(L, &key, lua_string_new(L, k));
+  tag = lua_vm_gettable(L, t, &key, s2v(L->top.p));
+  api_incr_top(L);
   return novariant(tag);
 }
 
@@ -659,14 +653,9 @@ LUA_API int lua_getglobal (lua_State *L, const char *name) {
 
 
 LUA_API int lua_gettable (lua_State *L, int idx) {
-  lu_byte tag;
-  TValue *t;
   api_checkpop(L, 1);
-  t = index2value(L, idx);
-  lua_vm_fastget(t, s2v(L->top.p - 1), s2v(L->top.p - 1), lua_table_get, tag);
-  if (tagisempty(tag))
-    tag = lua_vm_finishget(L, t, s2v(L->top.p - 1), L->top.p - 1, tag);
-  return novariant(tag);
+  return novariant(lua_vm_gettable(L, index2value(L, idx), s2v(L->top.p - 1),
+                                 s2v(L->top.p - 1)));
 }
 
 
@@ -676,15 +665,10 @@ LUA_API int lua_getfield (lua_State *L, int idx, const char *k) {
 
 
 lu_byte lua_stack_getitag (lua_State *L, int idx, lua_Integer n) {
-  TValue *t;
+  TValue key;
   lu_byte tag;
-  t = index2value(L, idx);
-  lua_vm_fastgeti(t, n, s2v(L->top.p), tag);
-  if (tagisempty(tag)) {
-    TValue key;
-    setivalue(&key, n);
-    tag = lua_vm_finishget(L, t, &key, L->top.p, tag);
-  }
+  setivalue(&key, n);
+  tag = lua_vm_gettable(L, index2value(L, idx), &key, s2v(L->top.p));
   api_incr_top(L);
   return tag;
 }
@@ -741,11 +725,8 @@ LUA_API int lua_rawdelete (lua_State *L, int idx) {
 
 
 LUA_API int lua_rawgeti (lua_State *L, int idx, lua_Integer n) {
-  Table *t;
-  lu_byte tag;
-  t = gettable(L, idx);
-  lua_table_fastgeti(t, n, s2v(L->top.p), tag);
-  return finishrawget(L, tag);
+  Table *t = gettable(L, idx);
+  return finishrawget(L, lua_table_getint(t, n, s2v(L->top.p)));
 }
 
 
@@ -768,30 +749,6 @@ LUA_API void lua_createtable (lua_State *L, int narray, int nrec) {
   lua_gc_checkGC(L);
 }
 
-
-LUA_API int lua_getmetatable (lua_State *L, int objindex) {
-  const TValue *obj;
-  Table *mt;
-  int res = 0;
-  obj = index2value(L, objindex);
-  switch (ttype(obj)) {
-    case LUA_TTABLE:
-      mt = hvalue(obj)->metatable;
-      break;
-    case LUA_TUSERDATA:
-      mt = uvalue(obj)->metatable;
-      break;
-    default:
-      mt = L->mt[ttype(obj)];
-      break;
-  }
-  if (mt != NULL) {
-    sethvalue2s(L, L->top.p, mt);
-    api_incr_top(L);
-    res = 1;
-  }
-  return res;
-}
 
 
 LUA_API int lua_getiuservalue (lua_State *L, int idx, int n) {
@@ -816,67 +773,51 @@ LUA_API int lua_getiuservalue (lua_State *L, int idx, int n) {
 ** set functions (stack -> Lua)
 */
 
-/*
-** t[k] = value at the top of the stack (where 'k' is a string)
-*/
-static void auxsetstr (lua_State *L, const TValue *t, const char *k) {
-  int hres;
-  TString *str = lua_string_new(L, k);
+/* Reserve the temporary key before taking a pointer into the stack. */
+static void checkfieldstack (lua_State *L) {
   api_checkpop(L, 1);
-  lua_vm_fastset(t, str, s2v(L->top.p - 1), hres, lua_table_psetstr);
-  if (hres == HOK) {
-    lua_vm_finishfastset(L, t, s2v(L->top.p - 1));
-    L->top.p--;  /* pop value */
-  }
-  else {
-    setsvalue2s(L, L->top.p, str);  /* push 'str' (to make it a TValue) */
-    api_incr_top(L);
-    lua_vm_finishset(L, t, s2v(L->top.p - 1), s2v(L->top.p - 2), hres);
-    L->top.p -= 2;  /* pop value and key */
-  }
+  if (L->top.p == L->ci->top.p && !lua_checkstack(L, 1))
+    lua_debug_runerror(L, "stack overflow");
+}
+
+
+/* t[k] = value at the top of the stack (where 'k' is a string) */
+static void auxsetstr (lua_State *L, const TValue *t, const char *k) {
+  TString *str = lua_string_new(L, k);
+  setsvalue2s(L, L->top.p, str);  /* anchor key across table growth */
+  api_incr_top(L);
+  lua_vm_settable(L, t, s2v(L->top.p - 1), s2v(L->top.p - 2));
+  L->top.p -= 2;
 }
 
 
 LUA_API void lua_setglobal (lua_State *L, const char *name) {
   TValue gt;
+  checkfieldstack(L);
   sethvalue(L, &gt, lua_state_globals(L));
   auxsetstr(L, &gt, name);
 }
 
 
 LUA_API void lua_settable (lua_State *L, int idx) {
-  TValue *t;
-  int hres;
   api_checkpop(L, 2);
-  t = index2value(L, idx);
-  lua_vm_fastset(t, s2v(L->top.p - 2), s2v(L->top.p - 1), hres, lua_table_pset);
-  if (hres == HOK)
-    lua_vm_finishfastset(L, t, s2v(L->top.p - 1));
-  else
-    lua_vm_finishset(L, t, s2v(L->top.p - 2), s2v(L->top.p - 1), hres);
-  L->top.p -= 2;  /* pop index and value */
+  lua_vm_settable(L, index2value(L, idx), s2v(L->top.p - 2), s2v(L->top.p - 1));
+  L->top.p -= 2;
 }
 
 
 LUA_API void lua_setfield (lua_State *L, int idx, const char *k) {
+  checkfieldstack(L);
   auxsetstr(L, index2value(L, idx), k);
 }
 
 
 LUA_API void lua_seti (lua_State *L, int idx, lua_Integer n) {
-  TValue *t;
-  int hres;
+  TValue key;
   api_checkpop(L, 1);
-  t = index2value(L, idx);
-  lua_vm_fastseti(t, n, s2v(L->top.p - 1), hres);
-  if (hres == HOK)
-    lua_vm_finishfastset(L, t, s2v(L->top.p - 1));
-  else {
-    TValue temp;
-    setivalue(&temp, n);
-    lua_vm_finishset(L, t, &temp, s2v(L->top.p - 1), hres);
-  }
-  L->top.p--;  /* pop value */
+  setivalue(&key, n);
+  lua_vm_settable(L, index2value(L, idx), &key, s2v(L->top.p - 1));
+  L->top.p--;
 }
 
 
@@ -885,8 +826,6 @@ static void aux_rawset (lua_State *L, int idx, TValue *key, int n) {
   api_checkpop(L, n);
   t = gettable(L, idx);
   lua_table_set(L, t, key, s2v(L->top.p - 1));
-  invalidateTMcache(t);
-  lua_gc_barrierback(L, obj2gco(t), s2v(L->top.p - 1));
   L->top.p -= n;
 }
 
@@ -908,47 +847,9 @@ LUA_API void lua_rawseti (lua_State *L, int idx, lua_Integer n) {
   api_checkpop(L, 1);
   t = gettable(L, idx);
   lua_table_setint(L, t, n, s2v(L->top.p - 1));
-  lua_gc_barrierback(L, obj2gco(t), s2v(L->top.p - 1));
   L->top.p--;
 }
 
-
-LUA_API int lua_setmetatable (lua_State *L, int objindex) {
-  TValue *obj;
-  Table *mt;
-  api_checkpop(L, 1);
-  obj = index2value(L, objindex);
-  if (ttisnil(s2v(L->top.p - 1)))
-    mt = NULL;
-  else {
-    api_check(L, ttistable(s2v(L->top.p - 1)), "table expected");
-    mt = hvalue(s2v(L->top.p - 1));
-  }
-  switch (ttype(obj)) {
-    case LUA_TTABLE: {
-      hvalue(obj)->metatable = mt;
-      if (mt) {
-        lua_gc_objbarrier(L, gcvalue(obj), mt);
-        lua_gc_checkfinalizer(L, gcvalue(obj), mt);
-      }
-      break;
-    }
-    case LUA_TUSERDATA: {
-      uvalue(obj)->metatable = mt;
-      if (mt) {
-        lua_gc_objbarrier(L, uvalue(obj), mt);
-        lua_gc_checkfinalizer(L, gcvalue(obj), mt);
-      }
-      break;
-    }
-    default: {
-      L->mt[ttype(obj)] = mt;
-      break;
-    }
-  }
-  L->top.p--;
-  return 1;
-}
 
 
 LUA_API int lua_setiuservalue (lua_State *L, int idx, int n) {
@@ -1078,7 +979,7 @@ LUA_API int lua_gc (lua_State *L, int what, ...) {
   GC *gc = &L->gc;
   va_list argp;
   int res = 0;
-  if (gc->stopflags & (GCSTPGC | GCSTPCLS))  /* internal stop? */
+  if (gc->stopflags & GCSTPGC)  /* internal stop? */
     return -1;  /* all options are invalid when stopped */
   va_start(argp, what);
   switch (what) {

@@ -15,27 +15,9 @@
 #define gnext(n)	((n)->u.next)
 
 
-/*
-** Clear all bits of fast-access metamethods, which means that the table
-** may have any of these metamethods. (First access that fails after the
-** clearing will set the bit again.)
-*/
-#define invalidateTMcache(t)	((t)->flags &= cast_byte(~maskflags))
-
-
-/*
-** Bit BITDUMMY set in 'flags' means the table is using the dummy node
-** for its hash part.
-*/
-
-#define BITDUMMY		(1 << 6)
-#define NOTBITDUMMY		cast_byte(~BITDUMMY)
-#define isdummy(t)		((t)->flags & BITDUMMY)
-
-#define setnodummy(t)		((t)->flags &= NOTBITDUMMY)
-#define setdummy(t)		((t)->flags |= BITDUMMY)
-
-
+/* Tables without an allocated hash part share this read-only node. */
+LUAI_DDEC(const Node lua_table_dummynode;)
+#define isdummy(t)		((t)->node == &lua_table_dummynode)
 
 /* allocated size for hash nodes */
 #define allocsizenode(t)	(isdummy(t) ? 0 : sizenode(t))
@@ -44,52 +26,6 @@
 /* returns the Node, given the value of a table entry */
 #define nodefromval(v)	cast(Node *, (v))
 
-
-
-#define lua_table_fastgeti(t,k,res,tag) \
-  { Table *h = t; lua_Unsigned u = l_castS2U(k) - 1u; \
-    if ((u < h->asize)) { \
-      tag = *getArrTag(h, u); \
-      if (!tagisempty(tag)) { farr2val(h, u, tag, res); }} \
-    else { tag = lua_table_getint(h, (k), res); }}
-
-
-#define lua_table_fastseti(t,k,val,hres) \
-  { Table *h = t; lua_Unsigned u = l_castS2U(k) - 1u; \
-    if ((u < h->asize)) { \
-      lu_byte *tag = getArrTag(h, u); \
-      if (checknoTM(h->metatable, TM_NEWINDEX) || !tagisempty(*tag)) \
-        { fval2arr(h, u, tag, val); hres = HOK; } \
-      else hres = ~cast_int(u); } \
-    else { hres = lua_table_psetint(h, k, val); }}
-
-
-/* results from pset */
-#define HOK		0
-#define HNOTFOUND	1
-#define HNOTATABLE	2
-#define HFIRSTNODE	3
-
-/*
-** 'lua_table_get*' operations set 'res', unless the value is absent, and
-** return the tag of the result.
-** The 'lua_table_pset*' (pre-set) operations set the given value and return
-** HOK, unless the original value is absent. In that case, if the key
-** is really absent, they return HNOTFOUND. Otherwise, if there is a
-** slot with that key but with no value, 'lua_table_pset*' return an encoding
-** of where the key is (usually called 'hres'). (pset cannot set that
-** value because there might be a metamethod.) If the slot is in the
-** hash part, the encoding is (HFIRSTNODE + hash index); if the slot is
-** in the array part, the encoding is (~array index), a negative value.
-** The value HNOTATABLE is used by the fast macros to signal that the
-** value being indexed is not a table.
-** (The size for the array part is limited by the maximum power of two
-** that fits in an unsigned integer; that is INT_MAX+1. So, the C-index
-** ranges from 0, which encodes to -1, to INT_MAX, which encodes to
-** INT_MIN. The size of the hash part is limited by the maximum power of
-** two that fits in a signed integer; that is (INT_MAX+1)/2. So, it is
-** safe to add HFIRSTNODE to any index there.)
-*/
 
 
 /*
@@ -148,25 +84,14 @@
 
 LUAI_FUNC lu_byte lua_table_get (Table *t, const TValue *key, TValue *res);
 LUAI_FUNC int lua_table_delete (Table *t, const TValue *key);
-LUAI_FUNC lu_byte lua_table_getshortstr (Table *t, TString *key, TValue *res);
 LUAI_FUNC lu_byte lua_table_getstr (Table *t, TString *key, TValue *res);
 LUAI_FUNC lu_byte lua_table_getint (Table *t, lua_Integer key, TValue *res);
-
-/* Special get for metamethods */
-LUAI_FUNC const TValue *lua_table_Hgetshortstr (Table *t, TString *key);
-
-LUAI_FUNC int lua_table_psetint (Table *t, lua_Integer key, TValue *val);
-LUAI_FUNC int lua_table_psetshortstr (Table *t, TString *key, TValue *val);
-LUAI_FUNC int lua_table_psetstr (Table *t, TString *key, TValue *val);
-LUAI_FUNC int lua_table_pset (Table *t, const TValue *key, TValue *val);
 
 LUAI_FUNC void lua_table_setint (lua_State *L, Table *t, lua_Integer key,
                                                     TValue *value);
 LUAI_FUNC void lua_table_set (lua_State *L, Table *t, const TValue *key,
                                                  TValue *value);
 
-LUAI_FUNC void lua_table_finishset (lua_State *L, Table *t, const TValue *key,
-                                              TValue *value, int hres);
 LUAI_FUNC Table *lua_table_new (lua_State *L);
 LUAI_FUNC void lua_table_resize (lua_State *L, Table *t, unsigned nasize,
                                                     unsigned nhsize);

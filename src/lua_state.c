@@ -23,7 +23,6 @@
 #include "lua_state.h"
 #include "lua_string.h"
 #include "lua_table.h"
-#include "lua_tm.h"
 
 
 /*
@@ -46,19 +45,12 @@ typedef struct LX {
 } LX;
 
 
-CallInfo *lua_state_extendCI (lua_State *L, int err) {
-  CallInfo *ci;
-  ci = lua_mem_reallocvector(L, NULL, 0, 1, CallInfo);
-  if (l_unlikely(ci == NULL)) {  /* allocation failed? */
-    if (err)
-      lua_mem_error(L);  /* raise the error */
-    return NULL;  /* else only report it */
-  }
-  ci->next = L->ci->next;
+CallInfo *lua_state_extendCI (lua_State *L) {
+  CallInfo *ci = lua_mem_new(L, CallInfo);
+  lua_assert(L->ci->next == NULL);
+  ci->next = NULL;
   ci->previous = L->ci;
   L->ci->next = ci;
-  if (ci->next)
-    ci->next->previous = ci;
   L->nci++;
   return ci;
 }
@@ -186,7 +178,6 @@ static void f_luaopen (lua_State *L, void *ud) {
   UNUSED(ud);
   stack_init(L);  /* init stack */
   lua_string_init(L);
-  lua_tm_init(L);
   lua_parse_init(L);
   init_registry(L);
   L->gc.stopflags = 0;  /* allow gc */
@@ -210,7 +201,6 @@ Table *lua_state_globals (lua_State *L) {
 ** any memory (to avoid errors)
 */
 static void preinit_state (lua_State *L) {
-  int i;
   L->stack.p = NULL;
   L->ci = NULL;
   L->nci = 0;
@@ -231,7 +221,6 @@ static void preinit_state (lua_State *L) {
   L->strt.hash = NULL;
   setnilvalue(&L->l_registry);
   setivalue(&L->nilvalue, 0);  /* state is not fully built yet */
-  for (i = 0; i < LUA_NUMTYPES; i++) L->mt[i] = NULL;
 }
 
 
@@ -252,7 +241,7 @@ static void close_state (lua_State *L) {
     resetCI(L);
     lua_buffer_freefrom(L, L->stack.p + 1);
     lua_func_closeupval(L, L->stack.p + 1);
-    L->top.p = L->stack.p + 1;  /* empty the stack to run finalizers */
+    L->top.p = L->stack.p + 1;
     lua_gc_freeallobjects(L);  /* collect all objects */
     luai_userstateclose(L);
   }
@@ -299,9 +288,8 @@ static void initgc (lua_State *L) {
   gc->kind = KGC_INC;
   gc->stopemergency = 0;
   gc->emergency = 0;
-  gc->finobj = gc->tobefnz = gc->fixedgc = NULL;
+  gc->fixedgc = NULL;
   gc->firstold1 = gc->survival = gc->old1 = gc->reallyold = NULL;
-  gc->finobjsur = gc->finobjold1 = gc->finobjrold = NULL;
   gc->sweepgc = NULL;
   gc->gray = gc->grayagain = NULL;
   gc->totalbytes = sizeof(LX);
@@ -344,21 +332,4 @@ void lua_state_warning (lua_State *L, const char *msg, int tocont) {
   lua_WarnFunction wf = L->warnf;
   if (wf != NULL)
     wf(L->ud_warn, msg, tocont);
-}
-
-
-/*
-** Generate a warning from an error message
-*/
-void lua_state_warnerror (lua_State *L, const char *where) {
-  TValue *errobj = s2v(L->top.p - 1);  /* error object */
-  const char *msg = (ttisstring(errobj))
-                  ? getstr(tsvalue(errobj))
-                  : "error object is not a string";
-  /* produce warning "error in %s (%s)" (where, msg) */
-  lua_state_warning(L, "error in ", 1);
-  lua_state_warning(L, where, 1);
-  lua_state_warning(L, " (", 1);
-  lua_state_warning(L, msg, 1);
-  lua_state_warning(L, ")", 0);
 }

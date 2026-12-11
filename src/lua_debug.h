@@ -47,7 +47,7 @@ LUAI_FUNC l_noret lua_debug_concaterror (lua_State *L, const TValue *p1,
 LUAI_FUNC l_noret lua_debug_opinterror (lua_State *L, const TValue *p1,
                                                  const TValue *p2,
                                                  const char *msg);
-LUAI_FUNC l_noret lua_debug_tointerror (lua_State *L, const TValue *p1,
+LUAI_FUNC l_noret lua_debug_bitwiseerror (lua_State *L, const TValue *p1,
                                                  const TValue *p2);
 LUAI_FUNC l_noret lua_debug_ordererror (lua_State *L, const TValue *p1,
                                                  const TValue *p2);

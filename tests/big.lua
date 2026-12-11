@@ -10,8 +10,6 @@ end
 
 print "testing large tables"
 
-local debug = debug
-
 local lim = 2^18 + 1000
 local prog = { "return function(env) local y = {0" }
 for i = 1, lim do prog[#prog + 1] = i  end
@@ -26,31 +24,6 @@ local f = assert(load(prog))()
 
 f(env)
 assert(env.X[lim] == lim - 1 and env.X[lim + 1] == lim)
-for k in pairs(env) do table.delete(env, k) end
-
-// accesses larger than K (in RK) through metamethods
-local accesses, values = {}, {}
-setmetatable(env, {
-  __index = function (t, n) accesses[#accesses + 1] = 'g'; return values[n] end,
-  __newindex = function (t, n, v) accesses[#accesses + 1] = 's'; values[n] = v end,
-})
-
-X = nil
-assert(f(env) == 0 and table.concat(accesses) == 'sg')
-
-assert(X[lim] == lim - 1 and X[lim + 1] == lim)
-
-// errors in accesses larger than K (in RK)
-getmetatable(env).__index = function () end
-getmetatable(env).__newindex = function () end
-local e, m = pcall(f, env)
-assert(not e and string.find(m, "field 'X'"))
-
-// errors in metamethods
-getmetatable(env).__newindex = function () error("hi") end
-local e, m = xpcall(f, debug.traceback, env)
-assert(not e and string.find(m, "'newindex'"))
-
 f, X = nil, false
 
 local function checklargeconcat ()

@@ -28,7 +28,6 @@
 #include "lua_state.h"
 #include "lua_string.h"
 #include "lua_table.h"
-#include "lua_tm.h"
 #include "lua_vm.h"
 
 
@@ -185,25 +184,6 @@ l_noret lua_do_errerr (lua_State *L) {
   setsvalue2s(L, L->top.p, msg);
   L->top.p++;  /* assume EXTRA_STACK */
   lua_do_throw(L, LUA_ERRERR);
-}
-
-
-/*
-** Check whether stacks have enough space to run a simple function (such
-** as a finalizer): At least BASIC_STACK_SIZE in the Lua stack, two
-** available CallInfos, and two "slots" in the C stack.
-*/
-int lua_do_checkminstack (lua_State *L) {
-  if (getCcalls(L) >= LUAI_MAXCCALLS - 2)
-    return 0;  /* not enough C-stack slots */
-  if (L->ci->next == NULL && lua_state_extendCI(L, 0) == NULL)
-    return 0;  /* unable to allocate first ci */
-  if (L->ci->next->next == NULL && lua_state_extendCI(L, 0) == NULL)
-    return 0;  /* unable to allocate second ci */
-  if (L->stack_last.p - L->top.p >= BASIC_STACK_SIZE)
-    return 1;  /* enough (BASIC_STACK_SIZE) free slots in the Lua stack */
-  else  /* try to grow stack to a size with enough free slots */
-    return lua_do_growstack(L, BASIC_STACK_SIZE, 0);
 }
 
 
@@ -397,31 +377,6 @@ l_noret lua_do_interrupt (lua_State *L) {
 }
 
 
-/*
-** Check whether 'func' has a '__call' metafield. If so, put it in the
-** stack, below original 'func', so that 'lua_do_precall' can call it.
-** Raise an error if there is no '__call' metafield.
-** Bits CIST_CCMT in status count how many _call metamethods were
-** invoked and how many corresponding extra arguments were pushed.
-** (This count will be saved in the 'callstatus' of the call).
-**  Raise an error if this counter overflows.
-*/
-static unsigned tryfuncTM (lua_State *L, StkId func, unsigned status) {
-  const TValue *tm;
-  StkId p;
-  tm = lua_tm_gettmbyobj(L, s2v(func), TM_CALL);
-  if (l_unlikely(ttisnil(tm)))  /* no metamethod? */
-    lua_debug_callerror(L, s2v(func));
-  for (p = L->top.p; p > func; p--)  /* open space for metamethod */
-    setobjs2s(L, p, p-1);
-  L->top.p++;  /* stack space pre-allocated by the caller */
-  setobj2s(L, func, tm);  /* metamethod is the new function to be called */
-  if ((status & MAX_CCMT) == MAX_CCMT)  /* is counter full? */
-    lua_debug_runerror(L, "'__call' chain too long");
-  return status + (1u << CIST_CCMT);  /* increment counter */
-}
-
-
 /* Generic case for 'moveresult' */
 l_sinline void genmoveresults (lua_State *L, StkId res, int nres,
                                              int wanted) {
@@ -475,26 +430,26 @@ void lua_do_poscall (lua_State *L, CallInfo *ci, int nres) {
     lua_buffer_freefrom(L, ci->func.p);
   moveresults(L, ci->func.p, nres, get_nresults(ci->callstatus));
   /* function cannot be in any of these cases when returning */
-  lua_assert(!(ci->callstatus & (CIST_YPCALL | CIST_FIN)));
+  lua_assert(!(ci->callstatus & CIST_YPCALL));
   L->ci = ci->previous;
 }
 
 
 
-#define next_ci(L)  (L->ci->next ? L->ci->next : lua_state_extendCI(L, 1))
+#define next_ci(L)  (L->ci->next ? L->ci->next : lua_state_extendCI(L))
 
 
 /*
 ** Allocate and initialize CallInfo structure. At this point, the
-** only valid fields in the call status are number of results,
-** CIST_C (if it's a C function), and number of extra arguments.
+** only valid fields in the call status are the number of results
+** and CIST_C (if it's a C function).
 ** (All these bit-fields fit in 16-bit values.)
 */
 l_sinline CallInfo *prepCallInfo (lua_State *L, StkId func, unsigned status,
                                                 StkId top) {
   CallInfo *ci = L->ci = next_ci(L);  /* new frame */
   ci->func.p = func;
-  lua_assert((status & ~(CIST_NRESULTS | CIST_C | MAX_CCMT)) == 0);
+  lua_assert((status & ~(CIST_NRESULTS | CIST_C)) == 0);
   ci->callstatus = status;
   ci->top.p = top;
   return ci;
@@ -537,7 +492,6 @@ static void adjustparams (lua_State *L, StkId next, StkId top) {
 */
 int lua_do_pretailcall (lua_State *L, CallInfo *ci, StkId func) {
   unsigned status = LUA_MULTRET + 1;
- retry:
   switch (ttypetag(s2v(func))) {
     case LUA_VCCL:  /* C closure */
       return precallC(L, func, status, clCvalue(s2v(func))->f);
@@ -556,16 +510,10 @@ int lua_do_pretailcall (lua_State *L, CallInfo *ci, StkId func) {
       ci->top.p = ci->func.p + 1 + fsize;  /* top for new function */
       lua_assert(ci->top.p <= L->stack_last.p);
       ci->u.l.savedpc = p->code;  /* starting point */
-      /* set CIST_CCMT field and tail-call bit in callstatus */
-      ci->callstatus =
-        (ci->callstatus & ~MAX_CCMT) | (status & MAX_CCMT) | CIST_TAIL;
+      ci->callstatus |= CIST_TAIL;
       return -1;
     }
-    default: {  /* not a function */
-      checkstackp(L, 1, func);  /* space for metamethod */
-      status = tryfuncTM(L, func, status);  /* try '__call' metamethod */
-      goto retry;  /* try again */
-    }
+    default: lua_debug_callerror(L, s2v(func));
   }
 }
 
@@ -581,7 +529,6 @@ int lua_do_pretailcall (lua_State *L, CallInfo *ci, StkId func) {
 CallInfo *lua_do_precall (lua_State *L, StkId func, int nresults) {
   unsigned status = cast_uint(nresults + 1);
   lua_assert(status <= MAXRESULTS + 1);
- retry:
   switch (ttypetag(s2v(func))) {
     case LUA_VCCL:  /* C closure */
       precallC(L, func, status, clCvalue(s2v(func))->f);
@@ -601,11 +548,7 @@ CallInfo *lua_do_precall (lua_State *L, StkId func, int nresults) {
       lua_assert(ci->top.p <= L->stack_last.p);
       return ci;
     }
-    default: {  /* not a function */
-      checkstackp(L, 1, func);  /* space for metamethod */
-      status = tryfuncTM(L, func, status);  /* try '__call' metamethod */
-      goto retry;  /* try again with metamethod */
-    }
+    default: lua_debug_callerror(L, s2v(func));
   }
 }
 
@@ -687,10 +630,8 @@ static void unroll (lua_State *L) {
   while ((ci = L->ci) != &L->base_ci) {  /* something in the stack */
     if (!isLua(ci))  /* C function? */
       finishCcall(L, ci, LUA_YIELD);  /* complete its execution */
-    else {  /* Lua function */
-      lua_vm_finishOp(L);  /* finish interrupted instruction */
-      lua_vm_execute(L, ci);  /* execute down to higher C 'boundary' */
-    }
+    else
+      lua_vm_execute(L, ci);  /* resume the Lua caller */
   }
 }
 

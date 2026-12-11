@@ -21,6 +21,14 @@ local function f (x) return a:x (x) end
 assert(type(f) == 'function')
 assert(not pcall(type))
 
+// Former metamethod names are ordinary fields; explicit method calls still work.
+;(function ()
+  local t = {n = 7, __index = {missing = 1}, __len = function () return 1 end}
+  function t:__call() return self.n end
+  assert(t:__call() == 7 and t.missing == nil and #t == 0)
+  assert(not pcall(t))
+end)()
+
 
 // A bare function declaration is recursive and shadows the previous binding.
 local fact = false
@@ -132,13 +140,6 @@ assert(a:deep(30000) == 101)
 
   local a, b, c = foo1(-2)
   assert(a == 10 and b == -2 and c == -1)
-
-  // tail calls x metamethods
-  local t = setmetatable({}, {__call = foo})
-  local function foo2 (x) return t(10, x) end
-  a, b, c = foo2(100)
-  assert(a == t and b == 10 and c == 100)
-
   a, b = (function () return foo() end)()
   assert(a == nil and b == nil)
 
@@ -160,86 +161,6 @@ end)()
   assert(not err and string.find(msg, "error"))
 end)()
 
-
-
-;(function ()   // tail calls x chain of __call
-  local n = 10000   // depth
-
-  local function foo ()
-    if n == 0 then return 1023
-    else n = n - 1; return foo()
-    end
-  end
-
-  // build a chain of __call metamethods ending in function 'foo'
-  for i = 1, 15 do
-    foo = setmetatable({}, {__call = foo})
-  end
-
-  collectgarbage()  // shrink the stack before the tail call
-  assert((function () return foo() end)() == 1023)
-end)()
-
-print('+')
-
-
-;(function ()   print"testing chains of '__call'"
-  local N = 15
-  local u = table.pack
-  for i = 1, N do
-    u = setmetatable({i}, {__call = u})
-  end
-
-  local Res = u("a", "b", "c")
-
-  assert(Res.n == N + 3)
-  for i = 1, N do
-    assert(Res[i][1] == i)
-  end
-  assert(Res[N + 1] == "a" and Res[N + 2] == "b" and Res[N + 3] == "c")
-
-  if not T then return end
-  local function u () return (T.extraargs()) end
-
-  for i = 0, N do
-    assert(u() == i)
-    u = setmetatable({}, {__call = u})
-  end
-end)()
-
-
-;(function ()   // extraargs in tail calls (bug in 5.5.1)
-  if not T then return end
-  local function f1 ()
-    return (T.extraargs())
-  end
-
-  // tail-call f1, with no extra args
-  local f2 = setmetatable({}, {__call = function () return f1() end})
-  assert(f2() == 0)
-
-  local f3 = setmetatable({}, {__call = f1})
-  local f4 = setmetatable({}, {__call = f3})
-  local function f5() return f4() end
-  assert(f5() == 2)
-end)()
-
-;(function ()    // testing chains too long
-  local a = {}
-  for i = 1, 16 do    // one too many
-    a = setmetatable({}, {__call = a})
-  end
-  local status, msg = pcall(a)
-  assert(not status and string.find(msg, "too long"))
-
-  setmetatable(a, {__call = a})   // infinite chain
-  local status, msg = pcall(a)
-  assert(not status and string.find(msg, "too long"))
-
-  // again, with a tail call
-  local status, msg = pcall(function () return a() end)
-  assert(not status and string.find(msg, "too long"))
-end)()
 
 a = nil
 (function (x) a=x end)(23)

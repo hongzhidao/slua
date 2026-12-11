@@ -517,13 +517,12 @@ static int k2proto (FuncState *fs, TValue *key, TValue *v) {
   if (!tagisempty(tag)) {  /* is there an index there? */
     int k = cast_int(ivalue(&val));
     /* collisions can happen only for float keys */
-    lua_assert(ttisfloat(key) || lua_vm_rawequalobj(&f->k[k], v));
+    lua_assert(ttisfloat(key) || lua_vm_equalobj(&f->k[k], v));
     return k;  /* reuse index */
   }
   else {  /* constant not found; create a new entry */
     int k = addk(fs, f, v);
-    /* cache it for reuse; numerical value does not need GC barrier;
-       table is not a metatable, so it does not need to invalidate cache */
+    /* Cache the constant index for reuse. */
     setivalue(&val, k);
     lua_table_set(fs->ps->L, fs->kcache, key, &val);
     return k;
@@ -577,7 +576,7 @@ static int lua_code_numberK (FuncState *fs, lua_Number r) {
     setfltvalue(&kv, k);  /* key as a TValue */
     if (!lua_vm_flttointeger(k, &ik, F2Ieq)) {  /* not an integer value? */
       int n = k2proto(fs, &kv, &o);  /* use key */
-      if (lua_vm_rawequalobj(&fs->f->k[n], &o))  /* correct value? */
+      if (lua_vm_equalobj(&fs->f->k[n], &o))  /* correct value? */
         return n;
     }
     /* else, either key is still an integer or there was a collision;
@@ -1179,13 +1178,11 @@ static int isSCint (expdesc *e) {
 ** Check whether expression 'e' is a literal integer or float in
 ** proper range to fit in a register (sB or sC).
 */
-static int isSCnumber (expdesc *e, int *pi, int *isfloat) {
+static int isSCnumber (expdesc *e, int *pi) {
   lua_Integer i;
   if (e->k == VKINT)
     i = e->u.ival;
-  else if (e->k == VKFLT && lua_vm_flttointeger(e->u.nval, &i, F2Ieq))
-    *isfloat = 1;
-  else
+  else if (e->k != VKFLT || !lua_vm_flttointeger(e->u.nval, &i, F2Ieq))
     return 0;  /* not a number */
   if (!hasjumps(e) && fitsC(i)) {
     *pi = int2sC(cast_int(i));
@@ -1329,15 +1326,6 @@ l_sinline OpCode unopr2op (UnOpr opr) {
 
 
 /*
-** Convert a BinOpr to a tag method  (ORDER OPR - ORDER TM)
-*/
-l_sinline TMS binopr2TM (BinOpr opr) {
-  lua_assert(OPR_ADD <= opr && opr <= OPR_SHR);
-  return cast(TMS, (cast_int(opr) - cast_int(OPR_ADD)) + cast_int(TM_ADD));
-}
-
-
-/*
 ** Emit code for unary expressions that "produce values"
 ** (everything but 'not').
 ** Expression to produce final result will be encoded in 'e'.
@@ -1358,15 +1346,12 @@ static void codeunexpval (FuncState *fs, OpCode op, expdesc *e, int line) {
 ** Expression to produce final result will be encoded in 'e1'.
 */
 static void finishbinexpval (FuncState *fs, expdesc *e1, expdesc *e2,
-                             OpCode op, int v2, int flip, int line,
-                             OpCode mmop, TMS event) {
+                             OpCode op, int v2, int line) {
   int v1 = lua_code_exp2anyreg(fs, e1);
-  int pc = lua_code_codeABCk(fs, op, 0, v1, v2, 0);
+  int pc = lua_code_codeABC(fs, op, 0, v1, v2);
   freeexps(fs, e1, e2);
   e1->u.info = pc;
   e1->k = VRELOC;  /* all those operations are relocatable */
-  lua_code_fixline(fs, line);
-  lua_code_codeABCk(fs, mmop, v1, v2, cast_int(event), flip);  /* metamethod */
   lua_code_fixline(fs, line);
 }
 
@@ -1383,7 +1368,7 @@ static void codebinexpval (FuncState *fs, BinOpr opr,
   lua_assert((VNIL <= e1->k && e1->k <= VKSTR) ||
              e1->k == VNONRELOC || e1->k == VRELOC);
   lua_assert(OP_ADD <= op && op <= OP_SHR);
-  finishbinexpval(fs, e1, e2, op, v2, 0, line, OP_MMBIN, binopr2TM(opr));
+  finishbinexpval(fs, e1, e2, op, v2, line);
 }
 
 
@@ -1391,11 +1376,10 @@ static void codebinexpval (FuncState *fs, BinOpr opr,
 ** Code binary operators with immediate operands.
 */
 static void codebini (FuncState *fs, OpCode op,
-                       expdesc *e1, expdesc *e2, int flip, int line,
-                       TMS event) {
+                       expdesc *e1, expdesc *e2, int line) {
   int v2 = int2sC(cast_int(e2->u.ival));  /* immediate operand */
   lua_assert(e2->k == VKINT);
-  finishbinexpval(fs, e1, e2, op, v2, flip, line, OP_MMBINI, event);
+  finishbinexpval(fs, e1, e2, op, v2, line);
 }
 
 
@@ -1403,34 +1387,30 @@ static void codebini (FuncState *fs, OpCode op,
 ** Code binary operators with K operand.
 */
 static void codebinK (FuncState *fs, BinOpr opr,
-                      expdesc *e1, expdesc *e2, int flip, int line) {
-  TMS event = binopr2TM(opr);
+                      expdesc *e1, expdesc *e2, int line) {
   int v2 = e2->u.info;  /* K index */
   OpCode op = binopr2op(opr, OPR_ADD, OP_ADDK);
-  finishbinexpval(fs, e1, e2, op, v2, flip, line, OP_MMBINK, event);
+  finishbinexpval(fs, e1, e2, op, v2, line);
 }
 
 
 /* Try to code a binary operator negating its second operand.
-** For the metamethod, 2nd operand must keep its original value.
 ** As a special case, avoid the optimization for (exp - 0), because
 ** (-0.0 - 0) is -0.0, while (-0.0 + 0) is +0.0.
 */
 static int finishbinexpneg (FuncState *fs, expdesc *e1, expdesc *e2,
-                            OpCode op, int line, TMS event) {
+                            OpCode op, int line) {
   if (!isKint(e2))
     return 0;  /* not an integer constant */
   else {
     lua_Integer i2 = e2->u.ival;
     if (!(fitsC(i2) && fitsC(-i2)))
       return 0;  /* not in the proper range */
-    if (event == TM_SUB && i2 == 0)
+    if (op == OP_ADDI && i2 == 0)
       return 0;  /* do not optimize (exp - 0) */
     else {  /* operating a small integer constant */
       int v2 = cast_int(i2);
-      finishbinexpval(fs, e1, e2, op, int2sC(-v2), 0, line, OP_MMBINI, event);
-      /* correct metamethod argument */
-      SETARG_B(fs->f->code[fs->pc - 1], int2sC(v2));
+      finishbinexpval(fs, e1, e2, op, int2sC(-v2), line);
       return 1;  /* successfully coded */
     }
   }
@@ -1460,7 +1440,7 @@ static void codebinNoK (FuncState *fs, BinOpr opr,
 static void codearith (FuncState *fs, BinOpr opr,
                        expdesc *e1, expdesc *e2, int flip, int line) {
   if (tonumeral(e2, NULL) && lua_code_exp2K(fs, e2))  /* K operand? */
-    codebinK(fs, opr, e1, e2, flip, line);
+    codebinK(fs, opr, e1, e2, line);
   else  /* 'e2' is neither an immediate nor a K operand */
     codebinNoK(fs, opr, e1, e2, flip, line);
 }
@@ -1479,7 +1459,7 @@ static void codecommutative (FuncState *fs, BinOpr op,
     flip = 1;
   }
   if (op == OPR_ADD && isSCint(e2))  /* immediate operand? */
-    codebini(fs, OP_ADDI, e1, e2, flip, line, TM_ADD);
+    codebini(fs, OP_ADDI, e1, e2, line);
   else
     codearith(fs, op, e1, e2, flip, line);
 }
@@ -1497,28 +1477,26 @@ static void codebitwise (FuncState *fs, BinOpr opr,
     flip = 1;
   }
   if (e2->k == VKINT && lua_code_exp2K(fs, e2))  /* K operand? */
-    codebinK(fs, opr, e1, e2, flip, line);
+    codebinK(fs, opr, e1, e2, line);
   else  /* no constants */
     codebinNoK(fs, opr, e1, e2, flip, line);
 }
 
 
 /*
-** Emit code for order comparisons. When using an immediate operand,
-** 'isfloat' tells whether the original value was a float.
+** Emit code for order comparisons.
 */
 static void codeorder (FuncState *fs, BinOpr opr, expdesc *e1, expdesc *e2) {
   int r1, r2;
   int im;
-  int isfloat = 0;
   OpCode op;
-  if (isSCnumber(e2, &im, &isfloat)) {
+  if (isSCnumber(e2, &im)) {
     /* use immediate operand */
     r1 = lua_code_exp2anyreg(fs, e1);
     r2 = im;
     op = binopr2op(opr, OPR_LT, OP_LTI);
   }
-  else if (isSCnumber(e1, &im, &isfloat)) {
+  else if (isSCnumber(e1, &im)) {
     /* transform (A < B) to (B > A) and (A <= B) to (B >= A) */
     r1 = lua_code_exp2anyreg(fs, e2);
     r2 = im;
@@ -1530,7 +1508,7 @@ static void codeorder (FuncState *fs, BinOpr opr, expdesc *e1, expdesc *e2) {
     op = binopr2op(opr, OPR_LT, OP_LT);
   }
   freeexps(fs, e1, e2);
-  e1->u.info = condjump(fs, op, r1, r2, isfloat, 1);
+  e1->u.info = condjump(fs, op, r1, r2, 0, 1);
   e1->k = VJMP;
 }
 
@@ -1542,14 +1520,13 @@ static void codeorder (FuncState *fs, BinOpr opr, expdesc *e1, expdesc *e2) {
 static void codeeq (FuncState *fs, BinOpr opr, expdesc *e1, expdesc *e2) {
   int r1, r2;
   int im;
-  int isfloat = 0;  /* not needed here, but kept for symmetry */
   OpCode op;
   if (e1->k != VNONRELOC) {
     lua_assert(e1->k == VK || e1->k == VKINT || e1->k == VKFLT);
     swapexps(e1, e2);
   }
   r1 = lua_code_exp2anyreg(fs, e1);  /* 1st expression must be in register */
-  if (isSCnumber(e2, &im, &isfloat)) {
+  if (isSCnumber(e2, &im)) {
     op = OP_EQI;
     r2 = im;  /* immediate operand */
   }
@@ -1562,7 +1539,7 @@ static void codeeq (FuncState *fs, BinOpr opr, expdesc *e1, expdesc *e2) {
     r2 = lua_code_exp2anyreg(fs, e2);
   }
   freeexps(fs, e1, e2);
-  e1->u.info = condjump(fs, op, r1, r2, isfloat, (opr == OPR_EQ));
+  e1->u.info = condjump(fs, op, r1, r2, 0, (opr == OPR_EQ));
   e1->k = VJMP;
 }
 
@@ -1625,8 +1602,8 @@ void lua_code_infix (FuncState *fs, BinOpr op, expdesc *v) {
     }
     case OPR_LT: case OPR_LE:
     case OPR_GT: case OPR_GE: {
-      int dummy, dummy2;
-      if (!isSCnumber(v, &dummy, &dummy2))
+      int dummy;
+      if (!isSCnumber(v, &dummy))
         lua_code_exp2anyreg(fs, v);
       /* else keep numeral, which may be an immediate operand */
       break;
@@ -1688,7 +1665,7 @@ void lua_code_posfix (FuncState *fs, BinOpr opr,
       break;
     }
     case OPR_SUB: {
-      if (finishbinexpneg(fs, e1, e2, OP_ADDI, line, TM_SUB))
+      if (finishbinexpneg(fs, e1, e2, OP_ADDI, line))
         break; /* coded as (r1 + -I) */
       /* ELSE */
     }  /* FALLTHROUGH */
@@ -1703,9 +1680,9 @@ void lua_code_posfix (FuncState *fs, BinOpr opr,
     case OPR_SHL: {
       if (isSCint(e1)) {
         swapexps(e1, e2);
-        codebini(fs, OP_SHLI, e1, e2, 1, line, TM_SHL);  /* I << r2 */
+        codebini(fs, OP_SHLI, e1, e2, line);  /* I << r2 */
       }
-      else if (finishbinexpneg(fs, e1, e2, OP_SHRI, line, TM_SHL)) {
+      else if (finishbinexpneg(fs, e1, e2, OP_SHRI, line)) {
         /* coded as (r1 >> -I) */;
       }
       else  /* regular case (two registers) */
@@ -1714,7 +1691,7 @@ void lua_code_posfix (FuncState *fs, BinOpr opr,
     }
     case OPR_SHR: {
       if (isSCint(e2))
-        codebini(fs, OP_SHRI, e1, e2, 0, line, TM_SHR);  /* r1 >> I */
+        codebini(fs, OP_SHRI, e1, e2, line);  /* r1 >> I */
       else  /* regular case (two registers) */
         codebinexpval(fs, opr, e1, e2, line);
       break;
