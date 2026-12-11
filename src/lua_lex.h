@@ -10,7 +10,6 @@
 #include <limits.h>
 
 #include "lua_value.h"
-#include "lua_zio.h"
 
 
 /*
@@ -69,8 +68,11 @@ typedef struct LexState {
   Token lookahead;  /* look ahead token */
   struct FuncState *fs;  /* current function (parser) */
   struct lua_State *L;
-  ZIO *z;  /* input stream */
-  Mbuffer *buff;  /* buffer for tokens */
+  const char *input;  /* next unread source byte */
+  const char *end;  /* one past the last source byte */
+  char *buff;  /* scratch space for the current token */
+  size_t bufflen;
+  size_t buffsize;
   Table *h;  /* to avoid collection/reuse strings */
   struct Dyndata *dyd;  /* dynamic structures used by the parser */
   TString *source;  /* current source name */
@@ -81,8 +83,7 @@ typedef struct LexState {
 
 
 LUAI_FUNC void lua_lex_init (lua_State *L);
-LUAI_FUNC void lua_lex_setinput (lua_State *L, LexState *ls, ZIO *z,
-                              TString *source);
+LUAI_FUNC void lua_lex_setinput (LexState *ls, TString *source);
 LUAI_FUNC TString *lua_lex_newstring (LexState *ls, const char *str, size_t l);
 LUAI_FUNC void lua_lex_next (LexState *ls);
 LUAI_FUNC int lua_lex_lookahead (LexState *ls);

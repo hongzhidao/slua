@@ -20,16 +20,20 @@
 #include "lua_do.h"
 #include "lua_gc.h"
 #include "lua_lex.h"
+#include "lua_mem.h"
 #include "lua_value.h"
 #include "lua_parser.h"
 #include "lua_state.h"
 #include "lua_string.h"
 #include "lua_table.h"
-#include "lua_zio.h"
 
 
 
-#define next(ls)	(ls->current = zgetc(ls->z))
+#define EOZ	(-1)  /* end of source; distinct from all byte values */
+
+static void next (LexState *ls) {
+  ls->current = ls->input == ls->end ? EOZ : cast_uchar(*ls->input++);
+}
 
 
 /* minimum size for string buffer */
@@ -60,15 +64,15 @@ static l_noret lexerror (LexState *ls, const char *msg, int token);
 
 
 static void save (LexState *ls, int c) {
-  Mbuffer *b = ls->buff;
-  if (lua_zio_bufflen(b) + 1 > lua_zio_sizebuffer(b)) {
-    size_t newsize = lua_zio_sizebuffer(b);  /* get old size */;
+  if (ls->bufflen == ls->buffsize) {
+    size_t newsize = ls->buffsize;
     if (newsize >= (MAX_SIZE/3 * 2))  /* larger than MAX_SIZE/1.5 ? */
       lexerror(ls, "lexical element too long", 0);
     newsize += (newsize >> 1);  /* new size is 1.5 times the old one */
-    lua_zio_resizebuffer(ls->L, b, newsize);
+    ls->buff = lua_mem_reallocvchar(ls->L, ls->buff, ls->buffsize, newsize);
+    ls->buffsize = newsize;
   }
-  b->buffer[lua_zio_bufflen(b)++] = cast_char(c);
+  ls->buff[ls->bufflen++] = cast_char(c);
 }
 
 
@@ -106,7 +110,7 @@ static const char *txtToken (LexState *ls, int token) {
     case TK_NAME: case TK_STRING:
     case TK_FLT: case TK_INT:
       save(ls, '\0');
-      return lua_value_pushfstring(ls->L, "'%s'", lua_zio_buffer(ls->buff));
+      return lua_value_pushfstring(ls->L, "'%s'", ls->buff);
     default:
       return lua_lex_token2str(ls, token);
   }
@@ -173,12 +177,11 @@ static void inclinenumber (LexState *ls) {
 }
 
 
-void lua_lex_setinput (lua_State *L, LexState *ls, ZIO *z, TString *source) {
+void lua_lex_setinput (LexState *ls, TString *source) {
+  lua_State *L = ls->L;
   ls->t.token = 0;
-  ls->L = L;
-  ls->current = zgetc(z);
+  next(ls);
   ls->lookahead.token = TK_EOS;  /* no look-ahead token */
-  ls->z = z;
   ls->fs = NULL;
   ls->linenumber = 1;
   ls->lastline = 1;
@@ -192,7 +195,8 @@ void lua_lex_setinput (lua_State *L, LexState *ls, ZIO *z, TString *source) {
   ls->glbn = lua_string_newliteral(L, "global");  /* get "global" string */
   ls->glbn->extra = 0;  /* mark it as not reserved */
 #endif
-  lua_zio_resizebuffer(ls->L, ls->buff, LUA_MINBUFFER);  /* initialize buffer */
+  ls->buff = lua_mem_newvector(L, LUA_MINBUFFER, char);
+  ls->buffsize = LUA_MINBUFFER;
 }
 
 
@@ -258,7 +262,7 @@ static int read_numeral (LexState *ls, SemInfo *seminfo) {
   if (lislalpha(ls->current))  /* is numeral touching a letter? */
     save_and_next(ls);  /* force an error */
   save(ls, '\0');
-  if (lua_value_str2num(lua_zio_buffer(ls->buff), &obj) == 0)  /* format error? */
+  if (lua_value_str2num(ls->buff, &obj) == 0)  /* format error? */
     lexerror(ls, "malformed number", TK_FLT);
   if (ttisinteger(&obj)) {
     seminfo->i = ivalue(&obj);
@@ -317,7 +321,7 @@ static void read_long_string (LexState *ls, SemInfo *seminfo, size_t sep) {
       case '\n': case '\r': {
         save(ls, '\n');
         inclinenumber(ls);
-        if (!seminfo) lua_zio_resetbuffer(ls->buff);  /* avoid wasting space */
+        if (!seminfo) ls->bufflen = 0;  /* avoid wasting space */
         break;
       }
       default: {
@@ -327,8 +331,7 @@ static void read_long_string (LexState *ls, SemInfo *seminfo, size_t sep) {
     }
   } endloop:
   if (seminfo)
-    seminfo->ts = lua_lex_newstring(ls, lua_zio_buffer(ls->buff) + sep,
-                                     lua_zio_bufflen(ls->buff) - 2 * sep);
+    seminfo->ts = lua_lex_newstring(ls, ls->buff + sep, ls->bufflen - 2 * sep);
 }
 
 
@@ -351,7 +354,7 @@ static int gethexa (LexState *ls) {
 static int readhexaesc (LexState *ls) {
   int r = gethexa(ls);
   r = (r << 4) + gethexa(ls);
-  lua_zio_buffremove(ls->buff, 2);  /* remove saved chars from buffer */
+  ls->bufflen -= 2;  /* remove saved chars from buffer */
   return r;
 }
 
@@ -374,7 +377,7 @@ static l_uint32 readutf8esc (LexState *ls) {
   }
   esccheck(ls, ls->current == '}', "missing '}'");
   next(ls);  /* skip '}' */
-  lua_zio_buffremove(ls->buff, i);  /* remove saved chars from buffer */
+  ls->bufflen -= cast_sizet(i);  /* remove saved chars from buffer */
   return r;
 }
 
@@ -395,7 +398,7 @@ static int readdecesc (LexState *ls) {
     save_and_next(ls);
   }
   esccheck(ls, r <= UCHAR_MAX, "decimal escape too large");
-  lua_zio_buffremove(ls->buff, i);  /* remove read digits from buffer */
+  ls->bufflen -= cast_sizet(i);  /* remove read digits from buffer */
   return r;
 }
 
@@ -430,7 +433,7 @@ static void read_string (LexState *ls, int del, SemInfo *seminfo) {
             c = ls->current; goto read_save;
           case EOZ: goto no_save;  /* will raise an error next loop */
           case 'z': {  /* zap following span of spaces */
-            lua_zio_buffremove(ls->buff, 1);  /* remove '\\' */
+            ls->bufflen--;  /* remove '\\' */
             next(ls);  /* skip the 'z' */
             while (lisspace(ls->current)) {
               if (currIsNewline(ls)) inclinenumber(ls);
@@ -448,7 +451,7 @@ static void read_string (LexState *ls, int del, SemInfo *seminfo) {
          next(ls);
          /* go through */
        only_save:
-         lua_zio_buffremove(ls->buff, 1);  /* remove '\\' */
+         ls->bufflen--;  /* remove '\\' */
          save(ls, c);
          /* go through */
        no_save: break;
@@ -458,13 +461,12 @@ static void read_string (LexState *ls, int del, SemInfo *seminfo) {
     }
   }
   save_and_next(ls);  /* skip delimiter */
-  seminfo->ts = lua_lex_newstring(ls, lua_zio_buffer(ls->buff) + 1,
-                                   lua_zio_bufflen(ls->buff) - 2);
+  seminfo->ts = lua_lex_newstring(ls, ls->buff + 1, ls->bufflen - 2);
 }
 
 
 static int llex (LexState *ls, SemInfo *seminfo) {
-  lua_zio_resetbuffer(ls->buff);
+  ls->bufflen = 0;
   for (;;) {
     switch (ls->current) {
       case '\n': case '\r': {  /* line breaks */
@@ -482,10 +484,10 @@ static int llex (LexState *ls, SemInfo *seminfo) {
         next(ls);
         if (ls->current == '[') {  /* long comment? */
           size_t sep = skip_sep(ls);
-          lua_zio_resetbuffer(ls->buff);  /* 'skip_sep' may dirty the buffer */
+          ls->bufflen = 0;  /* 'skip_sep' may dirty the buffer */
           if (sep >= 2) {
             read_long_string(ls, NULL, sep);  /* skip long comment */
-            lua_zio_resetbuffer(ls->buff);  /* previous call may dirty the buff. */
+            ls->bufflen = 0;  /* previous call may dirty the buffer */
             break;
           }
         }
@@ -564,8 +566,7 @@ static int llex (LexState *ls, SemInfo *seminfo) {
             save_and_next(ls);
           } while (lislalnum(ls->current));
           /* find or create string */
-          ts = lua_string_newlstr(ls->L, lua_zio_buffer(ls->buff),
-                                   lua_zio_bufflen(ls->buff));
+          ts = lua_string_newlstr(ls->L, ls->buff, ls->bufflen);
           if (isreserved(ts))   /* reserved word? */
             return ts->extra - 1 + FIRST_RESERVED;
           else {

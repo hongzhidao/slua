@@ -11,7 +11,6 @@
 #include "lua_limits.h"
 #include "lua_value.h"
 #include "lua_state.h"
-#include "lua_zio.h"
 
 
 /*
@@ -69,9 +68,8 @@ typedef void (*Pfunc) (lua_State *L, void *ud);
 
 LUAI_FUNC l_noret lua_do_errerr (lua_State *L);
 LUAI_FUNC void lua_do_seterrorobj (lua_State *L, TStatus errcode, StkId oldtop);
-LUAI_FUNC TStatus lua_do_protectedparser (lua_State *L, ZIO *z,
-                                                  const char *name,
-                                                  const char *mode);
+LUAI_FUNC TStatus lua_do_protectedparser (lua_State *L, const char *buff,
+                          size_t size, const char *name, const char *mode);
 LUAI_FUNC l_noret lua_do_interrupt (lua_State *L);
 LUAI_FUNC int lua_do_pretailcall (lua_State *L, CallInfo *ci, StkId func,
                                               int narg1, int delta);

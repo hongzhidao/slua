@@ -2168,24 +2168,21 @@ static void mainfunc (LexState *ls, FuncState *fs) {
 }
 
 
-LClosure *lua_parse_chunk (lua_State *L, ZIO *z, Table *anchor, Mbuffer *buff,
-                       Dyndata *dyd, const char *name) {
-  LexState lexstate;
+LClosure *lua_parse_chunk (LexState *ls, const char *name) {
+  lua_State *L = ls->L;
+  Dyndata *dyd = ls->dyd;
   FuncState funcstate;
   LClosure *cl;
-  lexstate.h = anchor;  /* table for scanner */
   cl = lua_func_newLclosure(L, 1);  /* create main closure */
-  lua_do_anchorobj(L, anchor, obj2gco(cl));  /* anchor it in scanner table */
+  lua_do_anchorobj(L, ls->h, obj2gco(cl));  /* anchor it in scanner table */
   funcstate.f = cl->p = lua_func_newproto(L);
   lua_gc_objbarrier(L, cl, cl->p);
   funcstate.f->source = lua_string_new(L, name);  /* create and anchor TString */
   lua_gc_objbarrier(L, funcstate.f, funcstate.f->source);
-  lexstate.buff = buff;
-  lexstate.dyd = dyd;
   dyd->actvar.n = dyd->gt.n = dyd->label.n = 0;
-  lua_lex_setinput(L, &lexstate, z, funcstate.f->source);
-  mainfunc(&lexstate, &funcstate);
-  lua_assert(!funcstate.prev && funcstate.nups == 1 && !lexstate.fs);
+  lua_lex_setinput(ls, funcstate.f->source);
+  mainfunc(ls, &funcstate);
+  lua_assert(!funcstate.prev && funcstate.nups == 1 && !ls->fs);
   /* all scopes should be correctly finished */
   lua_assert(dyd->actvar.n == 0 && dyd->gt.n == 0 && dyd->label.n == 0);
   return cl;

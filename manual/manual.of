@@ -3572,8 +3572,8 @@ The result is pushed on the stack.
 
 @APIEntry{
 int lua_load (lua_State *L,
-              lua_Reader reader,
-              void *data,
+              const char *buff,
+              size_t size,
               const char *chunkname,
               const char *mode);|
 @apii{0,1,-}
@@ -3584,9 +3584,9 @@ If there are no errors,
 function on top of the stack.
 Otherwise, it pushes an error message.
 
-The @id{lua_load} function uses a user-supplied @id{reader} function
-to read the chunk @seeC{lua_Reader}.
-The @id{data} argument is an opaque value passed to the reader function.
+The source is the @id{size} bytes at @id{buff}.
+The buffer need not be zero-terminated and must remain valid until
+@id{lua_load} returns. For an empty chunk, @id{buff} may be @id{NULL}.
 
 The @id{chunkname} argument gives a name to the chunk,
 which is used for error messages and in debug information @see{debugI}.
@@ -3595,17 +3595,9 @@ which is used for error messages and in debug information @see{debugI}.
 A @id{NULL} @id{mode} enables text loading;
 otherwise, @id{mode} must contain @Char{t}.
 
-The function @Lid{lua_load} fully preserves the Lua stack
-through the calls to the reader function,
-except that it may push some values for internal use
-before the first call,
-and it restores the stack size to its original size plus one
-(for the pushed result) after the last call.
-
 @id{lua_load} can return
 @Lid{LUA_OK}, @Lid{LUA_ERRSYNTAX}, or @Lid{LUA_ERRMEM}.
-The function may also return other values corresponding to
-errors raised by the read function @see{statuscodes}.
+If the parser exceeds the nesting limit, it can also return @Lid{LUA_ERRRUN}.
 
 The chunk's @id{_ENV} upvalue is set to the @x{global environment}
 stored at index @id{LUA_RIDX_GLOBALS} in the registry @see{registry}.
@@ -4104,24 +4096,6 @@ that is, it does not use the @idx{__newindex} metavalue.
 
 }
 
-@APIEntry{
-typedef const char * (*lua_Reader) (lua_State *L,
-                                    void *data,
-                                    size_t *size);|
-
-The reader function used by @Lid{lua_load}.
-Every time @Lid{lua_load} needs another piece of the chunk,
-it calls the reader,
-passing along its @id{data} parameter.
-The reader must return a pointer to a block of memory
-with a new piece of the chunk
-and set @id{size} to the block size.
-The block must exist until the reader function is called again.
-To signal the end of the chunk,
-the reader must return @id{NULL} or set @id{size} to zero.
-The reader function may return pieces of any size greater than zero.
-
-}
 
 @APIEntry{void lua_register (lua_State *L, const char *name, lua_CFunction f);|
 @apii{0,0,e}
@@ -5541,8 +5515,8 @@ Equivalent to @Lid{luaL_loadfilex} with @id{mode} equal to @id{NULL}.
 @apii{0,1,m}
 
 Loads a file as a Lua chunk.
-This function uses @Lid{lua_load} to load the chunk in the file
-named @id{filename}.
+This function reads the file named @id{filename} into memory,
+then uses @Lid{lua_load} to compile it.
 If @id{filename} is @id{NULL},
 then it loads from the standard input.
 The first line in the file is ignored if it starts with a @T{#}.

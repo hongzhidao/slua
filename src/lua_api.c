@@ -999,14 +999,12 @@ LUA_API int lua_pcallk (lua_State *L, int nargs, int nresults, int errfunc,
 }
 
 
-LUA_API int lua_load (lua_State *L, lua_Reader reader, void *data,
+LUA_API int lua_load (lua_State *L, const char *buff, size_t size,
                       const char *chunkname, const char *mode) {
-  ZIO z;
   TStatus status;
-  lua_gc_checkGC(L);
+  api_check(L, buff != NULL || size == 0, "null source with nonzero length");
   if (!chunkname) chunkname = "?";
-  lua_zio_init(L, &z, reader, data);
-  status = lua_do_protectedparser(L, &z, chunkname, mode);
+  status = lua_do_protectedparser(L, buff, size, chunkname, mode);
   if (status == LUA_OK) {  /* no errors? */
     LClosure *f = clLvalue(s2v(L->top.p - 1));  /* get new function */
     TValue gt;

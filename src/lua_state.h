@@ -16,7 +16,6 @@ typedef struct CallInfo CallInfo;
 
 #include "lua_value.h"
 #include "lua_tm.h"
-#include "lua_zio.h"
 
 
 /*

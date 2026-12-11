@@ -22,30 +22,13 @@ static int compileresult (lua_State *L, int status, int env) {
   return 1;
 }
 
-static const char *readpiece (lua_State *L, void *ud, size_t *len) {
-  int *first = (int *)ud;
-  luaL_checkstack(L, 2, "too many nested functions");
-  if (!*first) lua_pop(L, 1);  /* release the preceding piece */
-  *first = 0;
-  lua_pushvalue(L, 1);
-  lua_call(L, 0, 1);
-  if (lua_isnil(L, -1)) { *len = 0; return NULL; }
-  return luaL_checklstring(L, -1, len);
-}
-
 static int compile (lua_State *L) {
   size_t len;
-  int status;
-  int env = lua_isnone(L, 4) ? 0 : 4;
+  const char *text = luaL_checklstring(L, 1, &len);
+  const char *name = luaL_optstring(L, 2, text);
   const char *mode = luaL_optstring(L, 3, NULL);
-  const char *text = lua_tolstring(L, 1, &len);
-  const char *name = luaL_optstring(L, 2, text ? text : "=(fixture)");
-  if (text) status = luaL_loadbufferx(L, text, len, name, mode);
-  else {
-    int first = 1;
-    luaL_checktype(L, 1, LUA_TFUNCTION);
-    status = lua_load(L, readpiece, &first, name, mode);
-  }
+  int env = lua_isnone(L, 4) ? 0 : 4;
+  int status = lua_load(L, text, len, name, mode);
   return compileresult(L, status, env);
 }
 

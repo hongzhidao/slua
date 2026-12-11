@@ -339,62 +339,17 @@ table.sort({10,9,8,4,19,23,0,0}, function (a,b) return a<b end, "extra arg")
 local x = "-- a comment\0\0\0\n  x = 10 + \n23; \
      local a = function () x = 'hi' end; \
      return '\0'"
-local function read1 (x)
-  local i = 0
-  return function ()
-    collectgarbage()
-    i=i+1
-    return string.sub(x, i, i)
-  end
-end
-
 local function cannotload (msg, a,b)
   assert(not a and string.find(b, msg))
 end
 
-a = assert(load(read1(x), "modname", "t", _G))
+a = assert(load(x, "modname", "t", _G))
 assert(a() == "\0" and _G.x == 33)
 -- cannot read text in binary mode
-cannotload("attempt to load a text chunk", load(read1(x), "modname", "b", {}))
 cannotload("attempt to load a text chunk", load(x, "modname", "b"))
 
-a = assert(load(function () return nil end))
-a()  -- empty chunk
-
-assert(not load(function () return true end))
-
-
--- small bug
-local t = {nil, "return ", "3"}
-local f, msg = load(function () return table.remove(t, 1) end)
-assert(f() == nil)   -- should read the empty chunk
-
-if T then
-  -- check stack level when calling reader function
-  local function get (str)
-    local pos = 0
-    local level = nil
-    return function ()
-      pos = pos + 1
-      local c = string.sub(str, pos, pos)
-      local newlevel = T.stacklevel()
-      if not level then
-        level = newlevel
-      else
-        assert(level == newlevel)
-      end
-      return #c > 0 and c or nil
-    end
-  end
-
-  local str = "local function foo () end; return 121"
-  assert(assert(load(get(str)))() == 121)
-end
-
-
-cannotload("unexpected symbol", load(read1("*a = 123")))
 cannotload("unexpected symbol", load("*a = 123"))
-cannotload("hhi", load(function () error("hhi") end))
+assert(load("")() == nil)
 
 -- any value is valid for _ENV
 assert(load("return _ENV", nil, nil, 123)() == 123)
@@ -412,7 +367,7 @@ x = [[
    end
   end
 ]]
-a = assert(load(read1(x), "read", "t"))
+a = assert(load(x, "read", "t"))
 assert(a()(2)(3)(10) == 15)
 
 -- test for setting closure upvalues

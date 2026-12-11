@@ -21,6 +21,7 @@
 #include "lua_do.h"
 #include "lua_func.h"
 #include "lua_gc.h"
+#include "lua_lex.h"
 #include "lua_mem.h"
 #include "lua_value.h"
 #include "lua_opcodes.h"
@@ -30,7 +31,6 @@
 #include "lua_table.h"
 #include "lua_tm.h"
 #include "lua_vm.h"
-#include "lua_zio.h"
 
 
 
@@ -954,33 +954,26 @@ TStatus lua_do_pcall (lua_State *L, Pfunc func, void *u, ptrdiff_t old_top,
 ** Execute a protected parser.
 */
 struct SParser {  /* data to 'f_parser' */
-  ZIO *z;
-  Mbuffer buff;  /* dynamic structure used by the scanner */
+  LexState ls;
   Dyndata dyd;  /* dynamic structures used by the parser */
   const char *mode;
   const char *name;
 };
 
 
-/*
-** Before the first call to the reader function, Lua reserves a slot
-** with a table for anchoring stuff.
-*/
 static void f_parser (lua_State *L, void *ud) {
   LClosure *cl;
   struct SParser *p = cast(struct SParser *, ud);
-  Table *anchor;
-  ptrdiff_t otop = savestack(L, L->top.p);  /* original top */
+  lua_gc_checkGC(L);
   lua_do_checkstack(L, 2);
   if (p->mode != NULL && strchr(p->mode, 't') == NULL) {
     lua_value_pushfstring(L, "attempt to load a text chunk (mode is '%s')", p->mode);
     lua_do_throw(L, LUA_ERRSYNTAX);
   }
-  anchor = lua_table_new(L);  /* create the anchor table */
-  sethvalue2s(L, L->top.p++, anchor);  /* anchor the anchor table */
-  cl = lua_parse_chunk(L, p->z, anchor, &p->buff, &p->dyd, p->name);
-  L->top.p = restorestack(L, otop);  /* restore stack */
-  setclLvalue2s(L, L->top.p++, cl);  /* push closure */
+  p->ls.h = lua_table_new(L);
+  sethvalue2s(L, L->top.p++, p->ls.h);  /* anchor the scanner's table */
+  cl = lua_parse_chunk(&p->ls, p->name);
+  setclLvalue2s(L, L->top.p - 1, cl);  /* replace the table with the closure */
   lua_assert(cl->nupvalues == cl->p->sizeupvalues);
   lua_func_initupvals(L, cl);
 }
@@ -1000,18 +993,19 @@ void lua_do_anchorobj (lua_State *L, Table *anchor, GCObject *obj) {
 }
 
 
-TStatus lua_do_protectedparser (lua_State *L, ZIO *z, const char *name,
-                                            const char *mode) {
-  struct SParser p;
+TStatus lua_do_protectedparser (lua_State *L, const char *buff, size_t size,
+                              const char *name, const char *mode) {
+  struct SParser p = {0};
   TStatus status;
   incnny(L);  /* cannot yield during parsing */
-  p.z = z; p.name = name; p.mode = mode;
-  p.dyd.actvar.arr = NULL; p.dyd.actvar.size = 0;
-  p.dyd.gt.arr = NULL; p.dyd.gt.size = 0;
-  p.dyd.label.arr = NULL; p.dyd.label.size = 0;
-  lua_zio_initbuffer(L, &p.buff);
+  p.ls.L = L;
+  p.ls.input = size == 0 ? "" : buff;
+  p.ls.end = p.ls.input + size;
+  p.ls.dyd = &p.dyd;
+  p.name = name;
+  p.mode = mode;
   status = lua_do_pcall(L, f_parser, &p, savestack(L, L->top.p), L->errfunc);
-  lua_zio_freebuffer(L, &p.buff);
+  lua_mem_freearray(L, p.ls.buff, p.ls.buffsize);
   lua_mem_freearray(L, p.dyd.actvar.arr, cast_sizet(p.dyd.actvar.size));
   lua_mem_freearray(L, p.dyd.gt.arr, cast_sizet(p.dyd.gt.size));
   lua_mem_freearray(L, p.dyd.label.arr, cast_sizet(p.dyd.label.size));
