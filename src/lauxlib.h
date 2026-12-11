@@ -102,6 +102,23 @@ LUALIB_API int (luaL_loadbufferx) (lua_State *L, const char *buff, size_t sz,
 LUALIB_API int (luaL_loadstring) (lua_State *L, const char *s);
 
 LUALIB_API lua_State *(luaL_newstate) (void);
+LUALIB_API void (luaL_openlibs) (lua_State *L);
+
+#if defined(LUA_LIB)
+#include "lua_limits.h"
+
+/* Built-in library initializers used by luaL_openlibs. */
+LUAI_FUNC int luaopen_base (lua_State *L);
+LUAI_FUNC int luaopen_package (lua_State *L);
+LUAI_FUNC int luaopen_debug (lua_State *L);
+LUAI_FUNC int luaopen_io (lua_State *L);
+LUAI_FUNC int luaopen_math (lua_State *L);
+LUAI_FUNC int luaopen_os (lua_State *L);
+LUAI_FUNC int luaopen_string (lua_State *L);
+LUAI_FUNC int luaopen_table (lua_State *L);
+LUAI_FUNC int luaopen_utf8 (lua_State *L);
+LUAI_FUNC int luaL_pushabsentkey (lua_State *L, const char *name);
+#endif
 
 LUALIB_API unsigned (luaL_makeseed) (lua_State *L);
 

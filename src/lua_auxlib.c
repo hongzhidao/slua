@@ -1046,6 +1046,18 @@ LUALIB_API void luaL_requiref (lua_State *L, const char *modname,
 }
 
 
+/* Leave the key for lua_rawset only if the table has no binding for it. */
+int luaL_pushabsentkey (lua_State *L, const char *name) {
+  int missing;
+  lua_pushstring(L, name);
+  lua_pushvalue(L, -1);
+  missing = lua_rawget(L, -3) == LUA_TNIL;
+  lua_pop(L, 1);
+  if (!missing) lua_pop(L, 1);
+  return missing;
+}
+
+
 LUALIB_API void luaL_addgsub (luaL_Buffer *b, const char *s,
                                      const char *p, const char *r) {
   const char *wild;

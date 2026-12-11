@@ -18,7 +18,6 @@
 #include "lua.h"
 
 #include "lauxlib.h"
-#include "lualib.h"
 #include "lua_state.h"
 
 
@@ -689,7 +688,7 @@ static const luaL_Reg mathlib[] = {
 /*
 ** Open math library
 */
-LUAMOD_API int luaopen_math (lua_State *L) {
+int luaopen_math (lua_State *L) {
   luaL_newlib(L, mathlib);
   lua_pushnumber(L, PI);
   lua_setfield(L, -2, "pi");

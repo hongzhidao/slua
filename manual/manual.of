@@ -5869,6 +5869,15 @@ or @id{NULL} if there is a @x{memory allocation error}.
 
 }
 
+@APIEntry{void luaL_openlibs (lua_State *L);|
+@apii{0,0,e}
+
+Opens all standard Lua libraries in the global environment of @id{L}.
+Only missing bindings are installed; opening the libraries again preserves
+existing globals.
+
+}
+
 @APIEntry{
 T luaL_opt (L, func, arg, dflt);|
 @apii{0,0,-}
@@ -6278,57 +6287,17 @@ or as methods of its objects.
 }
 
 
-@sect2{lualib-h| @title{Loading the Libraries in C code}
+@sect2{openlibs| @title{Loading the Libraries in C code}
 
 A @N{C host} program must explicitly load
 the standard libraries into a state,
 if it wants its scripts to use them.
 For that,
 the host program can call the function @Lid{luaL_openlibs}.
-Alternatively,
-the host can select which libraries to open,
-by using @Lid{luaL_openselectedlibs}.
-Both functions are declared in the header file @id{lualib.h}.
-@index{lualib.h}
+This auxiliary library function is declared in @id{lauxlib.h}.
 
 The stand-alone interpreter @id{lua} @see{lua-sa}
-already opens all standard libraries.
-
-@APIEntry{void luaL_openlibs (lua_State *L);|
-@apii{0,0,e}
-
-Opens all standard Lua libraries into the given state.
-
-}
-
-@APIEntry{void luaL_openselectedlibs (lua_State *L, int load, int preload);|
-@apii{0,0,e}
-
-Opens (loads) and preloads selected standard libraries into the state @id{L}.
-(To @emph{preload} means to add
-the library loader into the table @Lid{package.preload},
-so that the library can be required later by the program.
-Keep in mind that @Lid{require} itself is provided
-by the @emph{package} library.
-If a program does not load that library,
-it will be unable to require anything.)
-
-The integer @id{load} selects which libraries to load;
-the integer @id{preload} selects which to preload, among those not loaded.
-Both are masks formed by a bitwise OR of the following constants:
-@description{
-@item{@defid{LUA_GLIBK} | the basic library.}
-@item{@defid{LUA_LOADLIBK} | the package library.}
-@item{@defid{LUA_STRLIBK} | the string library.}
-@item{@defid{LUA_UTF8LIBK} | the UTF-8 library.}
-@item{@defid{LUA_TABLIBK} | the table library.}
-@item{@defid{LUA_MATHLIBK} | the mathematical library.}
-@item{@defid{LUA_IOLIBK} | the I/O library.}
-@item{@defid{LUA_OSLIBK} | the operating system library.}
-@item{@defid{LUA_DBLIBK} | the debug library.}
-}
-
-}
+opens all standard libraries at startup.
 
 }
 

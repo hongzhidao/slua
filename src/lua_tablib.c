@@ -17,7 +17,6 @@
 #include "lua.h"
 
 #include "lauxlib.h"
-#include "lualib.h"
 #include "lua_limits.h"
 
 
@@ -422,7 +421,7 @@ static const luaL_Reg tab_funcs[] = {
 };
 
 
-LUAMOD_API int luaopen_table (lua_State *L) {
+int luaopen_table (lua_State *L) {
   luaL_newlib(L, tab_funcs);
   return 1;
 }

@@ -5,7 +5,7 @@
 
 #include "lua.h"
 #include "lauxlib.h"
-#include "lualib.h"
+#include "lua_state.h"
 
 static int continued (lua_State *L, int status, lua_KContext ctx) {
   assert(status == LUA_YIELD && ctx == 42);
@@ -197,16 +197,19 @@ static void checkrandomstate (void) {
   for (i = 0; i < 2; i++) {
     lua_State *L = states[i] = luaL_newstate();
     assert(L != NULL);
-    lua_pushcfunction(L, luaopen_math);
-    lua_call(L, 0, 1);
+    luaL_openlibs(L);
+    assert(!L->randseeded);
+    assert(lua_getglobal(L, "math") == LUA_TTABLE);
     lua_getfield(L, 1, "randomseed");
     lua_pushinteger(L, 1007);
     lua_call(L, 1, 0);
   }
   assert(drawrandom(states[0], 1) == drawrandom(states[1], 1));
   /* A fresh math table in the first VM continues that VM's stream. */
-  lua_pushcfunction(states[0], luaopen_math);
-  lua_call(states[0], 0, 1);
+  assert(luaL_dostring(states[0], "math = nil; package.loaded.math = nil") == LUA_OK);
+  luaL_openlibs(states[0]);
+  assert(lua_getglobal(states[0], "math") == LUA_TTABLE);
+  assert(!lua_rawequal(states[0], 1, 2));
   assert(drawrandom(states[0], 2) == drawrandom(states[1], 1));
   assert(drawrandom(states[0], 1) == drawrandom(states[1], 1));
   lua_close(states[0]);

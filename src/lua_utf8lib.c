@@ -17,7 +17,6 @@
 #include "lua.h"
 
 #include "lauxlib.h"
-#include "lualib.h"
 #include "lua_limits.h"
 
 
@@ -285,7 +284,7 @@ static const luaL_Reg funcs[] = {
 };
 
 
-LUAMOD_API int luaopen_utf8 (lua_State *L) {
+int luaopen_utf8 (lua_State *L) {
   luaL_newlib(L, funcs);
   lua_pushlstring(L, UTF8PATT, sizeof(UTF8PATT)/sizeof(char) - 1);
   lua_setfield(L, -2, "charpattern");

@@ -1135,26 +1135,25 @@ assert(a == nil and c == 2)   -- 2 == run-time error
 a, b, c = T.doremote(L1, "return a+")
 assert(a == nil and c == 3 and type(b) == "string")   -- 3 == syntax error
 
-T.loadlib(L1, 2, ~2)    -- load only 'package', preload all others
+T.loadlib(L1)
 a, b, c = T.doremote(L1, [[
-  string = require'string'
-  local initialG = _G   -- not loaded yet
-  local a = require'_G'; assert(a == _G and require("_G") == a)
-  assert(initialG == nil and io == nil)   -- now we have 'assert'
-  io = require'io'; assert(type(io.read) == "function")
-  assert(require("io") == io)
+  local a = require'_G'; assert(a == _G)
   a = require'table'; assert(type(a.insert) == "function")
-  a = require'debug'; assert(type(a.getlocal) == "function")
+  a = require'debug'; assert(type(a.traceback) == "function")
   a = require'math'; assert(type(a.sin) == "function")
   return string.sub('okinama', 1, 2)
 ]])
 assert(a == "ok")
 
+T.doremote(L1, "math = false; print = false")
+T.loadlib(L1)
+assert(T.doremote(L1, "return type(math)..type(print)") == "booleanboolean")
+
 T.closestate(L1);
 
 
 L1 = T.newstate()
-T.loadlib(L1, 0, 0)
+T.loadlib(L1)
 T.doremote(L1, "a = {}")
 T.testC(L1, [[getglobal "a"; pushstring "x"; pushint 1;
              settable -3]])
@@ -1303,10 +1302,9 @@ end
 
 do   -- garbage collection with no extra memory
   local L = T.newstate()
-  T.loadlib(L, 1 | 2, 0)   -- load _G and 'package'
+  T.loadlib(L)
   local res = (T.doremote(L, [[
     _ENV = _G
-    assert(string == nil)
     local a = {}
     for i = 1, 1000 do a[i] = 'i' .. i end    -- grow string table
     local stsize, stuse = T.querystr()

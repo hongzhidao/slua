@@ -16,7 +16,6 @@
 #include "lua.h"
 
 #include "lauxlib.h"
-#include "lualib.h"
 #include "lua_limits.h"
 
 
@@ -86,23 +85,15 @@ static int msghandler (lua_State *L) {
 }
 
 
-#if !defined(luai_openlibs)
-#if defined(LUA_NODEBUGLIB)
-/* With this option, code must require the debug library before using it */
-#define luai_openlibs(L)  luaL_openselectedlibs(L, ~LUA_DBLIBK, LUA_DBLIBK)
-#else
-/* The default is to open all standard libraries */
-#define luai_openlibs(L)  luaL_openlibs(L)
-#endif
-#endif
-
-
 /* Initialize the state and run the script, all in protected mode. */
 static int pmain (lua_State *L) {
   const char *script = (const char *)lua_touserdata(L, 1);
   int status;
   luaL_checkversion(L);
-  luai_openlibs(L);
+  luaL_openlibs(L);
+#if defined(luai_openextralibs)
+  luai_openextralibs(L);
+#endif
   lua_gc(L, LUA_GCRESTART);
   lua_gc(L, LUA_GCGEN);
   lua_warning(L, "@off", 0);  /* warnings are off by default */

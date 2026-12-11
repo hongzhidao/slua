@@ -18,7 +18,6 @@
 #include "lua.h"
 
 #include "lauxlib.h"
-#include "lualib.h"
 #include "lua_limits.h"
 
 
@@ -530,23 +529,26 @@ static const luaL_Reg base_funcs[] = {
   {"tostring", lua_base_tostring},
   {"type", lua_base_type},
   {"xpcall", lua_base_xpcall},
-  /* placeholders */
-  {LUA_GNAME, NULL},
-  {"_VERSION", NULL},
   {NULL, NULL}
 };
 
 
-LUAMOD_API int luaopen_base (lua_State *L) {
-  /* open lib into global table */
+int luaopen_base (lua_State *L) {
+  const luaL_Reg *reg;
   lua_pushglobaltable(L);
-  luaL_setfuncs(L, base_funcs, 0);
-  /* set global _G */
-  lua_pushvalue(L, -1);
-  lua_setfield(L, -2, LUA_GNAME);
-  /* set global _VERSION */
-  lua_pushliteral(L, LUA_VERSION);
-  lua_setfield(L, -2, "_VERSION");
+  for (reg = base_funcs; reg->name != NULL; reg++) {
+    if (luaL_pushabsentkey(L, reg->name)) {
+      lua_pushcfunction(L, reg->func);
+      lua_rawset(L, -3);
+    }
+  }
+  if (luaL_pushabsentkey(L, LUA_GNAME)) {
+    lua_pushvalue(L, -2);
+    lua_rawset(L, -3);
+  }
+  if (luaL_pushabsentkey(L, "_VERSION")) {
+    lua_pushliteral(L, LUA_VERSION);
+    lua_rawset(L, -3);
+  }
   return 1;
 }
-
