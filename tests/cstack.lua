@@ -2,7 +2,7 @@
 -- See Copyright Notice in file lua.h
 
 
-local tracegc = require"tracegc"
+local tracegc = ...
 
 print"testing stack overflow detection"
 
@@ -124,7 +124,7 @@ do
   -- to happen in a very specific point; any change in the stack contents
   -- can invalidate it.
 
-  local debug = require "debug"
+  local debug = debug
 
   -- binary search to find stack "size"
   local i, j = 1, (1 << 22)

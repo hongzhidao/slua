@@ -74,7 +74,7 @@ assert(a==1 and x==nil)
 
 
 do  -- unpack with non-tables
-  local debug = require"debug"
+  local debug = debug
   local oldmt = debug.getmetatable(0)
   local str = "hello"
   debug.setmetatable(0,

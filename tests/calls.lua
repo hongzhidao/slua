@@ -5,7 +5,7 @@ global <const> *
 
 print("testing functions and calls")
 
-local debug = require "debug"
+local debug = debug
 
 -- get the opportunity to test 'type' too ;)
 

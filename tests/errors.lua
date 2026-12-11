@@ -3,7 +3,7 @@
 
 print("testing errors")
 
-local debug = require"debug"
+local debug = debug
 
 -- avoid problems with 'strict' module (which may generate other error messages)
 local mt = getmetatable(_G) or {}

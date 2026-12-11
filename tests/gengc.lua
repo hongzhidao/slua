@@ -3,7 +3,7 @@
 
 print('testing generational garbage collection')
 
-local debug = require"debug"
+local debug = debug
 
 assert(collectgarbage("isrunning"))
 

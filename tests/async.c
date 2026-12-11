@@ -206,7 +206,8 @@ static void checkrandomstate (void) {
   }
   assert(drawrandom(states[0], 1) == drawrandom(states[1], 1));
   /* A fresh math table in the first VM continues that VM's stream. */
-  assert(luaL_dostring(states[0], "math = nil; package.loaded.math = nil") == LUA_OK);
+  lua_pushnil(states[0]);
+  lua_setglobal(states[0], "math");
   luaL_openlibs(states[0]);
   assert(lua_getglobal(states[0], "math") == LUA_TTABLE);
   assert(!lua_rawequal(states[0], 1, 2));

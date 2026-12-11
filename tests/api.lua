@@ -6,8 +6,6 @@ if T==nil then
   return
 end
 
-local debug = require "debug"
-
 local pack = table.pack
 
 
@@ -1135,25 +1133,23 @@ assert(a == nil and c == 2)   -- 2 == run-time error
 a, b, c = T.doremote(L1, "return a+")
 assert(a == nil and c == 3 and type(b) == "string")   -- 3 == syntax error
 
-T.loadlib(L1)
+T.openlibs(L1)
 a, b, c = T.doremote(L1, [[
-  local a = require'_G'; assert(a == _G)
-  a = require'table'; assert(type(a.insert) == "function")
-  a = require'debug'; assert(type(a.traceback) == "function")
-  a = require'math'; assert(type(a.sin) == "function")
+  assert(type(print) == "function" and type(table.insert) == "function")
+  assert(type(debug.traceback) == "function" and type(math.sin) == "function")
   return string.sub('okinama', 1, 2)
 ]])
 assert(a == "ok")
 
 T.doremote(L1, "math = false; print = false")
-T.loadlib(L1)
+T.openlibs(L1)
 assert(T.doremote(L1, "return type(math)..type(print)") == "booleanboolean")
 
 T.closestate(L1);
 
 
 L1 = T.newstate()
-T.loadlib(L1)
+T.openlibs(L1)
 T.doremote(L1, "a = {}")
 T.testC(L1, [[getglobal "a"; pushstring "x"; pushint 1;
              settable -3]])
@@ -1302,7 +1298,7 @@ end
 
 do   -- garbage collection with no extra memory
   local L = T.newstate()
-  T.loadlib(L)
+  T.openlibs(L)
   local res = (T.doremote(L, [[
     _ENV = _G
     local a = {}
@@ -1395,4 +1391,3 @@ do
 end
 
 print'OK'
-

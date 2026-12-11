@@ -15,7 +15,7 @@ end
 
 print("testing memory-allocation errors")
 
-local debug = require "debug"
+local debug = debug
 
 local pack = table.pack
 

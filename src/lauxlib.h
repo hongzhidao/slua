@@ -27,14 +27,6 @@ typedef struct luaL_Buffer luaL_Buffer;
 #define LUA_ERRFILE     (LUA_ERRERR+1)
 
 
-/* key, in the registry, for table of loaded modules */
-#define LUA_LOADED_TABLE	"_LOADED"
-
-
-/* key, in the registry, for table of preloaded loaders */
-#define LUA_PRELOAD_TABLE	"_PRELOAD"
-
-
 typedef struct luaL_Reg {
   const char *name;
   lua_CFunction func;
@@ -109,7 +101,6 @@ LUALIB_API void (luaL_openlibs) (lua_State *L);
 
 /* Built-in library initializers used by luaL_openlibs. */
 LUAI_FUNC int luaopen_base (lua_State *L);
-LUAI_FUNC int luaopen_package (lua_State *L);
 LUAI_FUNC int luaopen_debug (lua_State *L);
 LUAI_FUNC int luaopen_io (lua_State *L);
 LUAI_FUNC int luaopen_math (lua_State *L);
@@ -134,9 +125,6 @@ LUALIB_API void (luaL_setfuncs) (lua_State *L, const luaL_Reg *l, int nup);
 LUALIB_API int (luaL_getsubtable) (lua_State *L, int idx, const char *fname);
 
 LUALIB_API void (luaL_traceback) (lua_State *L, const char *msg, int level);
-
-LUALIB_API void (luaL_requiref) (lua_State *L, const char *modname,
-                                 lua_CFunction openf, int glb);
 
 /*
 ** ===============================================================

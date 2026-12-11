@@ -6048,23 +6048,6 @@ in which both @id{name} and @id{func} are @id{NULL}.
 
 }
 
-@APIEntry{
-void luaL_requiref (lua_State *L, const char *modname,
-                    lua_CFunction openf, int glb);|
-@apii{0,1,e}
-
-If @T{package.loaded[modname]} is not true,
-calls the function @id{openf} with the string @id{modname} as an argument
-and sets the call result to @T{package.loaded[modname]},
-as if that function has been called through @Lid{require}.
-
-If @id{glb} is true,
-also stores the module into the global variable @id{modname}.
-
-Leaves a copy of the module on the stack.
-
-}
-
 @APIEntry{void luaL_setfuncs (lua_State *L, const luaL_Reg *l, int nup);|
 @apii{nup,0,m}
 
@@ -6263,8 +6246,6 @@ Currently, Lua has the following standard libraries:
 
 @item{@link{predefined|basic library};}
 
-@item{@link{packlib|package library};}
-
 @item{@link{strlib|string manipulation};}
 
 @item{@link{utf8|basic UTF-8 support};}
@@ -6280,7 +6261,7 @@ Currently, Lua has the following standard libraries:
 @item{@link{debuglib|debug facilities}.}
 
 }
-Except for the basic and the package libraries,
+Except for the basic library,
 each library provides all its functions as fields of a global table
 or as methods of its objects.
 
@@ -6761,306 +6742,6 @@ it ignores unknown control messages.
 
 This function is similar to @Lid{pcall},
 except that it sets a new @x{message handler} @id{msgh}.
-
-}
-
-}
-
-@sect2{packlib| @title{Modules}
-
-The package library provides basic
-facilities for loading modules in Lua.
-It exports one function directly in the global environment:
-@Lid{require}.
-Everything else is exported in the table @defid{package}.
-
-
-@LibEntry{require (modname)|
-
-Loads the given module.
-The function starts by looking into the @Lid{package.loaded} table
-to determine whether @id{modname} is already loaded.
-If it is, then @id{require} returns the value stored
-at @T{package.loaded[modname]}.
-(The absence of a second result in this case
-signals that this call did not have to load the module.)
-Otherwise, it tries to find a @emph{loader} for the module.
-
-To find a loader,
-@id{require} is guided by the table @Lid{package.searchers}.
-Each item in this table is a search function,
-that searches for the module in a particular way.
-By changing this table,
-we can change how @id{require} looks for a module.
-The following explanation is based on the default configuration
-for @Lid{package.searchers}.
-
-First @id{require} queries @T{package.preload[modname]}.
-If it has a value,
-this value (which must be a function) is the loader.
-Otherwise @id{require} searches for a Lua loader using the
-path stored in @Lid{package.path}.
-If that also fails, it searches for a @N{C loader} using the
-path stored in @Lid{package.cpath}.
-If that also fails,
-it tries an @emph{all-in-one} loader @seeF{package.searchers}.
-
-Once a loader is found,
-@id{require} calls the loader with two arguments:
-@id{modname} and an extra value,
-a @emph{loader data},
-also returned by the searcher.
-The loader data can be any value useful to the module;
-for the default searchers,
-it indicates where the loader was found.
-(For instance, if the loader came from a file,
-this extra value is the file path.)
-If the loader returns any non-nil value,
-@id{require} assigns the returned value to @T{package.loaded[modname]}.
-If the loader does not return a non-nil value and
-has not assigned any value to @T{package.loaded[modname]},
-then @id{require} assigns @true to this entry.
-In any case, @id{require} returns the
-final value of @T{package.loaded[modname]}.
-Besides that value, @id{require} also returns as a second result
-the loader data returned by the searcher,
-which indicates how @id{require} found the module.
-
-If there is any error loading or running the module,
-or if it cannot find any loader for the module,
-then @id{require} raises an error.
-
-}
-
-@LibEntry{package.config|
-
-A string describing some compile-time configurations for packages.
-This string is a sequence of lines:
-@itemize{
-
-@item{The first line is the @x{directory separator} string.
-Default is @Char{\} for @x{Windows} and @Char{/} for all other systems.}
-
-@item{The second line is the character that separates templates in a path.
-Default is @Char{;}.}
-
-@item{The third line is the string that marks the
-substitution points in a template.
-Default is @Char{?}.}
-
-@item{The fourth line is a string that, in a path in @x{Windows},
-is replaced by the executable's directory.
-Default is @Char{!}.}
-
-@item{The fifth line is a mark to ignore all text after it
-when building the @id{luaopen_} function name.
-Default is @Char{-}.}
-
-}
-
-}
-
-@LibEntry{package.cpath|
-
-A string with the path used by @Lid{require}
-to search for a @N{C loader}.
-
-Lua initializes the @N{C path} @Lid{package.cpath} in the same way
-it initializes the Lua path @Lid{package.path},
-using the environment variable @defid{LUA_CPATH_5_5},
-or the environment variable @defid{LUA_CPATH},
-or a default path defined in @id{luaconf.h}.
-
-}
-
-@LibEntry{package.loaded|
-
-A table used by @Lid{require} to control which
-modules are already loaded.
-When you require a module @id{modname} and
-@T{package.loaded[modname]} is not false,
-@Lid{require} simply returns the value stored there.
-
-This variable is only a reference to the real table;
-assignments to this variable do not change the
-table used by @Lid{require}.
-The real table is stored in the C registry @see{registry},
-indexed by the key @defid{LUA_LOADED_TABLE}, a string.
-
-}
-
-@LibEntry{package.loadlib (libname, funcname)|
-
-Dynamically links the host program with the @N{C library} @id{libname}.
-
-If @id{funcname} is @St{*},
-then it only links with the library,
-making the symbols exported by the library
-available to other dynamically linked libraries.
-Otherwise,
-it looks for a function @id{funcname} inside the library
-and returns this function as a @N{C function}.
-So, @id{funcname} must follow the @Lid{lua_CFunction} prototype
-@seeC{lua_CFunction}.
-
-This is a low-level function.
-It completely bypasses the package and module system.
-Unlike @Lid{require},
-it does not perform any path searching and
-does not automatically add extensions.
-@id{libname} must be the complete file name of the @N{C library},
-including if necessary a path and an extension.
-@id{funcname} must be the exact name exported by the @N{C library}
-(which may depend on the @N{C compiler} and linker used).
-
-This functionality is not supported by @N{ISO C}.
-As such, @id{loadlib} is only available on some platforms:
-Linux, Windows, Mac OS X, Solaris, BSD,
-plus other Unix systems that support the @id{dlfcn} standard.
-
-This function is inherently insecure,
-as it allows Lua to call any function in any readable dynamic
-library in the system.
-(Lua calls any function assuming the function
-has a proper prototype and respects a proper protocol
-@see{lua_CFunction}.
-Therefore,
-calling an arbitrary function in an arbitrary dynamic library
-more often than not results in an access violation.)
-
-}
-
-@LibEntry{package.path|
-
-A string with the path used by @Lid{require}
-to search for a Lua loader.
-
-At start-up, Lua initializes this variable with
-the value of the environment variable @defid{LUA_PATH_5_5} or
-the environment variable @defid{LUA_PATH} or
-with a default path defined in @id{luaconf.h},
-if those environment variables are not defined.
-A @St{;;} in the value of the environment variable
-is replaced by the default path.
-
-}
-
-@LibEntry{package.preload|
-
-A table to store loaders for specific modules
-@seeF{require}.
-
-This variable is only a reference to the real table;
-assignments to this variable do not change the
-table used by @Lid{require}.
-The real table is stored in the C registry @see{registry},
-indexed by the key @defid{LUA_PRELOAD_TABLE}, a string.
-
-}
-
-@LibEntry{package.searchers|
-
-A table used by @Lid{require} to control how to find modules.
-
-Each entry in this table is a @def{searcher function}.
-When looking for a module,
-@Lid{require} calls each of these searchers in ascending order,
-with the module name (the argument given to @Lid{require}) as its
-sole argument.
-If the searcher finds the module,
-it returns another function, the module @def{loader},
-plus an extra value, a @emph{loader data},
-that will be passed to that loader and
-returned as a second result by @Lid{require}.
-If it cannot find the module,
-it returns a string explaining why
-(or @nil if it has nothing to say).
-
-Lua initializes this table with four searcher functions.
-
-The first searcher simply looks for a loader in the
-@Lid{package.preload} table.
-
-The second searcher looks for a loader as a Lua library,
-using the path stored at @Lid{package.path}.
-The search is done as described in function @Lid{package.searchpath}.
-
-The third searcher looks for a loader as a @N{C library},
-using the path given by the variable @Lid{package.cpath}.
-Again,
-the search is done as described in function @Lid{package.searchpath}.
-For instance,
-if the @N{C path} is the string
-@verbatim{
-"./?.so;./?.dll;/usr/local/?/init.so"
-}
-the searcher for module @id{foo}
-will try to open the files @T{./foo.so}, @T{./foo.dll},
-and @T{/usr/local/foo/init.so}, in that order.
-Once it finds a @N{C library},
-this searcher first uses a dynamic link facility to link the
-application with the library.
-Then it tries to find a @N{C function} inside the library to
-be used as the loader.
-The name of this @N{C function} is the string @St{luaopen_}
-concatenated with a copy of the module name where each dot
-is replaced by an underscore.
-Moreover, if the module name has a hyphen,
-its suffix after (and including) the first hyphen is removed.
-For instance, if the module name is @id{a.b.c-v2.1},
-the function name will be @id{luaopen_a_b_c}.
-
-The fourth searcher tries an @def{all-in-one loader}.
-It searches the @N{C path} for a library for
-the root name of the given module.
-For instance, when requiring @id{a.b.c},
-it will search for a @N{C library} for @id{a}.
-If found, it looks into it for an open function for
-the submodule;
-in our example, that would be @id{luaopen_a_b_c}.
-With this facility, a package can pack several @N{C submodules}
-into one single library,
-with each submodule keeping its original open function.
-
-All searchers except the first one (preload) return as the extra value
-the file path where the module was found,
-as returned by @Lid{package.searchpath}.
-The first searcher always returns the string @St{:preload:}.
-
-Searchers should raise no errors and have no side effects in Lua.
-(They may have side effects in C,
-for instance by linking the application with a library.)
-
-}
-
-@LibEntry{package.searchpath (name, path [, sep [, rep]])|
-
-Searches for the given @id{name} in the given @id{path}.
-
-A path is a string containing a sequence of
-@emph{templates} separated by semicolons.
-For each template,
-the function replaces each interrogation mark (if any)
-in the template with a copy of @id{name}
-wherein all occurrences of @id{sep}
-(a dot, by default)
-were replaced by @id{rep}
-(the system's directory separator, by default),
-and then tries to open the resulting file name.
-
-For instance, if the path is the string
-@verbatim{
-"./?.lua;./?.lc;/usr/local/?/init.lua"
-}
-the search for the name @id{foo.a}
-will try to open the files
-@T{./foo/a.lua}, @T{./foo/a.lc}, and
-@T{/usr/local/foo/a/init.lua}, in that order.
-
-Returns the resulting name of the first file that it can
-open in read mode (after closing the file),
-or @fail plus an error message if none succeeds.
-(This error message lists all file names it tried to open.)
 
 }
 
@@ -8770,9 +8451,7 @@ to @emph{undefined behavior} at the @N{C level}
 (@Q{nasal demons}),
 with all its consequences.
 Moreover, some functions in this library may be slow.
-It is good practice to restrict its use as much as possible,
-and to always require the library explicitly
-before using it.
+It is good practice to restrict its use as much as possible.
 
 All functions in this library are provided
 inside the @defid{debug} table.
@@ -9126,9 +8805,6 @@ using a new version.
 Similarly, Lua versions can always change the internal representation
 of precompiled chunks;
 precompiled chunks are not compatible between different Lua versions.
-
-The standard paths in the official distribution may
-change between versions.
 
 }
 

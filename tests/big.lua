@@ -7,7 +7,7 @@ end
 
 print "testing large tables"
 
-local debug = require"debug" 
+local debug = debug
 
 local lim = 2^18 + 1000
 local prog = { "local y = {0" }

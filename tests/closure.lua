@@ -236,7 +236,7 @@ t()
 
 
 -- test for debug manipulation of upvalues
-local debug = require'debug'
+local debug = debug
 
 local foo1, foo2, foo3
 do

@@ -158,8 +158,8 @@ end
 
 -- testing C library sizes
 do
-  local debug = require "debug"
-  local libs = {debug, io, math, os, package, string, table, utf8}
+  local debug = debug
+  local libs = {debug, io, math, os, string, table, utf8}
   for _, t in ipairs(libs) do
     local n = 0
     for _ in pairs(t) do n = n + 1 end   -- count number of entries
@@ -422,7 +422,7 @@ do   -- clear global table
   local a = {}
   for n,v in pairs(_G) do a[n]=v end
   for n,v in pairs(a) do
-    if not package.loaded[n] and type(v) ~= "function" and
+    if type(v) ~= "table" and type(v) ~= "function" and
        not string.find(n, "^[%u_]") then
       _G[n] = undef
     end
@@ -660,7 +660,7 @@ if not T then
   (Message or print)
     ('\n >>> testC not active: skipping tests for table library on non-tables <<<\n')
 else --[
-  local debug = require'debug'
+  local debug = debug
   local tab = {10, 20, 30}
   local mt = {}
   local u = T.newuserdata(0)

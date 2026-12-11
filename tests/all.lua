@@ -37,9 +37,6 @@ if usertests then
   _nomsg = true  -- avoid messages about tests not performed
 end
 
--- tests should require debug when needed
-global debug; debug = nil
-
 
 if usertests then
   T = nil    -- no "internal" tests for user tests
@@ -62,7 +59,7 @@ do
   print(string.format("random seeds: %d, %d", random_x, random_y))
 end
 
-print("current path:\n****" .. package.path .. "****\n")
+assert(require == nil and package == nil)
 
 
 local initclock = os.clock()
@@ -143,7 +140,7 @@ local Cstack = Cstacklevel()
 --
 local function report (n) print("\n***** FILE '"..n.."'*****") end
 local olddofile = dofile
-local dofile = function (n, strip)
+local dofile = function (n, strip, ...)
   showmem()
   local c = os.clock()
   print(string.format("time: %g (+%g)", c - initclock, c - lastclock))
@@ -152,13 +149,14 @@ local dofile = function (n, strip)
   local f = assert(loadfile(n))
   local b = string.dump(f, strip)
   f = assert(load(b))
-  return f()
+  return f(...)
 end
 
 dofile('main.lua')
 
 -- trace GC cycles
-require"tracegc".start()
+local tracegc = olddofile("tracegc.lua")
+tracegc.start()
 
 report"gc.lua"
 local f = assert(loadfile('gc.lua'))
@@ -172,14 +170,14 @@ olddofile('literals.lua')
 dofile('tpack.lua')
 assert(dofile('attrib.lua') == 27)
 dofile('gengc.lua')
-assert(dofile('locals.lua') == 5)
+assert(dofile('locals.lua', false, tracegc) == 5)
 dofile('constructs.lua')
 dofile('code.lua', true)
 if not _G._soft then
   report('big.lua')
   assert(assert(loadfile('big.lua'))() == 'a')
 end
-dofile('cstack.lua')
+dofile('cstack.lua', false, tracegc)
 dofile('nextvar.lua')
 dofile('pm.lua')
 dofile('utf8.lua')
@@ -209,11 +207,6 @@ warn("******** THIS WARNING SHOULD NOT APPEAR **********")
 warn("******** THIS WARNING ALSO SHOULD NOT APPEAR **********")
 warn("@on")
 warn("#This is", " another one")
-
--- no test module should define 'debug'
-assert(debug == nil)
-
-local debug = require "debug"
 
 print(string.format("%d-bit integers, %d-bit floats",
         string.packsize("j") * 8, string.packsize("n") * 8))

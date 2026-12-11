@@ -109,8 +109,8 @@ LUA_API void *debug_realloc (void *ud, void *block,
 #define luaL_newstate()  \
 	lua_newstate(debug_realloc, &l_memcontrol, luaL_makeseed(NULL))
 #define luai_openextralibs(L)  \
-  {  luaL_requiref(L, "T", lua_tests_opentests, 1); \
-     lua_pop(L, 1); }
+  {  lua_pushcfunction(L, lua_tests_opentests); \
+     lua_call(L, 0, 1); lua_setglobal(L, "T"); }
 
 
 
@@ -146,4 +146,3 @@ LUA_API void *debug_realloc (void *ud, void *block,
 
 
 #endif
-

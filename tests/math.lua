@@ -3,8 +3,8 @@
 
 print("testing numbers and math lib")
 
-local math = require "math"
-local string = require "string"
+local math = math
+local string = string
 
 global none
 

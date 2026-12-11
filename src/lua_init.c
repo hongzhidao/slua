@@ -20,8 +20,6 @@
 
 
 static const luaL_Reg stdlibs[] = {
-  {LUA_GNAME, luaopen_base},
-  {"package", luaopen_package},
   {"debug", luaopen_debug},
   {"io", luaopen_io},
   {"math", luaopen_math},
@@ -33,18 +31,21 @@ static const luaL_Reg stdlibs[] = {
 };
 
 
-/* Cache built-ins for require, and install only missing globals. */
+/* Open the standard libraries in the current global environment. */
 LUALIB_API void luaL_openlibs (lua_State *L) {
   const luaL_Reg *lib;
   luaL_checkversion(L);
   luaL_checkstack(L, 8, NULL);
+  lua_pushcfunction(L, luaopen_base);
+  lua_call(L, 0, 0);
   lua_pushglobaltable(L);
   for (lib = stdlibs; lib->name != NULL; lib++) {
-    int missing = luaL_pushabsentkey(L, lib->name);
-    luaL_requiref(L, lib->name, lib->func, 0);
-    if (missing) lua_rawset(L, -3);
-    else lua_pop(L, 1);
+    if (luaL_pushabsentkey(L, lib->name)) {
+      lua_pushcfunction(L, lib->func);
+      lua_pushvalue(L, -2);  /* library name */
+      lua_call(L, 1, 1);
+      lua_rawset(L, -3);
+    }
   }
   lua_pop(L, 1);  /* globals */
 }
-

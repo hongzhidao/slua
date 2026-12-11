@@ -3,7 +3,7 @@
 
 ;;print "testing syntax";;
 
-local debug = require "debug"
+local debug = debug
 
 
 local function checkload (s, msg)

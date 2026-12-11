@@ -38,13 +38,6 @@ $NAME/tracegc.lua  \
 $NAME/utf8.lua  \
 $NAME/vararg.lua  \
 $NAME/verybig.lua  \
-$NAME/libs/makefile  \
-$NAME/libs/P1  \
-$NAME/libs/lib1.c  \
-$NAME/libs/lib11.c  \
-$NAME/libs/lib2.c \
-$NAME/libs/lib21.c  \
-$NAME/libs/lib22.c  \
 $NAME/ltests/lua_tests.h \
 $NAME/ltests/lua_tests.c
 

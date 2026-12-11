@@ -5,7 +5,7 @@ print('testing scanner')
 
 global <const> *
 
-local debug = require "debug"
+local debug = debug
 
 
 local function dostring (x) return assert(load(x), "")() end
@@ -35,7 +35,7 @@ assert("\x00\x05\x10\x1f\x3C\xfF\xe8" == "\0\5\16\31\60\255\232")
 
 local function lexstring (x, y, n)
   local f = assert(load('return ' .. x ..
-            ', require"debug".getinfo(1).currentline', ''))
+            ', debug.getinfo(1).currentline', ''))
   local s, l = f()
   assert(s == y and l == n)
 end
@@ -246,7 +246,7 @@ hi
 y = "\
 hello\r\n\
 "
-return require"debug".getinfo(1).currentline
+return debug.getinfo(1).currentline
 ]]
 
 for _, n in pairs{"\n", "\r", "\n\r", "\r\n"} do

@@ -1,7 +1,7 @@
 -- $Id: tests/goto.lua $
 -- See Copyright Notice in file lua.h
 
-global<const> require
+global<const> debug
 global<const> print, load, assert, string, setmetatable
 global<const> collectgarbage, error
 
@@ -163,7 +163,7 @@ end
 --------------------------------------------------------------------------------
 -- testing closing of upvalues
 
-local debug = require 'debug'
+local debug = debug
 
 local function foo ()
   local t = {}

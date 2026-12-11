@@ -3,7 +3,7 @@
 
 -- testing debug library
 
-local debug = require "debug"
+local debug = debug
 
 local function dostring(s) return assert(load(s))() end
 
@@ -728,8 +728,13 @@ assert(string.find(debug.traceback("hi", 0), "'traceback'"))
 assert(string.find(debug.traceback(), "^stack traceback:\n"))
 
 do  -- C-function names in traceback
-  local st, msg = (function () return pcall end)()(debug.traceback)
-  assert(st == true and string.find(msg, "pcall"))
+  local call = pcall
+  pcall = nil
+  _G.traceback_test = {call = call}
+  local st, msg = (function () return call end)()(debug.traceback)
+  _G.traceback_test = nil
+  pcall = call
+  assert(st and string.find(msg, "function 'traceback_test.call'", 1, true))
 end
 
 
@@ -864,7 +869,7 @@ end
 
 print("testing debug functions on chunk without debug info")
 local prog = [[-- program to be loaded without debug information (strip)
-local debug = require'debug'
+local debug = debug
 local a = 12  -- a local variable
 
 local n, v = debug.getlocal(1, 1)

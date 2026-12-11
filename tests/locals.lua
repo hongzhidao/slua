@@ -5,9 +5,9 @@ global <const> *
 
 print('testing local variables and environments')
 
-local debug = require"debug"
+local debug = debug
 
-local tracegc = require"tracegc"
+local tracegc = ...
 
 
 -- bug in 5.1:

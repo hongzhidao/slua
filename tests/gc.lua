@@ -3,7 +3,7 @@
 
 print('testing incremental garbage collection')
 
-local debug = require"debug"
+local debug = debug
 
 assert(collectgarbage("isrunning"))
 
@@ -532,7 +532,7 @@ end
 
 
 if T then
-  local debug = require "debug"
+  local debug = debug
   collectgarbage("stop")
   local x = T.newuserdata(0)
   local y = T.newuserdata(0)

@@ -1358,15 +1358,15 @@ static lua_State *getstate (lua_State *L) {
 }
 
 
-static int loadlib (lua_State *L) {
+static int openlibs (lua_State *L) {
   lua_State *L1 = getstate(L);
   luaL_openlibs(L1);
-  luaL_requiref(L1, "T", lua_tests_opentests, 0);
-  lua_assert(lua_type(L1, -1) == LUA_TTABLE);
-  /* 'requiref' should not reload module already loaded... */
-  luaL_requiref(L1, "T", NULL, 1);  /* seg. fault if it reloads */
-  /* ...but should return the same module */
-  lua_assert(lua_compare(L1, -1, -2, LUA_OPEQ));
+  if (lua_getglobal(L1, "T") == LUA_TNIL) {
+    lua_pushcfunction(L1, lua_tests_opentests);
+    lua_call(L1, 0, 1);
+    lua_setglobal(L1, "T");
+  }
+  lua_pop(L1, 1);
   return 0;
 }
 
@@ -2144,7 +2144,7 @@ static const struct luaL_Reg tests_funcs[] = {
   {"listk", listk},
   {"listabslineinfo", listabslineinfo},
   {"listlocals", listlocals},
-  {"loadlib", loadlib},
+  {"openlibs", openlibs},
   {"checkpanic", checkpanic},
   {"newstate", newstate},
   {"newuserdata", newuserdata},

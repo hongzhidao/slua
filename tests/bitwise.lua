@@ -3,7 +3,7 @@
 
 print("testing bitwise operations")
 
-require "bwcoercion"
+dofile("bwcoercion.lua")
 
 local numbits = string.packsize('j') * 8
 
@@ -99,7 +99,7 @@ assert(not pcall(function () return "0xffffffffffffffff\0" | 0 end))
 print'+'
 
 
-package.preload.bit32 = function ()     --{
+local function makebit32 ()     --{
 
 -- no built-in 'bit32' library: implement it using bitwise operators
 
@@ -207,7 +207,7 @@ end  --}
 
 print("testing bitwise library")
 
-local bit32 = require'bit32'
+local bit32 = makebit32()
 
 assert(bit32.band() == bit32.bnot(0))
 assert(bit32.btest() == true)

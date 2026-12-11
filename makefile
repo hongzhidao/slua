@@ -76,8 +76,8 @@ LOCAL = $(TESTS) $(CWARNS)
 # Note that Linux/Posix options are not compatible with C89
 # (For 32-bit, add option "-m32" to MYCFLAGS and MYLDFLAGS.)
 MYCFLAGS= $(LOCAL) -std=c99 -DLUA_USE_LINUX
-MYLDFLAGS= -Wl,-E
-MYLIBS= -ldl
+MYLDFLAGS=
+MYLIBS=
 
 
 CC= gcc
@@ -101,7 +101,7 @@ CORE_O=	obj/lua_api.o obj/lua_code.o obj/lua_ctype.o obj/lua_debug.o \
 	obj/lua_table.o obj/lua_tm.o obj/lua_undump.o obj/lua_vm.o obj/lua_zio.o obj/lua_tests.o
 AUX_O=	obj/lua_auxlib.o
 LIB_O=	obj/lua_baselib.o obj/lua_dblib.o obj/lua_iolib.o obj/lua_mathlib.o obj/lua_oslib.o \
-	obj/lua_tablib.o obj/lua_strlib.o obj/lua_utf8lib.o obj/lua_loadlib.o obj/lua_init.o
+	obj/lua_tablib.o obj/lua_strlib.o obj/lua_utf8lib.o obj/lua_init.o
 
 LUA_T=	lua
 LUA_O=	obj/lua.o
@@ -118,7 +118,6 @@ all:	$(ALL_T)
 
 TEST_STACK_KB= 1100
 test: $(LUA_T) test-async
-	$(MAKE) -C tests/libs
 	ulimit -S -s $(TEST_STACK_KB) && cd tests && true | LUA_TEST_INTERPRETER="../$(LUA_T)" "../$(LUA_T)" all.lua
 
 
@@ -127,7 +126,7 @@ test-async: tests/async
 	ulimit -S -s $(TEST_STACK_KB) && ./tests/async
 
 $(TEST_BINS): tests/%: tests/%.c $(CORE_T)
-	$(CC) $(CPPFLAGS) $(CFLAGS) -Isrc $(MYLDFLAGS) -o $@ $< $(CORE_T) $(LIBS) $(MYLIBS) $(DL)
+	$(CC) $(CPPFLAGS) $(CFLAGS) -Isrc $(MYLDFLAGS) -o $@ $< $(CORE_T) $(LIBS) $(MYLIBS)
 
 o:	$(ALL_O)
 
@@ -146,7 +145,7 @@ $(CORE_T): $(CORE_O) $(AUX_O) $(LIB_O)
 	mv $@.tmp $@
 
 $(LUA_T): $(LUA_O) $(CORE_T)
-	$(CC) -o $@ $(MYLDFLAGS) $(LUA_O) $(CORE_T) $(LIBS) $(MYLIBS) $(DL)
+	$(CC) -o $@ $(MYLDFLAGS) $(LUA_O) $(CORE_T) $(LIBS) $(MYLIBS)
 
 clean:
 	$(RM) $(ALL_T) $(ALL_O) $(ALL_O:.o=.d) $(CORE_T).tmp $(TEST_BINS)
@@ -166,7 +165,6 @@ echo:
 	@echo "MYCFLAGS = $(MYCFLAGS)"
 	@echo "MYLDFLAGS = $(MYLDFLAGS)"
 	@echo "MYLIBS = $(MYLIBS)"
-	@echo "DL = $(DL)"
 
 -include $(ALL_O:.o=.d)
 

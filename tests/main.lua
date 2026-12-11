@@ -105,46 +105,8 @@ prepfile("\xEF\xBBprint(3)", true)
 NoRun("unexpected symbol", 'lua %s', prog)
 
 
--- Module search paths and their version-specific overrides.
-prepfile("print(package.path)")
-RUN('env LUA_PATH=x lua %s > %s', prog, out)
-checkout("x\n")
-RUN('env LUA_PATH_5_5=y LUA_PATH=x lua %s > %s', prog, out)
-checkout("y\n")
-
-RUN('env -i lua %s > %s', prog, out)
-local defaultpath = getoutput():match("^(.-)\n$")
-
--- test replacement of ';;' to default path
-local function convert (p)
-  RUN('env LUA_PATH="%s" lua %s > %s', p, prog, out)
-  if string.find(p, ";;", 1, true) then
-    p = string.gsub(p, ";;", ";"..defaultpath..";")
-    p = string.gsub(p, "^;", "")
-    p = string.gsub(p, ";$", "")
-  end
-  checkout(p .. "\n")
-end
-
-convert(";")
-convert(";;")
-convert("a;;b")
-convert(";;b")
-convert("a;;")
-convert("a;b;;c")
-
-prepfile("print(package.cpath)")
-RUN('env LUA_CPATH=xuxu lua %s > %s', prog, out)
-checkout("xuxu\n")
-RUN('env LUA_CPATH_5_5=yacc LUA_CPATH=x lua %s > %s', prog, out)
-checkout("yacc\n")
-
-prepfile([[print(require("lib2-v2").id())]])
-RUN("env LUA_CPATH='./libs/?.so' lua %s > %s", prog, out)
-checkout("true\n")
-
 -- test 'debug.debug'
-prepfile([[require("debug").debug()]])
+prepfile([[debug.debug()]])
 RUN('echo "io.stderr:write(1000)\ncont" | lua %s 2> %s', prog, out)
 checkout("lua_debug> 1000lua_debug> ")
 
@@ -220,14 +182,13 @@ false
 
 -- test for error objects
 prepfile[[
-debug = require "debug"
 m = {x=0}
 setmetatable(m, {__tostring = function(x)
   return tostring(debug.getinfo(4).currentline + x.x)
 end})
 error(m)
 ]]
-NoRun(progname .. ": 6\n", [[lua %s]], prog)
+NoRun(progname .. ": 5\n", [[lua %s]], prog)
 
 prepfile("error{}")
 NoRun("error object is a table value", [[lua %s]], prog)
