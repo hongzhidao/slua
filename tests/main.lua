@@ -105,11 +105,11 @@ NoRun("unexpected symbol", 'lua %s', prog)
 print("testing warnings")
 
 // no warnings by default
-prepfile("warn[[XXX]]")
+prepfile("warn'''XXX'''")
 RUN('lua %s 2> %s', prog, out)
 checkout("")
 
-prepfile[[
+prepfile"""
 warn("@on")
 warn("@allow")               // unknown control, ignored
 warn("@off", "XXX", "@off")  // these are not control messages
@@ -120,28 +120,28 @@ warn("@on")                  // restart warnings
 warn("", "@on")              // again, no control, real warning
 warn("@on")                  // keep it "started"
 warn("Z", "Z", "Z")          // common warning
-]]
+"""
 RUN('lua %s 2> %s', prog, out)
-checkout[[
+checkout"""
 Lua warning: @offXXX@off
 Lua warning: @on
 Lua warning: ZZZ
-]]
+"""
 
-prepfile[[
+prepfile"""
 warn("@on")
 warn("@allow")
 // create two objects to be finalized when closing state
 // the errors in the finalizers must generate warnings
 local u1 = setmetatable({}, {__gc = function () error("XYZ") end})
 local u2 = setmetatable({}, {__gc = function () error("ZYX") end})
-]]
+"""
 RUN('lua %s 2> %s', prog, out)
 checkprogout("ZYX)\nXYZ)\n")
 
 // bug since 5.2: finalizer called when closing a state could
 // subvert finalization order
-prepfile[[
+prepfile"""
 // ensure tables will be collected only at the end of the program
 collectgarbage"stop"
 
@@ -158,33 +158,33 @@ setmetatable({}, {__gc = function ()
   setmetatable({}, {__gc = function () print(3) end})
   print(collectgarbage() or false)    // cannot call collector here
 end})
-]]
+"""
 RUN('lua %s > %s', prog, out)
-checkout[[
+checkout"""
 creating 1
 creating 2
 2
 creating 3
 false
 1
-]]
+"""
 
 
 // test for error objects
-prepfile[[
+prepfile"""
 local m = {x=0}
 setmetatable(m, {__tostring = function(x)
   return tostring(tonumber(string.match(debug.traceback(nil, 4), ":(%d+):")) + x.x)
 end})
 error(m)
-]]
-NoRun(progname .. ": 5\n", [[lua %s]], prog)
+"""
+NoRun(progname .. ": 5\n", """lua %s""", prog)
 
 prepfile("error{}")
-NoRun("error object is a table value", [[lua %s]], prog)
+NoRun("error object is a table value", """lua %s""", prog)
 
 
-prepfile[[#comment in 1st line without \n at the end]]
+prepfile"""#comment in 1st line without \n at the end"""
 RUN('lua %s', prog)
 
 // A first-line comment does not make a binary chunk valid source.

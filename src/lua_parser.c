@@ -274,27 +274,6 @@ static int read_numeral (ParseState *ps, SemInfo *seminfo) {
 }
 
 
-/*
-** read a sequence '[=*[' or ']=*]', leaving the last bracket. If
-** sequence is well formed, return its number of '='s + 2; otherwise,
-** return 1 if it is a single bracket (no '='s and no 2nd bracket);
-** otherwise (an unfinished '[==...') return 0.
-*/
-static size_t skip_sep (ParseState *ps) {
-  size_t count = 0;
-  int s = ps->current;
-  lua_assert(s == '[' || s == ']');
-  save_and_next(ps);
-  while (ps->current == '=') {
-    save_and_next(ps);
-    count++;
-  }
-  return (ps->current == s) ? count + 2
-         : (count == 0) ? 1
-         : 0;
-}
-
-
 static l_noret unfinishedlong (ParseState *ps, const char *what, int line) {
   const char *msg = lua_value_pushfstring(ps->L,
                     "unfinished long %s (starting at line %d)", what, line);
@@ -315,35 +294,22 @@ static void skip_block_comment (ParseState *ps) {
 }
 
 
-static void read_long_string (ParseState *ps, SemInfo *seminfo, size_t sep) {
-  int line = ps->linenumber;  /* initial line (for error message) */
-  save_and_next(ps);  /* skip 2nd '[' */
-  if (currIsNewline(ps))  /* string starts with a newline? */
-    inclinenumber(ps);  /* skip it */
-  for (;;) {
-    switch (ps->current) {
-      case EOZ: {  /* error */
-        unfinishedlong(ps, "string", line);
-        break;  /* to avoid warnings */
-      }
-      case ']': {
-        if (skip_sep(ps) == sep) {
-          save_and_next(ps);  /* skip 2nd ']' */
-          goto endloop;
-        }
-        break;
-      }
-      case '\n': case '\r': {
-        save(ps, '\n');
-        inclinenumber(ps);
-        break;
-      }
-      default: {
-        save_and_next(ps);
-      }
+static void read_long_string (ParseState *ps, int del, SemInfo *seminfo) {
+  int line = ps->linenumber;
+  int quotes = 0;
+  save_and_next(ps);  /* third opening quote */
+  if (currIsNewline(ps))
+    inclinenumber(ps);  /* skip initial newline */
+  while (quotes < 3) {
+    if (ps->current == EOZ) unfinishedlong(ps, "string", line);
+    quotes = (ps->current == del) ? quotes + 1 : 0;
+    if (currIsNewline(ps)) {
+      save(ps, '\n');
+      inclinenumber(ps);
     }
-  } endloop:
-  seminfo->ts = internstring(ps, ps->buff + sep, ps->bufflen - 2 * sep);
+    else save_and_next(ps);
+  }
+  seminfo->ts = internstring(ps, ps->buff + 3, ps->bufflen - 6);
 }
 
 
@@ -417,6 +383,14 @@ static int readdecesc (ParseState *ps) {
 
 static void read_string (ParseState *ps, int del, SemInfo *seminfo) {
   save_and_next(ps);  /* keep delimiter (for error messages) */
+  if (ps->current == del) {  /* empty short string or a long string? */
+    save_and_next(ps);
+    if (ps->current == del)
+      read_long_string(ps, del, seminfo);
+    else
+      seminfo->ts = internstring(ps, "", 0);
+    return;
+  }
   while (ps->current != del) {
     switch (ps->current) {
       case EOZ:
@@ -500,16 +474,6 @@ static int readtoken (ParseState *ps, SemInfo *seminfo) {
         else return '/';
         break;
       }
-      case '[': {  /* long string or simply '[' */
-        size_t sep = skip_sep(ps);
-        if (sep >= 2) {
-          read_long_string(ps, seminfo, sep);
-          return TK_STRING;
-        }
-        else if (sep == 0)  /* '[=...' missing second bracket? */
-          tokenerror(ps, "invalid long string delimiter", TK_STRING);
-        return '[';
-      }
       case '=': {
         nextchar(ps);
         if (check_next1(ps, '=')) return TK_EQ;  /* '==' */
@@ -532,7 +496,7 @@ static int readtoken (ParseState *ps, SemInfo *seminfo) {
         if (check_next1(ps, '=')) return TK_NE;  /* '~=' */
         else return '~';
       }
-      case '"': case '\'': {  /* short literal strings */
+      case '"': case '\'': {
         read_string(ps, ps->current, seminfo);
         return TK_STRING;
       }

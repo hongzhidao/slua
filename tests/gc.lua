@@ -165,7 +165,7 @@ end)()
 
 
 print("functions with errors")
-local prog = [[
+local prog = """
 do
   a = 10;
   function foo(x,y)
@@ -174,7 +174,7 @@ do
   end
   local x = function (w) a=a+w; end
 end
-]]
+"""
 ;(function ()
   local step = 1
   if _soft then step = 13 end

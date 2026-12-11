@@ -351,7 +351,7 @@ cannotload("unknown global '_ENV'", load("return _ENV"))
 assert(assert(load("return function(ctx, n) return ctx.XX + n end"))()({XX = 13}, 4) == 17)
 
 // test generic load with nested functions
-x = [[
+x = """
   return function (x)
     return function (y)
      return function (z)
@@ -359,7 +359,7 @@ x = [[
      end
    end
   end
-]]
+"""
 a = assert(load(x, "read", "t"))
 assert(a()(2)(3)(10) == 15)
 

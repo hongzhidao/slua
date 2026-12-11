@@ -73,9 +73,9 @@ assert(1234567890 == tonumber('1234567890') and 1234567890+1 == 1234567891)
                     "==", "~=", "<", ">", "<=", ">=",}
   local f, gab, code, res
   for _, op in ipairs(operator) do
-    f = assert(load(string.format([[return function (x,y)
+    f = assert(load(string.format("""return function (x,y)
                 return x %s y
-              end]], op)))();
+              end""", op)))();
     for _, o1 in ipairs(operand) do
       for _, o2 in ipairs(operand) do
         gab = f(o1, o2)
@@ -245,12 +245,12 @@ assert(not load("local <const> x = 10"))
 assert(not load("local x <close> = nil"))
 assert(not load("local <close> x = nil"))
 
-f = [[
+f = """
 return function ( a , b , c , d , e )
   local x = a >= b or c or ( d and e ) or nil
   return x
 end , { a = 1 , b = 2 >= 1 , } or { 1 };
-]]
+"""
 f = string.gsub(f, "%s+", "\n");   // force a SETLINE between opcodes
 f,a = load(f)();
 assert(a.a == 1 and a.b)
@@ -315,19 +315,19 @@ local prog
 if GLOB1 == 0 then
   basiccases[2][1] = "F"   // local false value
 
-  prog = [[
+  prog = """
     local F = false
     if %s then IX = true end
     return %s
-]]
+"""
 else
   basiccases[4][1] = "k10"   // local numeric value
 
-  prog = [[
+  prog = """
     local k10 = 10
     if %s then IX = true end
     return %s
-  ]]
+  """
 end
 
 print('testing short-circuit optimizations (' .. GLOB1 .. ')')

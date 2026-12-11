@@ -1024,28 +1024,15 @@ This code point can be any value less than @M{2@sp{31}}.
 (Lua uses the original UTF-8 specification here,
 which is not restricted to valid Unicode code points.)
 
-Literal strings can also be defined using a long format
-enclosed by @def{long brackets}.
-We define an @def{opening long bracket of level @rep{n}} as an opening
-square bracket followed by @rep{n} equal signs followed by another
-opening square bracket.
-So, an opening long bracket of @N{level 0} is written as @T{[[}, @C{]]}
-an opening long bracket of @N{level 1} is written as @T{[=[}, @C{]]}
-and so on.
-A @emph{closing long bracket} is defined similarly;
-for instance,
-a closing long bracket of @N{level 4} is written as @C{[[} @T{]====]}.
-A @def{long literal} starts with an opening long bracket of any level and
-ends at the first closing long bracket of the same level.
-It can contain any text except a closing bracket of the same level.
-Literals in this bracketed form can run for several lines,
-do not interpret any escape sequences,
-and ignore long brackets of any other level.
+A @def{long literal} starts with three double quotes (@T{"""})
+or three single quotes (@T{'''}), and ends at the first sequence
+of three quotes of the same kind.
+Both forms can span several lines and do not interpret escape sequences.
 Any kind of end-of-line sequence
 (carriage return, newline, carriage return followed by newline,
 or newline followed by carriage return)
 is converted to a simple newline.
-When the opening long bracket is immediately followed by a newline,
+When the opening quotes are immediately followed by a newline,
 the newline is not included in the string.
 
 As an example, in a system using ASCII
@@ -1053,14 +1040,14 @@ As an example, in a system using ASCII
 newline is coded @N{as 10}, and @Char{1} is coded @N{as 49}),
 the five literal strings below denote the same string:
 @verbatim{
-local a = 'alo\n123"'
-a = "alo\n123\""
-a = '\97lo\10\04923"'
-a = [[alo
-123"]]
-a = [==[
-alo
-123"]==]
+local a = 'alo"\n123'
+a = "alo\"\n123"
+a = '\97lo"\10\04923'
+a = '''alo"
+123'''
+a = """
+alo"
+123"""
 }
 
 Any byte in a literal string not
@@ -1898,10 +1885,9 @@ All argument expressions are evaluated before the call.
 A call of the form @T{f{@rep{fields}}} is
 syntactic sugar for @T{f({@rep{fields}})};
 that is, the argument list is a single new table.
-A call of the form @T{f'@rep{string}'}
-(or @T{f"@rep{string}"} or @T{f[[@rep{string}]]})
-is syntactic sugar for @T{f('@rep{string}')};
-that is, the argument list is a single literal string.
+A call whose only argument is a literal string can omit the parentheses.
+For example, @T{f'@rep{string}'} is syntactic sugar for @T{f('@rep{string}')},
+and @T{f"""@rep{string}"""} is syntactic sugar for @T{f("""@rep{string}""")}.
 
 A call of the form @T{return @rep{functioncall}} is called a @def{tail call}.
 Lua implements @def{proper tail calls}

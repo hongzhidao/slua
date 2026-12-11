@@ -32,7 +32,7 @@ local function checksyntax (prog, extra, token, line)
   if not string.find(token, "^<%a") and not string.find(token, "^char%(")
     then token = "'"..token.."'" end
   token = string.gsub(token, "(%p)", "%%%1")
-  local pt = string.format([[^%%[string ".*"%%]:%d: .- near %s$]],
+  local pt = string.format("""^%%[string ".*"%%]:%d: .- near %s$""",
                            line, token)
   assert(string.find(msg, pt))
   assert(string.find(msg, msg, 1, true))
@@ -59,10 +59,10 @@ assert(doit("function a (... , ...) end"))
 assert(doit("function a (, ...) end"))
 assert(doit("local t={}; t = t[#t] + 1"))
 
-checksyntax([[
+checksyntax("""
   local a = {4
 
-]], "'}' expected (to close '{' at line 1)", "<eof>", 3)
+""", "'}' expected (to close '{' at line 1)", "<eof>", 3)
 
 
 assert(not load("goto label"))
@@ -83,7 +83,7 @@ local function checkCerrors ()
   assert(not st and msg == "not enough" .. " memory")
 
   // stack space for luaL_traceback (bug in 5.4.6)
-  local res = T.testC[[
+  local res = T.testC"""
     # push 16 elements on the stack
     pushnum 1; pushnum 1; pushnum 1; pushnum 1; pushnum 1;
     pushnum 1; pushnum 1; pushnum 1; pushnum 1; pushnum 1;
@@ -92,7 +92,7 @@ local function checkCerrors ()
     # traceback should work with 4 remaining slots
     traceback xuxu 1;
     return 1
-  ]]
+  """
   assert(string.find(res, "xuxu.-stack traceback:.-errors%.lua:"))
 
   ;(function ()   // tests for error messages about extra arguments from __call
@@ -148,14 +148,14 @@ aaa, bbbb = false, false
 
 // calls
 checkmessage("local a; a(13)", "local 'a'")
-checkmessage([[
+checkmessage("""
   local a = setmetatable({}, {__add = 34})
   a = a + 1
-]], "metamethod 'add'")
-checkmessage([[
+""", "metamethod 'add'")
+checkmessage("""
   local a = setmetatable({}, {__lt = {}})
   a = a > a
-]], "metamethod 'lt'")
+""", "metamethod 'lt'")
 
 // tail calls
 checkmessage("local a={}; return a.bbbb(3)", "field 'bbbb'")
@@ -277,7 +277,7 @@ checkmessage(s.."; local t = {}; aaa = t.bbb + 1", "field 'bbb'")
 // cannot use 'self' opcode
 checkmessage(s.."; local t = {}; t:bbb()", "field 'bbb'")
 
-checkmessage([[aaa=9
+checkmessage("""aaa=9
 repeat until 3==3
 local x=math.sin(math.cos(3))
 if math.sin(1) == x then return math.sin(1) end   // tail call
@@ -286,39 +286,39 @@ local a,b = 1, {
   {1,2,3,4,5} or 3+3<=3+3,
   3+1>3+1,
   {d = x and aaa[x or y]}}
-]], "global 'aaa'")
+""", "global 'aaa'")
 
-checkmessage([[
+checkmessage("""
 local x,y = {},1
 if math.sin(1) == 0 then return 3 end    // return
-x.a()]], "field 'a'")
+x.a()""", "field 'a'")
 
-checkmessage([[
+checkmessage("""
 local prefix, a
 insert = nil
 while 1 do
   if nil then break end
   insert(prefix, a)
-end]], "global 'insert'")
+end""", "global 'insert'")
 
-checkmessage([[  // tail call
+checkmessage("""  // tail call
   return math.sin("a")
-]], "sin")
+""", "sin")
 
-checkmessage([[collectgarbage("nooption")]], "invalid option")
+checkmessage("""collectgarbage("nooption")""", "invalid option")
 
-checkmessage([[x = print .. "a"]], "concatenate")
-checkmessage([[x = "a" .. false]], "concatenate")
-checkmessage([[x = {} .. 2]], "concatenate")
+checkmessage('''x = print .. "a"''', "concatenate")
+checkmessage("""x = "a" .. false""", "concatenate")
+checkmessage("""x = {} .. 2""", "concatenate")
 
 
-checkmessage([[
+checkmessage("""
 local Var
 local function main()
   NoSuchName (function() Var=0 end)
 end
 main()
-]], "global 'NoSuchName'")
+""", "global 'NoSuchName'")
 print'+'
 
 aaa = {join = table.concat}; setmetatable(aaa, {__index = string})
@@ -368,13 +368,13 @@ lineerror("a = \nprint\n+\n(\n4\n/\n7)", 3, "arithmetic")
 
 lineerror("a\n=\n-\n\nprint\n;", 3, "arithmetic")
 
-lineerror([[
+lineerror("""
 a
 (     // <<
 23)
-]], 2, "call")
+""", 2, "call")
 
-lineerror([[
+lineerror("""
 local a = {x = 13}
 a
 .
@@ -382,9 +382,9 @@ x
 (     // <<
 23
 )
-]], 5, "call")
+""", 5, "call")
 
-lineerror([[
+lineerror("""
 local a = {x = 13}
 a
 .
@@ -392,13 +392,13 @@ x
 (
 23 + a
 )
-]], 6, "arithmetic")
+""", 6, "arithmetic")
 
-local p = [[
+local p = """
   g = function() f() end
   f = function(x) error('a', XX) end
 g()
-]]
+"""
 XX=3;lineerror((p), 3, "a")
 XX=0;lineerror((p), false, "a")
 XX=1;lineerror((p), 2, "a")
@@ -406,13 +406,13 @@ XX=2;lineerror((p), 1, "a")
 XX, g, f = false, false, false
 
 
-lineerror([[
+lineerror("""
 local b = false
 if not b then
   error 'test'
-end]], 3, "test")
+end""", 3, "test")
 
-lineerror([[
+lineerror("""
 local b = false
 if not b then
   if not b then
@@ -420,23 +420,23 @@ if not b then
       error 'test'
     end
   end
-end]], 5, "test")
+end""", 5, "test")
 
-lineerror([[
+lineerror("""
 local t = 1
 function t.foo ()
   local a = 10
   return a
 end
-]], 2, "index")
+""", 2, "index")
 
 
 // bug in 5.4.0
-lineerror([[
+lineerror("""
   local a = 0
   local b = 1
   local c = b % a
-]], 3, "perform")
+""", 3, "perform")
 
 ;(function ()
   // Force a negative estimate for base line. Error in the field access
@@ -456,10 +456,10 @@ end
 stxlineerror("while true do\n (function () break end)()\nend", 2, "break outside loop")
 stxlineerror("local x\nreturn {missing_name\n// comment\n}", 2, "unknown global")
 
-stxlineerror([[
+stxlineerror("""
 local x
 x = no_such_name
-]], 2, "unknown global")
+""", 2, "unknown global")
 
 assert(not load("local <close> a"))
 
@@ -614,7 +614,7 @@ assert(not a and type(b) == "table" and c == nil)
 print("testing tokens in error messages")
 checksyntax("math error", "", "error", 1)
 checksyntax("1.000", "", "1.000", 1)
-checksyntax("[[a]]", "", "[[a]]", 1)
+checksyntax("'''a'''", "", "'''a'''", 1)
 checksyntax("'aa'", "", "'aa'", 1)
 checksyntax("while << do end", "", "<<", 1)
 checksyntax("for >> do end", "", ">>", 1)

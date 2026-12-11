@@ -55,7 +55,7 @@ if _soft then return 10 end
 print "testing large programs (>64k)"
 
 // template to create a very big test file
-local prog = [[$
+local prog = """$
 
 local a,b
 
@@ -113,7 +113,7 @@ xxxx = nil
 
 return 10
 
-]]
+"""
 
 // functions to fill in the $n$
 

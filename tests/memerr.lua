@@ -205,13 +205,13 @@ testamem("loadstring", function ()
 end)
 
 
-local testprog = [[
+local testprog = """
 local function foo () return end
 local t = {"x"}
 AA = "aaa"
 for i = 1, #t do AA = AA .. t[i] end
 return true
-]]
+"""
 
 // testing memory x dofile
 AA = false

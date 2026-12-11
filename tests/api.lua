@@ -114,24 +114,24 @@ end)()
 
 
 // testing warnings
-T.testC([[
+T.testC("""
   warningC "#This should be a"
   warningC " single "
   warning "warning"
   warningC "#This should be "
   warning "another one"
-]])
+""")
 
 
 // testing message handlers
 ;(function ()
-  local f = T.makeCfunc[[
+  local f = T.makeCfunc"""
     getglobal error
     pushstring bola
     pcall 1 1 1   # call 'error' with given handler
     pushstatus
     return 2     # return error message and status
-  ]]
+  """
 
   local msg, st = f(string.upper)   // function handler
   assert(st == "ERRRUN" and msg == "BOLA")
@@ -157,7 +157,7 @@ tcheck(t, {n=6,1,2,3,4,"alo", "joao"})
 ;(function ()  // test returning more results than fit in the caller stack
   local a = {}
   for i=1,1000 do a[i] = true end; a[999] = 10
-  local b = T.testC([[pcall 1 -1 0; pop 1; tostring -1; return 1]],
+  local b = T.testC("""pcall 1 -1 0; pop 1; tostring -1; return 1""",
                     table.unpack, a)
   assert(b == "10")
 end)()
@@ -174,21 +174,21 @@ end)()
   local t = table.pack(T.testC("call 1 10; return 10", foo, 2))
   assert(t[1] == 2 and t[2] == 1 and t[3] == nil and t.n == 10)
 
-  local t = {T.testC([[
-    checkstack 300 "error"; call 1 250; return 250]], foo, 250)}
+  local t = {T.testC("""
+    checkstack 300 "error"; call 1 250; return 250""", foo, 250)}
   assert(t[1] == 250 and t[250] == 1 and t[251] == nil)
 end)()
 
 
 // testing globals
 AA = 14; BB = "a31"
-local a = {T.testC[[
+local a = {T.testC"""
   getglobal AA;
   getglobal BB;
   getglobal BB;
   setglobal AA;
   return *
-]]}
+"""}
 assert(a[2] == 14 and a[3] == "a31" and a[4] == nil and AA == "a31")
 
 AA, BB = false, false
@@ -207,9 +207,9 @@ a = assert(T.testC("pushint 10; pushint 3; arith +; return 1"))
 assert(a == 13 and math.type(a) == "integer")
 a = assert(T.testC("pushnum 10; pushint 3; arith +; return 1"))
 assert(a == 13 and math.type(a) == "float")
-a,b,c = T.testC([[pushnum 1;
+a,b,c = T.testC("""pushnum 1;
                   pushint 10; arith _;
-                  pushstring 5; return 3]])
+                  pushstring 5; return 3""")
 assert(a == 1 and b == -10 and c == "5")
 local mt
 mt = {
@@ -278,43 +278,43 @@ end)()
 
 // testing length
 local t = setmetatable({x = 20}, {__len = function (t) return t.x end})
-a,b,c = T.testC([[
+a,b,c = T.testC("""
    len 2;
    Llen 2;
    objsize 2;
    return 3
-]], t)
+""", t)
 assert(a == 20 and b == 20 and c == 0)
 
 t.x = "234"; t[1] = 20
-a,b,c = T.testC([[
+a,b,c = T.testC("""
    len 2;
    Llen 2;
    objsize 2;
    return 3
-]], t)
+""", t)
 assert(a == "234" and b == 234 and c == 1)
 
 t.x = print; t[1] = 20
-a,c = T.testC([[
+a,c = T.testC("""
    len 2;
    objsize 2;
    return 2
-]], t)
+""", t)
 assert(a == print and c == 1)
 
 
 // testing __concat
 
 a = setmetatable({x="u"}, {__concat = function (a,b) return a.x..'.'..b.x end})
-x,y = T.testC([[
+x,y = T.testC("""
   pushnum 5
   pushvalue 2;
   pushvalue 2;
   concat 2;
   pushvalue -2;
   return 2;
-]], a, a)
+""", a, a)
 assert(x == a..a and y == 5)
 
 // concat with 0 elements
@@ -331,7 +331,7 @@ local function B (x) return x and 1 or 0 end
 
 local function count (x, n)
   n = n or 2
-  local prog = [[
+  local prog = """
     isnumber %d;
     isstring %d;
     isfunction %d;
@@ -341,7 +341,7 @@ local function count (x, n)
     isnil %d;
     isnull %d;
     return 8
-  ]]
+  """
   prog = string.format(prog, n, n, n, n, n, n, n, n)
   local a,b,c,d,e,f,g,h = T.testC(prog, x)
   return B(a)+B(b)+B(c)+B(d)+B(e)+B(f)+B(g)+(100*B(h))
@@ -418,10 +418,10 @@ print("testing panic function")
 
   // using the stack inside panic
   assert(T.checkpanic("pushstring hi; error;",
-    [[checkstack 5 XX
+    """checkstack 5 XX
       pushstring ' alo'
       pushstring ' mundo'
-      concat 3]]) == "hi alo mundo")
+      concat 3""") == "hi alo mundo")
 
   // "argerror" without frames
   assert(T.checkpanic("loadstring 4 name bt") ==
@@ -430,26 +430,26 @@ print("testing panic function")
 
   // memory error + state status
   local x = T.checkpanic(
-    [[ alloccount 0    # force a memory error in next line
+    """ alloccount 0    # force a memory error in next line
        newtable
-    ]],
-    [[
+    """,
+    """
        alloccount -1   # allow free allocations again
        pushstring XX
        status
        concat 2     # to make sure message came from here
        return 1
-    ]])
+    """)
   T.alloccount()
   assert(x == "XX" .. "not enough memory")
 
   // stack error
   local msg
   if not _soft then
-    msg = T.checkpanic[[
+    msg = T.checkpanic"""
       pushstring "local function f() f() end; return f"
       loadstring -1 name t; call 0 1; call 0 0
-    ]]
+    """
     assert(string.find(msg, "stack overflow"))
   end
 
@@ -507,12 +507,12 @@ end)()
 
 // testing errors
 
-a = T.testC([[
+a = T.testC("""
   loadstring 2 name t; pcall 0 1 0;
   pushvalue 3; insert -2; pcall 1 1 0;
   pcall 0 0 0;
   return 1
-]], "XX=150", function (a) assert(a==nil); return 3 end)
+""", "XX=150", function (a) assert(a==nil); return 3 end)
 
 assert(type(a) == 'string' and XX == 150)
 XX = false
@@ -619,15 +619,15 @@ assert(a[b] == 19)
 //
 ;(function ()   // testing getfield/setfield with long keys
   local t = {_012345678901234567890123456789012345678901234567890123456789 = 32}
-  local a = T.testC([[
+  local a = T.testC("""
     getfield 2 _012345678901234567890123456789012345678901234567890123456789
     return 1
-  ]], t)
+  """, t)
   assert(a == 32)
-  local a = T.testC([[
+  local a = T.testC("""
     pushnum 33
     setglobal _012345678901234567890123456789012345678901234567890123456789
-  ]])
+  """)
   assert(_012345678901234567890123456789012345678901234567890123456789 == 33)
   _012345678901234567890123456789012345678901234567890123456789 = nil
 end)()
@@ -647,27 +647,27 @@ tcheck(t, {n=1,a})
 // testing upvalues
 
 ;(function ()
-  local A = T.testC[[ pushnum 10; pushnum 20; pushcclosure 2; return 1]]
-  t, b, c = A([[pushvalue U0; pushvalue U1; pushvalue U2; return 3]])
+  local A = T.testC""" pushnum 10; pushnum 20; pushcclosure 2; return 1"""
+  t, b, c = A("""pushvalue U0; pushvalue U1; pushvalue U2; return 3""")
   assert(b == 10 and c == 20 and type(t) == 'table')
-  a, b = A([[tostring U3; tonumber U4; return 2]])
+  a, b = A("""tostring U3; tonumber U4; return 2""")
   assert(a == nil and b == 0)
-  A([[pushnum 100; pushnum 200; replace U2; replace U1]])
-  b, c = A([[pushvalue U1; pushvalue U2; return 2]])
+  A("""pushnum 100; pushnum 200; replace U2; replace U1""")
+  b, c = A("""pushvalue U1; pushvalue U2; return 2""")
   assert(b == 100 and c == 200)
-  A([[replace U2; replace U1]], {x=1}, {x=2})
-  b, c = A([[pushvalue U1; pushvalue U2; return 2]])
+  A("""replace U2; replace U1""", {x=1}, {x=2})
+  b, c = A("""pushvalue U1; pushvalue U2; return 2""")
   assert(b.x == 1 and c.x == 2)
   T.checkmemory()
 end)()
 
 
 // testing absent upvalues from C-function pointers
-assert(T.testC[[isnull U1; return 1]] == true)
-assert(T.testC[[isnull U100; return 1]] == true)
-assert(T.testC[[pushvalue U1; return 1]] == nil)
+assert(T.testC"""isnull U1; return 1""" == true)
+assert(T.testC"""isnull U100; return 1""" == true)
+assert(T.testC"""pushvalue U1; return 1""" == nil)
 
-local f = T.testC[[ pushnum 10; pushnum 20; pushcclosure 2; return 1]]
+local f = T.testC""" pushnum 10; pushnum 20; pushcclosure 2; return 1"""
 assert(T.upvalue(f, 1) == 10 and
        T.upvalue(f, 2) == 20 and
        T.upvalue(f, 3) == nil)
@@ -1049,11 +1049,11 @@ a, b, c = T.doremote(L1, "return a+")
 assert(a == nil and c == 3 and type(b) == "string")   // 3 == syntax error
 
 T.openlibs(L1)
-a, b, c = T.doremote(L1, [[
+a, b, c = T.doremote(L1, """
   assert(type(print) == "function" and type(table.insert) == "function")
   assert(type(debug.traceback) == "function" and type(math.sin) == "function")
   return string.sub('okinama', 1, 2)
-]])
+""")
 assert(a == "ok")
 
 T.doremote(L1, "math = false; print = false")
@@ -1066,8 +1066,8 @@ T.closestate(L1);
 L1 = T.newstate()
 T.openlibs(L1)
 T.testC(L1, "newtable; setglobal a")
-T.testC(L1, [[getglobal "a"; pushstring "x"; pushint 1;
-             settable -3]])
+T.testC(L1, """getglobal "a"; pushstring "x"; pushint 1;
+             settable -3""")
 assert(T.doremote(L1, "return a.x") == "1")
 
 T.closestate(L1)
@@ -1076,11 +1076,11 @@ L1 = nil
 
 print('+')
 ;(function ()   // testing failing in 'lua_checkstack'
-  local res = T.testC([[rawcheckstack 500000; return 1]])
+  local res = T.testC("""rawcheckstack 500000; return 1""")
   assert(res == false)
   local L = T.newstate()
   T.alloccount(0)   // will be unable to reallocate the stack
-  res = T.testC(L, [[rawcheckstack 5000; return 1]])
+  res = T.testC(L, """rawcheckstack 5000; return 1""")
   T.alloccount()
   T.closestate(L)
   assert(res == false)
@@ -1096,7 +1096,7 @@ end)()
 ;(function ()   // garbage collection with no extra memory
   local L = T.newstate()
   T.openlibs(L)
-  local res = (T.doremote(L, [[
+  local res = (T.doremote(L, """
     local a = {}
     for i = 1, 1000 do a[i] = 'i' .. i end    // grow string table
     local stsize, stuse = T.querystr()
@@ -1116,7 +1116,7 @@ end)()
     assert(select(2, T.stacklevel()) == stksize)
     assert(T.querystr() == stsize)
     return 'ok'
-  ]]))
+  """))
   assert(res == 'ok')
   T.closestate(L)
 end)()
@@ -1152,31 +1152,31 @@ assert(getmetatable(x) == mt_xuxu)
 
 // testing luaL_testudata
 // correct metatable
-local res1, res2, top = T.testC([[testudata -1 xuxu
+local res1, res2, top = T.testC("""testudata -1 xuxu
    	 			  testudata 2 xuxu
 				  gettop
-				  return 3]], x)
+				  return 3""", x)
 assert(res1 and res2 and top == 4)
 
 // wrong metatable
-res1, res2, top = T.testC([[testudata -1 xuxu1
+res1, res2, top = T.testC("""testudata -1 xuxu1
 			    testudata 2 xuxu1
 			    gettop
-			    return 3]], x)
+			    return 3""", x)
 assert(not res1 and not res2 and top == 4)
 
 // non-existent type
-res1, res2, top = T.testC([[testudata -1 xuxu2
+res1, res2, top = T.testC("""testudata -1 xuxu2
 			    testudata 2 xuxu2
 			    gettop
-			    return 3]], x)
+			    return 3""", x)
 assert(not res1 and not res2 and top == 4)
 
 // userdata has no metatable
-res1, res2, top = T.testC([[testudata -1 xuxu
+res1, res2, top = T.testC("""testudata -1 xuxu
 			    testudata 2 xuxu
 			    gettop
-			    return 3]], y)
+			    return 3""", y)
 assert(not res1 and not res2 and top == 4)
 
 print'OK'

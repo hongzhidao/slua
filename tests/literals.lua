@@ -20,9 +20,9 @@ assert(x == 'a\0a' and string.len(x) == 3)
 x = false
 
 // escape sequences
-assert('\n\"\'\\' == [[
+assert('\n\"\'\\' == """
 
-"'\]])
+"'\""")
 
 assert(string.find("\a\b\f\n\r\t\v", "^%c%c%c%c%c%c%c$"))
 
@@ -48,11 +48,24 @@ end
 lexstring("'abc\\z  \n   efg'", "abcefg", 2)
 lexstring("'abc\\z  \n\n\n'", "abc", 4)
 lexstring("'\\z  \n\t\f\v\n'",  "", 3)
-lexstring("[[\nalo\nalo\n\n]]", "alo\nalo\n\n", 5)
-lexstring("[[\nalo\ralo\n\n]]", "alo\nalo\n\n", 5)
-lexstring("[[\nalo\ralo\r\n]]", "alo\nalo\n", 4)
-lexstring("[[\ralo\n\ralo\r\n]]", "alo\nalo\n", 4)
-lexstring("[[alo]\n]alo]]", "alo]\n]alo", 2)
+local function checklongstring(quote)
+  local d = string.rep(quote, 3)
+  lexstring(d .. d, "", 1)
+  lexstring(d .. "\nalo\nalo\n\n" .. d, "alo\nalo\n\n", 5)
+  lexstring(d .. "\nalo\ralo\n\n" .. d, "alo\nalo\n\n", 5)
+  lexstring(d .. "\nalo\ralo\r\n" .. d, "alo\nalo\n", 4)
+  lexstring(d .. "\ralo\n\ralo\r\n" .. d, "alo\nalo\n", 4)
+  local body = quote .. "\n" .. quote .. quote .. "\\n\0"
+  lexstring(d .. body .. d, body, 2)
+  assert(dostring("return " .. d .. body .. d) == body)
+  local f, msg
+  for n = 0, 2 do
+    f, msg = load("\nreturn " .. d .. "\nalo" .. string.rep(quote, n))
+    assert(not f and string.find(msg, ":3: unfinished long string (starting at line 2) near <eof>", 1, true))
+  end
+end
+checklongstring("'")
+checklongstring('"')
 
 assert("abc\z
         def\z
@@ -90,41 +103,38 @@ local function lexerror (s, err)
   assert(not st and string.find(msg, "near .-" .. err))
 end
 
-lexerror([["abc\x"]], [[\x"]])
-lexerror([["abc\x]], [[\x]])
-lexerror([["\x]], [[\x]])
-lexerror([["\x5"]], [[\x5"]])
-lexerror([["\x5]], [[\x5]])
-lexerror([["\xr"]], [[\xr]])
-lexerror([["\xr]], [[\xr]])
-lexerror([["\x.]], [[\x.]])
-lexerror([["\x8%"]], [[\x8%%]])
-lexerror([["\xAG]], [[\xAG]])
-lexerror([["\g"]], [[\g]])
-lexerror([["\g]], [[\g]])
-lexerror([["\."]], [[\%.]])
+lexerror('''"abc\x"''', '''\x"''')
+lexerror('''"abc\x''', """\x""")
+lexerror('''"\x''', """\x""")
+lexerror('''"\x5"''', '''\x5"''')
+lexerror('''"\x5''', """\x5""")
+lexerror('''"\xr"''', """\xr""")
+lexerror('''"\xr''', """\xr""")
+lexerror('''"\x.''', """\x.""")
+lexerror('''"\x8%"''', """\x8%%""")
+lexerror('''"\xAG''', """\xAG""")
+lexerror('''"\g"''', """\g""")
+lexerror('''"\g''', """\g""")
+lexerror('''"\."''', """\%.""")
 
-lexerror([["\999"]], [[\999"]])
-lexerror([["xyz\300"]], [[\300"]])
-lexerror([["   \256"]], [[\256"]])
+lexerror('''"\999"''', '''\999"''')
+lexerror('''"xyz\300"''', '''\300"''')
+lexerror('''"   \256"''', '''\256"''')
 
 // errors in UTF-8 sequences
-lexerror([["abc\u{100000000}"]], [[abc\u{100000000]])   // too large
-lexerror([["abc\u11r"]], [[abc\u1]])    // missing '{'
-lexerror([["abc\u"]], [[abc\u"]])    // missing '{'
-lexerror([["abc\u{11r"]], [[abc\u{11r]])    // missing '}'
-lexerror([["abc\u{11"]], [[abc\u{11"]])    // missing '}'
-lexerror([["abc\u{11]], [[abc\u{11]])    // missing '}'
-lexerror([["abc\u{r"]], [[abc\u{r]])     // no digits
+lexerror('''"abc\u{100000000}"''', """abc\u{100000000""")   // too large
+lexerror('''"abc\u11r"''', """abc\u1""")    // missing '{'
+lexerror('''"abc\u"''', '''abc\u"''')    // missing '{'
+lexerror('''"abc\u{11r"''', """abc\u{11r""")    // missing '}'
+lexerror('''"abc\u{11"''', '''abc\u{11"''')    // missing '}'
+lexerror('''"abc\u{11''', """abc\u{11""")    // missing '}'
+lexerror('''"abc\u{r"''', """abc\u{r""")     // no digits
 
 // unfinished strings
-lexerror("[=[alo]]", "<eof>")
-lexerror("[=[alo]=", "<eof>")
-lexerror("[=[alo]", "<eof>")
 lexerror("'alo", "<eof>")
 lexerror("'alo \\z  \n\n", "<eof>")
 lexerror("'alo \\z", "<eof>")
-lexerror([['alo \98]], "<eof>")
+lexerror("""'alo \98""", "<eof>")
 
 // valid characters in variable names
 local s
@@ -140,37 +150,37 @@ end
 
 local var1 = string.rep('a', 15000) .. '1'
 local var2 = string.rep('a', 15000) .. '2'
-local prog = string.format([[
+local prog = string.format("""
   local %s = 5
   local %s = %s + 1
   return function () return %s - %s end
-]], var1, var2, var1, var1, var2)
+""", var1, var2, var1, var1, var2)
 local f = dostring(prog)
 assert(f() == -1)
 print('+')
 
 // escapes --
-assert("\n\t" == [[
+assert("\n\t" == """
 
-	]])
-assert([[
+	""")
+assert("""
 
- $debug]] == "\n $debug")
-assert([[ [ ]] ~= [[ ] ]])
+ $debug""" == "\n $debug")
+assert(""" [ """ ~= """ ] """)
 // long strings --
 local b = "001234567890123456789012345678901234567891234567890123456789012345678901234567890012345678901234567890123456789012345678912345678901234567890123456789012345678900123456789012345678901234567890123456789123456789012345678901234567890123456789001234567890123456789012345678901234567891234567890123456789012345678901234567890012345678901234567890123456789012345678912345678901234567890123456789012345678900123456789012345678901234567890123456789123456789012345678901234567890123456789001234567890123456789012345678901234567891234567890123456789012345678901234567890012345678901234567890123456789012345678912345678901234567890123456789012345678900123456789012345678901234567890123456789123456789012345678901234567890123456789001234567890123456789012345678901234567891234567890123456789012345678901234567890012345678901234567890123456789012345678912345678901234567890123456789012345678900123456789012345678901234567890123456789123456789012345678901234567890123456789"
 assert(string.len(b) == 960)
-prog = [=[
+prog = """
 return function(compile)
 print('+')
 
-local a1 = [["this is a 'string' with several 'quotes'"]]
+local a1 = '''"this is a 'string' with several 'quotes'"'''
 local a2 = "'quotes'"
 
 assert(string.find(a1, a2) == 34)
 print('+')
 
-a1 = [==[temp = [[an arbitrary value]]; ]==]
+a1 = "temp = '''an arbitrary value'''"
 assert(compile(a1))()
 assert(temp == 'an arbitrary value')
 temp = false
@@ -179,7 +189,7 @@ local b = "001234567890123456789012345678901234567891234567890123456789012345678
 assert(string.len(b) == 960)
 print('+')
 
-local a = [[00123456789012345678901234567890123456789123456789012345678901234567890123456789
+local a = '''00123456789012345678901234567890123456789123456789012345678901234567890123456789
 00123456789012345678901234567890123456789123456789012345678901234567890123456789
 00123456789012345678901234567890123456789123456789012345678901234567890123456789
 00123456789012345678901234567890123456789123456789012345678901234567890123456789
@@ -202,12 +212,12 @@ local a = [[00123456789012345678901234567890123456789123456789012345678901234567
 00123456789012345678901234567890123456789123456789012345678901234567890123456789
 00123456789012345678901234567890123456789123456789012345678901234567890123456789
 00123456789012345678901234567890123456789123456789012345678901234567890123456789
-]]
+'''
 assert(string.len(a) == 1863)
 assert(string.sub(a, 1, 40) == string.sub(b, 1, 40))
 x = 1
 end
-]=]
+"""
 
 print('+')
 x = false
@@ -242,19 +252,19 @@ end)()
 
 
 // testing line ends
-prog = [[
+prog = """
 local a = 1        // a comment
 local /* a block comment
          spanning lines
       */ b = 2
-x = [=[
+x = '''
 hi
-]=]
+'''
 y = "\
 hello\r\n\
 "
 return tonumber(string.match(debug.traceback(), ":(%d+):"))
-]]
+"""
 
 local source, nn
 for _, n in pairs{"\n", "\r", "\n\r", "\r\n"} do
@@ -265,32 +275,21 @@ end
 x, y = false, false
 
 
-// testing comments and strings with long brackets
-local a = [==[]=]==]
-assert(a == "]=")
-
-a = [==[[===[[=[]]=][====[]]===]===]==]
-assert(a == "[===[[=[]]=][====[]]===]===")
-
-a = [====[[===[[=[]]=][====[]]===]===]====]
-assert(a == "[===[[=[]]=][====[]]===]===")
-
-a = [=[]]]]]]]]]=]
-assert(a == "]]]]]]]]")
-
-
-/*
-x y z [==[ blu foo
-]==
-]
-]=]==]
-error error]=*/
+// Brackets are ordinary characters inside a long string.
+assert(dostring("return '''[=[x]=]'''") == "[=[x]=]")
+assert(not load("return [[x]]"))
+assert(not load("return [=[x]=]"))
 
 // generate all strings of four of these chars
-local x = {"=", "[", "]", "\n"}
+local x = {"'", '"', "\\", "\n"}
 local len = 4
 local function gen (c, n)
-  if n==0 then assert(c == load("return [====[\n"..c.."]====]", "")())
+  if n == 0 then
+    for _, d in ipairs{"'''", '"""'} do
+      if not string.find(c, d, 1, true) then
+        assert(dostring("return " .. d .. "\n" .. c .. "!" .. d) == c .. "!")
+      end
+    end
   else
     for _, a in pairs(x) do
       gen(c..a, n-1)
