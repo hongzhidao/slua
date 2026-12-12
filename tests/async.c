@@ -314,7 +314,7 @@ static void checkrandomstate (void) {
     lua_call(L, 1, 0);
   }
   assert(drawrandom(states[0], 1) == drawrandom(states[1], 1));
-  /* A fresh math table in the first VM continues that VM's stream. */
+  /* A fresh math object in the first VM continues that VM's stream. */
   lua_pushglobals(states[0]);
   lua_pushliteral(states[0], "math");
   assert(lua_rawdelete(states[0], -2));

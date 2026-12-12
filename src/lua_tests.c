@@ -703,8 +703,10 @@ int lua_checkmemory (lua_State *L) {
   l_mem totalshould;  /* total of objects that should be in gray lists */
   if (keepinvariant(gc)) {
     assert(!iswhite(L));
+    assert(!iswhite(L->globals));
     assert(!iswhite(gcvalue(&L->l_registry)));
   }
+  assert(!isdead(gc, obj2gco(L->globals)));
   assert(!isdead(gc, gcvalue(&L->l_registry)));
   assert(gc->sweepgc == NULL || issweepphase(gc));
   totalin = checkgrays(gc);
@@ -1466,14 +1468,6 @@ static int getnum_aux (lua_State *L, const char **pc) {
   }
   else if (**pc == '*') {
     res = lua_gettop(L);
-    (*pc)++;
-    return res;
-  }
-  else if (**pc == '!') {
-    (*pc)++;
-    if (**pc == 'G')
-      res = LUA_RIDX_GLOBALS;
-    else lua_assert(0);
     (*pc)++;
     return res;
   }

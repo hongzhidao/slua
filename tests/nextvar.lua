@@ -50,8 +50,11 @@ end)()
 
 for _, lib in ipairs([array, debug, math, object, os, string, utf8]) do
   assert(type(lib) == 'object' and next(lib) ~= nil)
-  for k, v in pairs(lib) do assert(object.has(lib, k) and lib[k] == v) end
+  for k, v in pairs(lib) do
+    assert(type(k) == 'string' and object.has(lib, k) and lib[k] == v)
+  end
 end
+if T then assert(type(T) == 'object') end
 
 // Array length includes trailing nils.
 assert(#[] == 0)

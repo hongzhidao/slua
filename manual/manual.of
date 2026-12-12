@@ -240,7 +240,8 @@ The loop creates ten closures
 Each of these closures uses a different @id{y} variable,
 while all of them share the same @id{x}.
 
-Each state keeps its own @def{global environment}.
+Each state keeps its global bindings as fields of an object
+called the @def{global environment}.
 The host registers global names with @Lid{lua_setglobal};
 opening the standard libraries registers names such as @id{print},
 @id{math}, and @id{string}.
@@ -251,7 +252,9 @@ resolve that name. Previously compiled code can still read the missing
 key as @nil or write it again.
 These rules do not restrict adding fields to ordinary objects.
 
-C code can access the global environment object with @Lid{lua_pushglobals}.
+The standard libraries do not expose the global environment to Lua.
+C code can access the object with @Lid{lua_pushglobals}.
+It is the same object throughout the lifetime of the state.
 There is no predefined @id{_G} or implicit @id{_ENV} upvalue.
 Declaring a local variable or parameter named @id{_ENV}
 has no effect on name resolution.
@@ -1834,10 +1837,7 @@ string keys starting with an underscore followed by
 uppercase letters are reserved for Lua.
 
 Integer keys in the registry are reserved for the reference mechanism
-@seeC{luaL_ref} and predefined values. At index @defid{LUA_RIDX_GLOBALS}
-the registry holds the global environment @see{globalenv}.
-If the host replaces this object, subsequent global accesses use the new
-object, even in previously compiled functions.
+@seeC{luaL_ref}.
 
 }
 
@@ -3048,7 +3048,7 @@ must form a valid conversion specifier.
 @APIEntry{void lua_pushglobals (lua_State *L);|
 @apii{0,1,-}
 
-Pushes the global environment object from the registry onto the stack @see{registry}.
+Pushes the state's global environment object onto the stack @see{globalenv}.
 
 }
 
@@ -4579,14 +4579,13 @@ if there is no Lua state available.
 @APIEntry{void luaL_newlib (lua_State *L, const luaL_Reg l[]);|
 @apii{0,1,m}
 
-Creates a new object and registers there
-the functions in the list @id{l}.
-
+Creates a new object, registers the functions in @id{l} as named fields
+with @Lid{luaL_setfuncs}, and leaves the object on the stack.
+The macro reserves space for all entries except the terminating sentinel.
 The array @id{l} must be the actual array,
 not a pointer to it.
 
 }
-
 
 @APIEntry{lua_State *luaL_newstate (void);|
 @apii{0,0,-}
@@ -4932,9 +4931,9 @@ Currently, Lua has the following standard libraries:
 @item{@link{debuglib|debug facilities}.}
 
 }
-Except for the basic library,
-each library provides all its functions as fields of a global environment object
-or as methods of its objects.
+The basic library registers its functions directly as global names.
+Each other standard library is a global object whose fields hold its
+functions and constants.
 
 }
 

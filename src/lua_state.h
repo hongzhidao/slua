@@ -323,6 +323,7 @@ struct lua_State {
   lua_Alloc frealloc;  /* function to reallocate memory */
   void *ud;  /* auxiliary data to 'frealloc' */
   stringtable strt;  /* hash table for strings */
+  Object *globals;  /* global environment for the lifetime of this state */
   TValue l_registry;
   TValue nilvalue;  /* a nil value */
   unsigned int seed;  /* randomized seed for hashes */
@@ -398,7 +399,6 @@ union GCUnion {
 
 
 LUAI_FUNC lu_mem lua_state_statesize (lua_State *L);
-LUAI_FUNC Object *lua_state_globals (lua_State *L);
 LUAI_FUNC CallInfo *lua_state_extendCI (lua_State *L);
 LUAI_FUNC int lua_state_reallocstack (lua_State *L, int newsize, int raiseerror);
 LUAI_FUNC int lua_state_growstack (lua_State *L, int n, int raiseerror);

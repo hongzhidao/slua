@@ -877,7 +877,7 @@ static void buildvar (ParseState *ps, TString *varname, expdesc *var) {
   if (var->k == VVOID) {
     TValue key, value;
     setsvalue(ps->L, &key, varname);
-    if (tagisempty(lua_object_get(ps->L, lua_state_globals(ps->L), &key, &value)))
+    if (tagisempty(lua_object_get(ps->L, ps->L->globals, &key, &value)))
       semerror(ps, "unknown global '%s'", getstr(varname));
     var->k = VGLOBAL;
     var->u.strval = varname;

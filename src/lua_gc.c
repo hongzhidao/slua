@@ -357,6 +357,7 @@ static void restartcollection (lua_State *L) {
   cleargraylists(&L->gc);
   L->gc.marked = 0;
   markobject(L, L);
+  markobject(L, L->globals);
   markvalue(L, &L->l_registry);
 }
 

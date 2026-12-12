@@ -480,22 +480,14 @@ void lua_state_shrinkstack (lua_State *L) {
 }
 
 
-/*
-** Create registry table and its predefined values
-*/
+/* Reserve registry[1] for the reference mechanism. */
 static void init_registry (lua_State *L) {
-  /* create registry */
   TValue aux;
   Table *registry = lua_table_new(L);
-  Object *globals;
   sethvalue(L, &L->l_registry, registry);
-  lua_table_resize(L, registry, LUA_RIDX_LAST, 0);
-  /* registry[1] = false */
+  lua_table_resize(L, registry, 1, 0);
   setbfvalue(&aux);
   lua_table_setint(L, registry, 1, &aux);
-  globals = lua_object_new(L);
-  setgcovalue(L, &aux, obj2gco(globals));
-  lua_table_setint(L, registry, LUA_RIDX_GLOBALS, &aux);
 }
 
 
@@ -508,19 +500,10 @@ static void f_luaopen (lua_State *L, void *ud) {
   lua_string_init(L);
   lua_parse_init(L);
   init_registry(L);
+  L->globals = lua_object_new(L);
   L->gc.stopflags = 0;  /* allow gc */
   setnilvalue(&L->nilvalue);  /* now state is complete */
   luai_userstateopen(L);
-}
-
-
-Object *lua_state_globals (lua_State *L) {
-  TValue globals;
-  lu_byte tag = lua_table_getint(hvalue(&L->l_registry), LUA_RIDX_GLOBALS,
-                                &globals);
-  if (novariant(tag) != LUA_TOBJECT)
-    lua_debug_runerror(L, "global environment must be an object");
-  return objectvalue(&globals);
 }
 
 
@@ -547,6 +530,7 @@ static void preinit_state (lua_State *L) {
   L->panic = NULL;
   L->strt.size = L->strt.nuse = 0;
   L->strt.hash = NULL;
+  L->globals = NULL;
   setnilvalue(&L->l_registry);
   setivalue(&L->nilvalue, 0);  /* state is not fully built yet */
 }

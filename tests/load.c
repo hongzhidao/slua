@@ -187,6 +187,7 @@ static void checkglobals (lua_State *L) {
     "if false then return missing end", "global x", NULL
   };
   const char *const *p;
+  int ref;
   luaL_openlibs(L);
   for (p = invalid; *p; p++) {
     assert(luaL_loadstring(L, *p) == LUA_ERRSYNTAX);
@@ -206,6 +207,7 @@ static void checkglobals (lua_State *L) {
   assert(luaL_dostring(L, "return binding") == LUA_OK && lua_isnil(L, -1));
   lua_pop(L, 1);
   lua_pushglobals(L);
+  assert(lua_isobject(L, -1));
   lua_pushliteral(L, "binding");
   assert(lua_rawhas(L, -2) && lua_gettop(L) == 2);
   lua_pushliteral(L, "binding");
@@ -227,19 +229,19 @@ static void checkglobals (lua_State *L) {
   luaL_openlibs(L);
   assert(luaL_dostring(L, "assert(math == nil)") == LUA_OK);
 
-  /* Compiled functions follow the global table installed by the host. */
+  /* The former globals slot can hold a normal registry reference. */
   assert(luaL_loadstring(L, "binding = binding + 1; return binding") == LUA_OK);
-  lua_createobject(L, 1);
   lua_pushinteger(L, 9);
-  lua_setfield(L, -2, "binding");
-  lua_rawseti(L, LUA_REGISTRYINDEX, LUA_RIDX_GLOBALS);
+  ref = luaL_ref(L, LUA_REGISTRYINDEX);
+  assert(ref == 2);
+  lua_gc(L, LUA_GCCOLLECT);
   lua_call(L, 0, 1);
-  assert(lua_tointeger(L, -1) == 10);
+  assert(lua_tointeger(L, -1) == 43);
   lua_pop(L, 1);
-  assert(lua_getglobal(L, "print") == LUA_TNIL);
+  lua_rawgeti(L, LUA_REGISTRYINDEX, ref);
+  assert(lua_tointeger(L, -1) == 9);
   lua_pop(L, 1);
-  assert(luaL_loadstring(L, "return print") == LUA_ERRSYNTAX);
-  lua_pop(L, 1);
+  luaL_unref(L, LUA_REGISTRYINDEX, ref);
 }
 
 int main (void) {

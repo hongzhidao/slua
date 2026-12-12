@@ -11,6 +11,7 @@ local function badkey (k) assert(not pcall(read, k) and not pcall(write, k)) end
 local long = string.rep('long!', 30)
 local mode, key, value, ok, err
 
+assert(type(host) == 'object' and object.has(host, 'compile'))
 assert(type(o) == 'object' and o.name == 2 and order == 2 and o[name] == nil)
 assert(o['1'] == 3 and o.nested.ok and #o['\0'] == 2)
 assert(not pcall(function () return #o end))

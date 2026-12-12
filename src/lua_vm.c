@@ -964,13 +964,12 @@ void lua_vm_execute (lua_State *L, CallInfo *ci) {
       }
       vmcase(OP_GETGLOBAL) {
         int index = globalindex(i, &pc);
-        Protect(lua_object_get(L, lua_state_globals(L), &k[index], vRA(i)));
+        lua_object_get(L, L->globals, &k[index], vRA(i));
         vmbreak;
       }
       vmcase(OP_SETGLOBAL) {
-        TValue *ra = vRA(i);
         int index = globalindex(i, &pc);
-        Protect(lua_object_set(L, lua_state_globals(L), &k[index], ra));
+        Protect(lua_object_set(L, L->globals, &k[index], vRA(i)));
         vmbreak;
       }
       vmcase(OP_EXTRAARG) {

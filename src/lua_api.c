@@ -632,6 +632,12 @@ LUA_API void lua_pushlightuserdata (lua_State *L, void *p) {
 }
 
 
+LUA_API void lua_pushglobals (lua_State *L) {
+  setgcovalue(L, s2v(L->top.p), obj2gco(L->globals));
+  api_incr_top(L);
+}
+
+
 
 /*
 ** get functions (Lua -> stack)
@@ -650,8 +656,7 @@ static int auxgetstr (lua_State *L, const TValue *t, const char *k) {
 
 LUA_API int lua_getglobal (lua_State *L, const char *name) {
   TValue gt;
-  Object *globals = lua_state_globals(L);
-  setgcovalue(L, &gt, obj2gco(globals));
+  setgcovalue(L, &gt, obj2gco(L->globals));
   return auxgetstr(L, &gt, name);
 }
 
@@ -830,9 +835,8 @@ static void auxsetstr (lua_State *L, const TValue *t, const char *k) {
 
 LUA_API void lua_setglobal (lua_State *L, const char *name) {
   TValue gt;
-  Object *globals = lua_state_globals(L);
   checkfieldstack(L);
-  setgcovalue(L, &gt, obj2gco(globals));
+  setgcovalue(L, &gt, obj2gco(L->globals));
   auxsetstr(L, &gt, name);
 }
 
