@@ -141,8 +141,13 @@ static int lua_base_rawlen (lua_State *L) {
 }
 
 
+static void checkmap (lua_State *L) {
+  luaL_argexpected(L, lua_isobject(L, 1) || lua_istable(L, 1), 1, "object or table");
+}
+
+
 static int lua_base_rawget (lua_State *L) {
-  luaL_checktype(L, 1, LUA_TTABLE);
+  checkmap(L);
   luaL_checkany(L, 2);
   lua_settop(L, 2);
   lua_rawget(L, 1);
@@ -150,7 +155,7 @@ static int lua_base_rawget (lua_State *L) {
 }
 
 static int lua_base_rawset (lua_State *L) {
-  luaL_checktype(L, 1, LUA_TTABLE);
+  checkmap(L);
   luaL_checkany(L, 2);
   luaL_checkany(L, 3);
   lua_settop(L, 3);
@@ -242,7 +247,7 @@ static int lua_base_type (lua_State *L) {
 
 
 static int lua_base_next (lua_State *L) {
-  luaL_checktype(L, 1, LUA_TTABLE);
+  checkmap(L);
   lua_settop(L, 2);  /* create a 2nd argument if there isn't one */
   if (lua_next(L, 1))
     return 2;
@@ -254,7 +259,7 @@ static int lua_base_next (lua_State *L) {
 
 
 static int lua_base_pairs (lua_State *L) {
-  luaL_checktype(L, 1, LUA_TTABLE);
+  checkmap(L);
   lua_pushcfunction(L, lua_base_next);
   lua_pushvalue(L, 1);
   lua_pushnil(L);

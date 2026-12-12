@@ -215,7 +215,7 @@ static int os_date (lua_State *L) {
     return luaL_error(L,
                  "date result cannot be represented in this installation");
   if (strcmp(s, "*t") == 0) {
-    lua_createtable(L, 0, 9);  /* 9 = number of fields */
+    lua_createobject(L, 9);
     setallfields(L, stm);
   }
   else {
@@ -259,7 +259,7 @@ static int os_time (lua_State *L) {
   else {
     time_t t;
     struct tm ts;
-    luaL_checktype(L, 1, LUA_TTABLE);
+    luaL_argexpected(L, lua_isobject(L, 1) || lua_istable(L, 1), 1, "object or table");
     lua_settop(L, 1);  /* make sure table is at the top */
     ts.tm_year = getfield(L, "year", -1, 1900);
     ts.tm_mon = getfield(L, "month", -1, 1);

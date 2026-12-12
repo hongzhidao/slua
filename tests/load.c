@@ -131,7 +131,7 @@ static void checkglobals (lua_State *L) {
   lua_pushnil(L);
   lua_setglobal(L, "binding");
   assert(luaL_loadstring(L,
-    "local _G, _ENV, global = 3, {binding = true}, 4;"
+    "local _G, _ENV, global = 3, {binding: true}, 4;"
     "assert(binding == nil and _G + global == 7);"
     "local function shadow() local binding; return function() return binding end end;"
     "assert(shadow()() == nil);"

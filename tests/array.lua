@@ -2,7 +2,8 @@
 return function (host)
 local a = [10, nil, 30, nil,]
 local alias = a
-local map = { [a] = true }
+local map = table.create(0, 1)
+map[a] = true
 local seen = 0
 local function read (key) return a[key] end
 local function write (key) a[key] = true end
@@ -13,7 +14,7 @@ local function values () return 7, nil, 9 end
 local function none () end
 local build, result, oldmode, ok, err
 
-assert(type(a) == "array" and type({10, 20}) == "table")
+assert(type(a) == "array" and type({}) == "object")
 assert(map[alias] and a == alias and a ~= [10, nil, 30, nil])
 assert(#a == 4 and rawlen(a) == 4 and #[] == 0)
 for i, v in ipairs(a) do
@@ -37,14 +38,11 @@ assert(#[(values())] == 1 and #[none()] == 0)
 assert(#[1, none()] == 1 and #[values(), values()] == 4)
 assert([values(), values()][4] == 9)
 assert([[1], [2, 3]][2][2] == 3)
-map = { [1+20] = 'key', [a], [], [a][1] == a, [7][1] + 2 * 5 }
-assert(map[21] == 'key')
-assert(map[1][1] == a and #map[2] == 0 and map[3] == true and map[4] == 17)
-map = { [a[1]] /* ] = */ = 'ten', ['x'] = 'ex' }
-assert(map[10] == 'ten' and map.x == 'ex')
+map = { nested: [a], empty: [], same: [a][1] == a, sum: [7][1] + 2 * 5 }
+assert(map.nested[1] == a and #map.empty == 0 and map.same and map.sum == 17)
 assert(not host.compile("return {[1,2] = 3}"))
 assert(not host.compile("return [a=1]"))
-assert(host.compile("return {[assert(" .. string.rep("0,", 252) .. "0)] = 1}"))
+assert(host.compile("return {key: assert(" .. string.rep("0,", 252) .. "0)}"))
 
 // Open results after several fixed-size batches, including trailing nils.
 build = assert(host.compile("return function (f) return [" ..
@@ -56,7 +54,7 @@ assert(result[1303] == 9 and #build(none) == 1300)
 oldmode = collectgarbage('generational')
 collectgarbage('collect')
 a[1] = [a]                    // old array points to a young array
-array.push(a, {value = a})    // and to a young table
+array.push(a, {value: a})     // and to a young object
 collectgarbage('step'); collectgarbage('step')
 assert(a[1][1] == a and array.pop(a).value == a)
 collectgarbage(oldmode)

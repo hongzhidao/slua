@@ -67,10 +67,10 @@ assert(1234567890 == tonumber('1234567890') and 1234567890+1 == 1234567891)
   //  * fit in register
   //  * constant doesn't fit in register
   //  * floats with integral values
-  local operand = {3, 100, 5.0, -10, -5.0, 10000, -10000}
-  local operator = {"+", "-", "*", "/", "\\", "%", "^",
+  local operand = [3, 100, 5.0, -10, -5.0, 10000, -10000]
+  local operator = ["+", "-", "*", "/", "\\", "%", "^",
                     "&", "|", "^", "<<", ">>",
-                    "==", "~=", "<", ">", "<=", ">=",}
+                    "==", "~=", "<", ">", "<=", ">=",]
   local f, gab, code, res
   for _, op in ipairs(operator) do
     f = assert(load(string.format("""return function (x,y)
@@ -105,17 +105,17 @@ repeat until 1; repeat until true;
 while false do end; while nil do end;
 
 ;(function ()  // test old bug (first name could not be an `upvalue')
- local a; local function f(x) x={a=1}; x={x=1}; x={G=1} end
+ local a; local function f(x) x={a:1}; x={x:1}; x={G:1} end
 end)()
 
 
 ;(function ()   // bug since 5.4.0
   // create code with a table using more than 256 constants
-  local code = {"local x = {"}
+  local code = table.pack("local x = [")
   for i = 1, 257 do
     code[#code + 1] = i .. ".1,"
   end
-  code[#code + 1] = "};"
+  code[#code + 1] = "];"
   code = table.concat(code)
 
   // add "ret" to the end of that code and checks that
@@ -138,14 +138,14 @@ local function f (i)
   if i > 0 then return i, f(i-1); end;
 end
 
-x = {f(3), f(5), f(10);};
+x = [f(3), f(5), f(10),];
 assert(x[1] == 3 and x[2] == 5 and x[3] == 10 and x[4] == 9 and x[12] == 1);
-assert(x[nil] == nil)
-x = {f'alo', f'xixi', nil};
+assert(not pcall(function () return x[nil] end))
+x = [f'alo', f'xixi', nil];
 assert(x[1] == 'alo' and x[2] == 'xixi' and x[3] == nil);
-x = {f'alo'..'xixi'};
+x = [f'alo'..'xixi'];
 assert(x[1] == 'aloxixi')
-x = {f{}}
+x = [f(table.create(0))]
 assert(x[2] == 'jojo' and type(x[1]) == 'table')
 
 
@@ -161,7 +161,7 @@ assert(f(3) == 'a' and f(12) == 'b' and f(26) == 'c' and f(100) == nil)
 for i=1,1000 do break; end;
 local n=100;
 local i=3;
-local t = {};
+local t = table.create(0);
 local a=nil
 while not a do
   a=0; for i=1,n do for i=i,1,-1 do a=a+1; t[i]=1; end; end;
@@ -195,13 +195,13 @@ end
 assert(f(3) == 'a' and f(12) == 'b' and f(26) == 'c' and f(100) == 8)
 
 local a, b = nil, 23
-x = {f(100)*2+3 or a, a or b+2}
+x = [f(100)*2+3 or a, a or b+2]
 assert(x[1] == 19 and x[2] == 25)
-x = {f=2+3 or a, a = b+2}
+x = {f:2+3 or a, a: b+2}
 assert(x.f == 5 and x.a == 25)
 
-a={y=1}
-x = {a.y}
+a={y:1}
+x = [a.y]
 assert(x[1] == 1)
 
 local function f (i)
@@ -249,7 +249,7 @@ f = """
 return function ( a , b , c , d , e )
   local x = a >= b or c or ( d and e ) or nil
   return x
-end , { a = 1 , b = 2 >= 1 , } or { 1 };
+end , { a: 1 , b: 2 >= 1 , } or [ 1 ];
 """
 f = string.gsub(f, "%s+", "\n");   // force a SETLINE between opcodes
 f,a = load(f)();
@@ -302,13 +302,13 @@ a,b = F(nil)==nil; assert(a == true and b == nil)
 GLOB1 = math.random(0, 1)
 
 // basic expressions with their respective values
-local basiccases = {
-  {"nil", nil},
-  {"false", false},
-  {"true", true},
-  {"10", 10},
-  {"(0==GLOB1)", 0 == GLOB1},
-}
+local basiccases = [
+  ["nil", nil],
+  ["false", false],
+  ["true", true],
+  ["10", 10],
+  ["(0==GLOB1)", 0 == GLOB1],
+]
 
 local prog
 
@@ -334,28 +334,28 @@ print('testing short-circuit optimizations (' .. GLOB1 .. ')')
 
 
 // operators with their respective values
-local binops = {
-  {" and ", function (a,b) if not a then return a else return b end end},
-  {" or ", function (a,b) if a then return a else return b end end},
-}
+local binops = [
+  [" and ", function (a,b) if not a then return a else return b end end],
+  [" or ", function (a,b) if a then return a else return b end end],
+]
 
-local cases = {}
+local cases = table.create(0)
 
 // creates all combinations of '(cases[i] op cases[n-i])' plus
 // 'not(cases[i] op cases[n-i])' (syntax + value)
 local function createcases (n)
-  local res = {}
+  local res = table.create(0)
   local t
   for i = 1, n - 1 do
     for _, v1 in ipairs(cases[i]) do
       for _, v2 in ipairs(cases[n - i]) do
         for _, op in ipairs(binops) do
-            t = {
+            t = [
               "(" .. v1[1] .. op[1] .. v2[1] .. ")",
               op[2](v1[2], v2[2])
-            }
+            ]
             res[#res + 1] = t
-            res[#res + 1] = {"not" .. t[1], not t[2]}
+            res[#res + 1] = ["not" .. t[1], not t[2]]
         end
       end
     end
@@ -373,7 +373,7 @@ print("+")
 local i = 0
 local s, p
 for n = 1, level do
-  for _, v in pairs(cases[n]) do
+  for _, v in ipairs(cases[n]) do
     s = v[1]
     p = load(string.format(prog, s, s), "")
     IX = false

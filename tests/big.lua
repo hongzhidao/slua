@@ -11,13 +11,11 @@ end
 print "testing large tables"
 
 local lim = 2^18 + 1000
-local prog = { "return function(env) local y = {0" }
-for i = 1, lim do prog[#prog + 1] = i  end
-prog[#prog + 1] = "}\n"
-prog[#prog + 1] = "X = y; env.X = X\n"
-prog[#prog + 1] = string.format("assert(env.X[%d] == %d)", lim - 1, lim - 2)
-prog[#prog + 1] = "return 0 end"
-prog = table.concat(prog, ";")
+local items = table.create(lim + 1)
+for i = 0, lim do items[i + 1] = i end
+local prog = "return function(env) local y = [" .. table.concat(items, ",") ..
+             "]; X = y; env.X = X; " ..
+             string.format("assert(env.X[%d] == %d); return 0 end", lim - 1, lim - 2)
 
 local env = {}
 local f = assert(load(prog))()

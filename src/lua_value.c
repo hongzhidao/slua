@@ -22,6 +22,7 @@
 #include "lua.h"
 
 #include "lua_array.h"
+#include "lua_object.h"
 #include "lua_ctype.h"
 #include "lua_debug.h"
 #include "lua_mem.h"
@@ -36,7 +37,7 @@ static const char udatatypename[] = "userdata";
 LUAI_DDEF const char *const lua_value_typenames_[LUA_TOTALTYPES] = {
   "no value",
   "nil", "boolean", udatatypename, "number",
-  "string", "table", "function", udatatypename, "array",
+  "string", "table", "function", udatatypename, "array", "object",
   "state", "upvalue", "proto" /* internal GC objects */
 };
 
@@ -966,6 +967,7 @@ lu_byte lua_value_getindex (lua_State *L, const TValue *t, const TValue *key,
                             TValue *result) {
   lu_byte tag;
   if (ttisarray(t)) return lua_array_get(L, arrvalue(t), key, result);
+  if (ttisobject(t)) return lua_object_get(L, objectvalue(t), key, result);
   if (!ttistable(t)) lua_debug_typeerror(L, t, "index");
   tag = lua_table_get(hvalue(t), key, result);
   if (tagisempty(tag)) setnilvalue(result);
@@ -975,6 +977,10 @@ lu_byte lua_value_getindex (lua_State *L, const TValue *t, const TValue *key,
 
 void lua_value_setindex (lua_State *L, const TValue *t, const TValue *key,
                          TValue *value) {
+  if (ttisobject(t)) {
+    lua_object_set(L, objectvalue(t), key, value);
+    return;
+  }
   if (ttisarray(t)) {
     lua_array_set(L, arrvalue(t), key, value);
     return;

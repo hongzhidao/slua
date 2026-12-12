@@ -60,7 +60,7 @@ assert(doit("function a (, ...) end"))
 assert(doit("local t={}; t = t[#t] + 1"))
 
 checksyntax("""
-  local a = {4
+  local a = {key: 4
 
 """, "'}' expected (to close '{' at line 1)", "<eof>", 3)
 
@@ -71,7 +71,7 @@ assert(assert(load("local goto = 42; return goto"))() == 42)
 
 local function checkCerrors ()
   print "testing memory error message"
-  local storage = {}
+  local storage = table.create(0)
   for i = 1, 10000 do storage[i] = true end   // preallocate array
   collectgarbage()
   T.totalmem(T.totalmem() + 10000)
@@ -111,14 +111,14 @@ checkmessage("a = {} <= 1", "attempt to compare")
 checkmessage("aaa=1; bbbb=2; aaa=math.sin(3)+bbbb(3)", "global 'bbbb'")
 checkmessage("aaa={}; (function () local aaa=1 end)(); aaa:bbbb(3)", "method 'bbbb'")
 checkmessage("local a={}; a.bbbb(3)", "field 'bbbb'")
-assert(not string.find(doit"aaa={13}; local bbbb=1; aaa[bbbb](3)", "'bbbb'"))
-checkmessage("aaa={13}; local bbbb=1; aaa[bbbb](3)", "number")
-checkmessage("aaa=(1)..{}", "a table value")
+assert(not string.find(doit"aaa=[13]; local bbbb=1; aaa[bbbb](3)", "'bbbb'"))
+checkmessage("aaa=[13]; local bbbb=1; aaa[bbbb](3)", "number")
+checkmessage("aaa=(1)..{}", "object value")
 
 assert(not load("return ..."))
 
 // bug in 5.4.6
-checkmessage("a = {_ENV = {}}; print(a._ENV.x + 1)", "field 'x'")
+checkmessage("a = {_ENV: {}}; print(a._ENV.x + 1)", "field 'x'")
 
 aaa, bbbb = false, false
 
@@ -134,16 +134,16 @@ checkmessage("aaa = #3", "length of a number value")
 aaa = false
 
 checkmessage("aaa.bbb:ddd(9)", "global 'aaa'")
-checkmessage("local aaa={bbb=1}; aaa.bbb:ddd(9)", "field 'bbb'")
-checkmessage("local aaa={bbb={}}; aaa.bbb:ddd(9)", "method 'ddd'")
+checkmessage("local aaa={bbb:1}; aaa.bbb:ddd(9)", "field 'bbb'")
+checkmessage("local aaa={bbb:{}}; aaa.bbb:ddd(9)", "method 'ddd'")
 checkmessage("local a,b,c; (function () a = b+1.1 end)()", "upvalue 'b'")
-assert(not doit"local aaa={bbb={ddd=next}}; aaa.bbb:ddd(nil)")
+assert(not doit"local aaa={bbb:{ddd:next}}; aaa.bbb:ddd(nil)")
 
 // upvalues being indexed do not go to the stack
 checkmessage("local a,b,cc; (function () a = cc[1] end)()", "upvalue 'cc'")
 checkmessage("local a,b,cc; (function () a.x = 1 end)()", "upvalue 'a'")
 
-checkmessage("local _ENV = {x={}}; a = a + 1", "global 'a'")
+checkmessage("local _ENV = {x:{}}; a = a + 1", "global 'a'")
 
 checkmessage("BB=1; local aaa={}; x=aaa+BB", "local 'aaa'")
 checkmessage("aaa={}; x=3.3/aaa", "global 'aaa'")
@@ -180,13 +180,13 @@ checkmessage("return 34 << 7e30", "has no integer representation")
 checkmessage("return ~-3e40", "has no integer representation")
 checkmessage("return ~-3.009", "has no integer representation")
 checkmessage("return 3.009 & 1", "has no integer representation")
-checkmessage("return 34 >> {}", "table value")
+checkmessage("return 34 >> {}", "object value")
 checkmessage("aaa = 24 \\ 0", "divide by zero")
 checkmessage("aaa = 1 % 0", "'n%0'")
 
 
 // numeric for loops
-checkmessage("for i = {}, 10 do end", "table")
+checkmessage("for i = {}, 10 do end", "object")
 checkmessage("for i = {}, 10 do end", "initial value")
 checkmessage("for i = 1, 'x', 10 do end", "string")
 checkmessage("for i = 1, {}, 10 do end", "limit")
@@ -196,7 +196,7 @@ checkmessage("for i = 1, 10, print do end", "function")
 
 ;(function ()  // luaL_tolstring with a negative index
   if not T then return end
-  local x = {}
+  local x = table.create(0)
   local n, s = T.testC("pushint 10; Ltolstring -2; return 2", x)
   assert(n == 10 and s == tostring(x))
 end)()
@@ -206,7 +206,7 @@ checkmessage("(math.sin or print){}", "math.sin")
 checkmessage("(collectgarbage or print){}", "collectgarbage")
 
 // tests for field accesses after RK limit
-local t = {}
+local t = table.create(0)
 for i = 1, 1000 do
   t[i] = "aaa = " .. i .. ".25"
 end
@@ -222,11 +222,11 @@ checkmessage("""aaa=9
 repeat until 3==3
 local x=math.sin(math.cos(3))
 if math.sin(1) == x then return math.sin(1) end   // tail call
-local a,b = 1, {
-  {x='a'..'b'..'c', y='b', z=x},
-  {1,2,3,4,5} or 3+3<=3+3,
+local a,b = 1, [
+  {x:'a'..'b'..'c', y:'b', z:x},
+  [1,2,3,4,5] or 3+3<=3+3,
   3+1>3+1,
-  {d = x and aaa[x or y]}}
+  {d: x and aaa[x or y]}]
 """, "global 'aaa'")
 
 checkmessage("""
@@ -262,12 +262,13 @@ main()
 """, "global 'NoSuchName'")
 print'+'
 
-aaa = {join = table.concat, sub = string.sub}
+aaa = table.create(0, 2)
+aaa.join, aaa.sub = table.concat, string.sub
 checkmessage("aaa:sub()", "bad self")
 checkmessage("string.sub('a', {})", "#2")
 checkmessage("aaa:join({})", "#1")
 
-checkmessage("table.sort({1,2,3}, table.sort)", "'table.sort'")
+checkmessage("table.sort(table.pack(1,2,3), table.sort)", "'table.sort'")
 checkmessage("string.gsub('s', 's', rawset)", "'rawset'")
 
 aaa = false
@@ -316,7 +317,7 @@ a
 """, 2, "call")
 
 lineerror("""
-local a = {x = 13}
+local a = {x: 13}
 a
 .
 x
@@ -326,7 +327,7 @@ x
 """, 5, "call")
 
 lineerror("""
-local a = {x = 13}
+local a = {x: 13}
 a
 .
 x
@@ -395,7 +396,7 @@ local function stxlineerror (s, l, w)
 end
 
 stxlineerror("while true do\n (function () break end)()\nend", 2, "break outside loop")
-stxlineerror("local x\nreturn {missing_name\n// comment\n}", 2, "unknown global")
+stxlineerror("local x\nreturn {key:missing_name\n// comment\n}", 2, "unknown global")
 
 stxlineerror("""
 local x
@@ -435,7 +436,7 @@ local function checkstackerrors ()
   end
   local _, stackmsg = xpcall(g, debug.traceback, 1)
   print('+')
-  local stack = {}
+  local stack = table.create(0)
   local curr
   for line in string.gmatch(stackmsg, "[^\n]*") do
     curr = string.match(line, ":(%d+):")
@@ -476,7 +477,7 @@ local function checkstackerrors ()
   assert(msg == 15)
 
   local f = function ()
-    for i = 999900, 1000000, 1 do table.unpack({}, 1, i) end
+    for i = 999900, 1000000, 1 do table.unpack(table.create(0), 1, i) end
   end
   checkerr("too many results", pcall(f))
 
@@ -507,15 +508,15 @@ end)()
 
 ;(function ()
   // non string messages
-  local t = {}
+  local t = table.create(0)
   local res, msg = pcall(function () error(t) end)
   assert(not res and msg == t)
 
   res, msg = pcall(function () error(nil) end)
   assert(not res and msg == "<no error object>")
 
-  local function f() error{msg='x'} end
-  res, msg = xpcall(f, function (r) return {msg=r.msg..'y'} end)
+  local function f() error{msg:'x'} end
+  res, msg = xpcall(f, function (r) return {msg:r.msg..'y'} end)
   assert(msg.msg == 'xy')
 
   // 'assert' with extra arguments
@@ -542,7 +543,7 @@ end)()
 // xpcall with arguments
 local a, b, c = xpcall(string.find, error, "alo", "al")
 assert(a and b == 1 and c == 2)
-a, b, c = xpcall(string.find, function (x) return {} end, true, "al")
+a, b, c = xpcall(string.find, function (x) return table.create(0) end, true, "al")
 assert(not a and type(b) == "table" and c == nil)
 
 
@@ -593,7 +594,7 @@ testrep("local a", ",a", ";", "")    // local variables
 testrep("local a", ",a", "= 1", ",1")    // local variables initialized
 testrep("local a", ",a", "= f()", "")    // local variables initialized
 testrep("local a; a", ",a", "= 1", ",1")    // multiple assignment
-testrep("local a; a=", "{", "0", "}")   // constructors
+testrep("local a; a=", "{key:", "0", "}")   // constructors
 testrep("return ", "(", "2", ")", 2)  // parentheses
 // nested calls  (a(a(a(a(...)))))
 testrep("local function a (x) return x end; return ", "a(", "2.2", ")", 2.2)

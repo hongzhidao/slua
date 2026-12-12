@@ -40,7 +40,7 @@
 ** absolute index.) Return 1 + string at top if it found a good name.
 */
 static int findfield (lua_State *L, int objidx, int level) {
-  if (level == 0 || !lua_istable(L, -1))
+  if (level == 0 || !(lua_istable(L, -1) || lua_isobject(L, -1)))
     return 0;  /* not found */
   lua_pushnil(L);  /* start 'next' loop */
   while (lua_next(L, -2)) {  /* for each pair in table */

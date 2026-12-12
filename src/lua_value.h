@@ -670,6 +670,26 @@ typedef struct Array {
 #define ttisarray(o)	checktag((o), ctb(LUA_VARRAY))
 #define arrvalue(o)	check_exp(ttisarray(o), gco2array(val_(o).gc))
 
+/* Open-addressed string fields. EMPTY is unused; ABSTKEY is deleted.
+** A deleted field retains only the key's identity for next, not a GC root. */
+typedef struct ObjectField {
+  TValue value;
+  union { TString *str; L_P2I deleted; } key;
+} ObjectField;
+
+typedef struct Object {
+  CommonHeader;
+  unsigned count;  /* live fields */
+  unsigned used;   /* live fields and tombstones */
+  unsigned capacity;
+  ObjectField *fields;
+  GCObject *gclist;
+} Object;
+
+#define LUA_VOBJECT	makevariant(LUA_TOBJECT, 0)
+#define ttisobject(o)	checktag((o), ctb(LUA_VOBJECT))
+#define objectvalue(o)	check_exp(ttisobject(o), gco2object(val_(o).gc))
+
 
 /*
 ** {==================================================================

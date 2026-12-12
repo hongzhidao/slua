@@ -17,6 +17,7 @@
 
 #include "lua_api.h"
 #include "lua_array.h"
+#include "lua_object.h"
 #include "lua_debug.h"
 #include "lua_func.h"
 #include "lua_gc.h"
@@ -690,17 +691,24 @@ static int finishrawget (lua_State *L, lu_byte tag) {
 
 l_sinline Table *gettable (lua_State *L, int idx) {
   TValue *t = index2value(L, idx);
+  /* Only the integer/pointer raw operations reach here with an object. */
+  if (ttisobject(t)) lua_debug_runerror(L, "object key must be a string");
   api_check(L, ttistable(t), "table expected");
   return hvalue(t);
 }
 
 
+static lu_byte rawgetkey (lua_State *L, int idx, const TValue *key, TValue *res) {
+  TValue *t = index2value(L, idx);
+  if (ttisobject(t)) return lua_object_get(L, objectvalue(t), key, res);
+  return lua_table_get(gettable(L, idx), key, res);
+}
+
+
 LUA_API int lua_rawget (lua_State *L, int idx) {
-  Table *t;
   lu_byte tag;
   api_checkpop(L, 1);
-  t = gettable(L, idx);
-  tag = lua_table_get(t, s2v(L->top.p - 1), s2v(L->top.p - 1));
+  tag = rawgetkey(L, idx, s2v(L->top.p - 1), s2v(L->top.p - 1));
   L->top.p--;  /* pop key */
   return finishrawget(L, tag);
 }
@@ -710,7 +718,7 @@ LUA_API int lua_rawhas (lua_State *L, int idx) {
   TValue value;
   lu_byte tag;
   api_checkpop(L, 1);
-  tag = lua_table_get(gettable(L, idx), s2v(L->top.p - 1), &value);
+  tag = rawgetkey(L, idx, s2v(L->top.p - 1), &value);
   L->top.p--;
   return !tagisempty(tag);
 }
@@ -718,8 +726,10 @@ LUA_API int lua_rawhas (lua_State *L, int idx) {
 
 LUA_API int lua_rawdelete (lua_State *L, int idx) {
   int present;
+  TValue *t = index2value(L, idx);
   api_checkpop(L, 1);
-  present = lua_table_delete(gettable(L, idx), s2v(L->top.p - 1));
+  if (ttisobject(t)) present = lua_object_delete(L, objectvalue(t), s2v(L->top.p - 1));
+  else present = lua_table_delete(gettable(L, idx), s2v(L->top.p - 1));
   L->top.p--;
   return present;
 }
@@ -756,6 +766,15 @@ LUA_API void lua_createarray (lua_State *L, int capacity) {
   setnilvalue2s(L->top.p);
   api_incr_top(L);
   lua_array_create(L, L->top.p - 1, capacity);
+  lua_gc_checkGC(L);
+}
+
+
+LUA_API void lua_createobject (lua_State *L, int nfields) {
+  api_check(L, nfields >= 0, "negative object size");
+  setnilvalue2s(L->top.p);
+  api_incr_top(L);
+  lua_object_create(L, L->top.p - 1, cast_uint(nfields));
   lua_gc_checkGC(L);
 }
 
@@ -851,10 +870,10 @@ LUA_API void lua_seti (lua_State *L, int idx, lua_Integer n) {
 
 
 static void aux_rawset (lua_State *L, int idx, TValue *key, int n) {
-  Table *t;
+  TValue *t = index2value(L, idx);
   api_checkpop(L, n);
-  t = gettable(L, idx);
-  lua_table_set(L, t, key, s2v(L->top.p - 1));
+  if (ttisobject(t)) lua_object_set(L, objectvalue(t), key, s2v(L->top.p - 1));
+  else lua_table_set(L, gettable(L, idx), key, s2v(L->top.p - 1));
   L->top.p -= n;
 }
 
@@ -1103,11 +1122,11 @@ LUA_API int lua_error (lua_State *L) {
 
 
 LUA_API int lua_next (lua_State *L, int idx) {
-  Table *t;
+  TValue *t = index2value(L, idx);
   int more;
   api_checkpop(L, 1);
-  t = gettable(L, idx);
-  more = lua_table_next(L, t, L->top.p - 1);
+  if (ttisobject(t)) more = lua_object_next(L, objectvalue(t), L->top.p - 1);
+  else more = lua_table_next(L, gettable(L, idx), L->top.p - 1);
   if (more)
     api_incr_top(L);
   else  /* no more elements */

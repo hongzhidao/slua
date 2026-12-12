@@ -2,6 +2,7 @@
 // See Copyright Notice in file lua.h
 
 return function (host)
+local fields = host.fields
 local clock, load = host.clock, host.compile
 
 print "testing (parts of) table library"
@@ -49,55 +50,55 @@ print "testing unpack"
 local unpack = table.unpack
 
 
-checkerror("wrong number of arguments", pcall(table.insert, {}, 2, 3, 4))
+checkerror("wrong number of arguments", pcall(table.insert, table.create(0), 2, 3, 4))
 
 local x,y,z,a,n
-a = {}; local lim = _soft and 200 or 2000
+a = table.create(0); local lim = _soft and 200 or 2000
 for i=1, lim do a[i]=i end
 assert(select(lim, unpack(a)) == lim and select('#', unpack(a)) == lim)
 x = unpack(a)
 assert(x == 1)
-x = {unpack(a)}
+x = table.pack(unpack(a))
 assert(#x == lim and x[1] == 1 and x[lim] == lim)
-x = {unpack(a, lim-2)}
+x = table.pack(unpack(a, lim-2))
 assert(#x == 3 and x[1] == lim-2 and x[3] == lim)
-x = {unpack(a, 10, 6)}
-assert(next(x) == nil)   // no elements
-x = {unpack(a, 11, 10)}
-assert(next(x) == nil)   // no elements
+x = table.pack(unpack(a, 10, 6))
+assert(#x == 0)   // no positional results
+x = table.pack(unpack(a, 11, 10))
+assert(#x == 0)   // no positional results
 x,y = unpack(a, 10, 10)
 assert(x == 10 and y == nil)
 x,y,z = unpack(a, 10, 11)
 assert(x == 10 and y == 11 and z == nil)
-a,x = unpack{1}
+a,x = unpack(table.pack(1))
 assert(a==1 and x==nil)
-a,x = unpack({1,2}, 1, 1)
+a,x = unpack(table.pack(1,2), 1, 1)
 assert(a==1 and x==nil)
 
 
 ;(function ()
   local maxi = (1 << 31) - 1          // maximum value for an int (usually)
   local mini = -(1 << 31)             // minimum value for an int (usually)
-  checkerror("too many results", pcall(unpack, {}, 0, maxi))
-  checkerror("too many results", pcall(unpack, {}, 1, maxi))
-  checkerror("too many results", pcall(unpack, {}, 0, maxI))
-  checkerror("too many results", pcall(unpack, {}, 1, maxI))
-  checkerror("too many results", pcall(unpack, {}, mini, maxi))
-  checkerror("too many results", pcall(unpack, {}, -maxi, maxi))
-  checkerror("too many results", pcall(unpack, {}, minI, maxI))
-  unpack({}, maxi, 0)
-  unpack({}, maxi, 1)
-  unpack({}, maxI, minI)
-  pcall(unpack, {}, 1, maxi + 1)
-  local a, b = unpack({[maxi] = 20}, maxi, maxi)
+  checkerror("too many results", pcall(unpack, table.create(0), 0, maxi))
+  checkerror("too many results", pcall(unpack, table.create(0), 1, maxi))
+  checkerror("too many results", pcall(unpack, table.create(0), 0, maxI))
+  checkerror("too many results", pcall(unpack, table.create(0), 1, maxI))
+  checkerror("too many results", pcall(unpack, table.create(0), mini, maxi))
+  checkerror("too many results", pcall(unpack, table.create(0), -maxi, maxi))
+  checkerror("too many results", pcall(unpack, table.create(0), minI, maxI))
+  unpack(table.create(0), maxi, 0)
+  unpack(table.create(0), maxi, 1)
+  unpack(table.create(0), maxI, minI)
+  pcall(unpack, table.create(0), 1, maxi + 1)
+  local a, b = unpack(fields([maxi, 20]), maxi, maxi)
   assert(a == 20 and b == nil)
-  a, b = unpack({[maxi] = 20}, maxi - 1, maxi)
+  a, b = unpack(fields([maxi, 20]), maxi - 1, maxi)
   assert(a == nil and b == 20)
-  local t = {[maxI - 1] = 12, [maxI] = 23}
+  local t = fields([maxI - 1, 12, maxI, 23])
   a, b = unpack(t, maxI - 1, maxI); assert(a == 12 and b == 23)
   a, b = unpack(t, maxI, maxI); assert(a == 23 and b == nil)
   a, b = unpack(t, maxI, maxI - 1); assert(a == nil and b == nil)
-  t = {[minI] = 12.3, [minI + 1] = 23.5}
+  t = fields([minI, 12.3, minI + 1, 23.5])
   a, b = unpack(t, minI, minI + 1); assert(a == 12.3 and b == 23.5)
   a, b = unpack(t, minI, minI); assert(a == 12.3 and b == nil)
   a, b = unpack(t, minI + 1, minI); assert(a == nil and b == nil)
@@ -121,62 +122,63 @@ assert(a[1] == nil and a.n == 4)
   checkerror("table expected", pcall(table.move, 1, 2, 3, 4))
 
   local function eqT (a, b)
+    table.delete(a, "n"); table.delete(b, "n")  // discard pack counts before comparing entries
     for k, v in pairs(a) do assert(b[k] == v) end 
     for k, v in pairs(b) do assert(a[k] == v) end 
   end
 
-  local a = table.move({10,20,30}, 1, 3, 2)  // move forward
-  eqT(a, {10,10,20,30})
+  local a = table.move(table.pack(10,20,30), 1, 3, 2)  // move forward
+  eqT(a, table.pack(10,10,20,30))
 
   // move forward with overlap of 1
-  a = table.move({10, 20, 30}, 1, 3, 3)
-  eqT(a, {10, 20, 10, 20, 30})
+  a = table.move(table.pack(10, 20, 30), 1, 3, 3)
+  eqT(a, table.pack(10, 20, 10, 20, 30))
 
   // moving to the same table (not being explicit about it)
-  a = {10, 20, 30, 40}
+  a = table.pack(10, 20, 30, 40)
   table.move(a, 1, 4, 2, a)
-  eqT(a, {10, 10, 20, 30, 40})
+  eqT(a, table.pack(10, 10, 20, 30, 40))
 
-  a = table.move({10,20,30}, 2, 3, 1)   // move backward
-  eqT(a, {20,30,30})
+  a = table.move(table.pack(10,20,30), 2, 3, 1)   // move backward
+  eqT(a, table.pack(20,30,30))
 
-  a = {}   // move to new table
-  assert(table.move({10,20,30}, 1, 3, 1, a) == a)
-  eqT(a, {10,20,30})
+  a = table.create(0)   // move to new table
+  assert(table.move(table.pack(10,20,30), 1, 3, 1, a) == a)
+  eqT(a, table.pack(10,20,30))
 
-  a = {}
-  assert(table.move({10,20,30}, 1, 0, 3, a) == a)  // empty move (no move)
-  eqT(a, {})
+  a = table.create(0)
+  assert(table.move(table.pack(10,20,30), 1, 0, 3, a) == a)  // empty move (no move)
+  eqT(a, table.create(0))
 
-  a = table.move({10,20,30}, 1, 10, 1)   // move to the same place
-  eqT(a, {10,20,30})
+  a = table.move(table.pack(10,20,30), 1, 10, 1)   // move to the same place
+  eqT(a, table.pack(10,20,30))
 
   // moving on the fringes
-  a = table.move({[maxI - 2] = 1, [maxI - 1] = 2, [maxI] = 3},
-                 maxI - 2, maxI, -10, {})
-  eqT(a, {[-10] = 1, [-9] = 2, [-8] = 3})
+  a = table.move(fields([maxI - 2, 1, maxI - 1, 2, maxI, 3]),
+                 maxI - 2, maxI, -10, table.create(0))
+  eqT(a, fields([-10, 1, -9, 2, -8, 3]))
 
-  a = table.move({[minI] = 1, [minI + 1] = 2, [minI + 2] = 3},
-                 minI, minI + 2, -10, {})
-  eqT(a, {[-10] = 1, [-9] = 2, [-8] = 3})
+  a = table.move(fields([minI, 1, minI + 1, 2, minI + 2, 3]),
+                 minI, minI + 2, -10, table.create(0))
+  eqT(a, fields([-10, 1, -9, 2, -8, 3]))
 
-  a = table.move({45}, 1, 1, maxI)
-  eqT(a, {45, [maxI] = 45})
+  a = table.move(table.pack(45), 1, 1, maxI)
+  eqT(a, fields([1, 45, maxI, 45]))
 
-  a = table.move({[maxI] = 100}, maxI, maxI, minI)
-  eqT(a, {[minI] = 100, [maxI] = 100})
+  a = table.move(fields([maxI, 100]), maxI, maxI, minI)
+  eqT(a, fields([minI, 100, maxI, 100]))
 
-  a = table.move({[minI] = 100}, minI, minI, maxI)
-  eqT(a, {[minI] = 100, [maxI] = 100})
+  a = table.move(fields([minI, 100]), minI, minI, maxI)
+  eqT(a, fields([minI, 100, maxI, 100]))
 end)()
 
-checkerror("too many", pcall(table.move, {}, 0, maxI, 1))
-checkerror("too many", pcall(table.move, {}, -1, maxI - 1, 1))
-checkerror("too many", pcall(table.move, {}, minI, -1, 1))
-checkerror("too many", pcall(table.move, {}, minI, maxI, 1))
-checkerror("wrap around", pcall(table.move, {}, 1, maxI, 2))
-checkerror("wrap around", pcall(table.move, {}, 1, 2, maxI))
-checkerror("wrap around", pcall(table.move, {}, minI, -2, 2))
+checkerror("too many", pcall(table.move, table.create(0), 0, maxI, 1))
+checkerror("too many", pcall(table.move, table.create(0), -1, maxI - 1, 1))
+checkerror("too many", pcall(table.move, table.create(0), minI, -1, 1))
+checkerror("too many", pcall(table.move, table.create(0), minI, maxI, 1))
+checkerror("wrap around", pcall(table.move, table.create(0), 1, maxI, 2))
+checkerror("wrap around", pcall(table.move, table.create(0), 1, 2, maxI))
+checkerror("wrap around", pcall(table.move, table.create(0), minI, -2, 2))
 
 
 print"testing sort"
@@ -188,9 +190,9 @@ local function check (t)
   checkerror("invalid order function", pcall(table.sort, t, f))
 end
 
-check{1,2,3,4}
-check{1,2,3,4,5}
-check{1,2,3,4,5,6}
+check(table.pack(1,2,3,4))
+check(table.pack(1,2,3,4,5))
+check(table.pack(1,2,3,4,5,6))
 
 
 function check (a, f)
@@ -200,8 +202,8 @@ function check (a, f)
   end
 end
 
-a = {"Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep",
-     "Oct", "Nov", "Dec"}
+a = table.pack("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep",
+     "Oct", "Nov", "Dec")
 
 table.sort(a)
 check(a)
@@ -210,7 +212,7 @@ local function perm (s, n)
   n = n or #s
   local t
   if n == 1 then
-    t = {unpack(s)}
+    t = table.pack(unpack(s))
     table.sort(t)
     check(t)
   else
@@ -222,16 +224,16 @@ local function perm (s, n)
   end
 end
 
-perm{}
-perm{1}
-perm{1,2}
-perm{1,2,3}
-perm{1,2,3,4}
-perm{2,2,3,4}
-perm{1,2,3,4,5}
-perm{1,2,3,3,5}
-perm{1,2,3,4,5,6}
-perm{2,2,3,3,5,6}
+perm(table.create(0))
+perm(table.pack(1))
+perm(table.pack(1,2))
+perm(table.pack(1,2,3))
+perm(table.pack(1,2,3,4))
+perm(table.pack(2,2,3,4))
+perm(table.pack(1,2,3,4,5))
+perm(table.pack(1,2,3,3,5))
+perm(table.pack(1,2,3,4,5,6))
+perm(table.pack(2,2,3,3,5,6))
 
 local function timesort (a, n, func, msg, pre)
   local x = clock()
@@ -245,7 +247,7 @@ end
 local limit = 50000
 if _soft then limit = 5000 end
 
-a = {}
+a = table.create(0)
 for i=1,limit do
   a[i] = math.random()
 end
@@ -254,7 +256,7 @@ timesort(a, limit, nil, "random")
 
 timesort(a, limit, nil, "sorted", "re-")
 
-a = {}
+a = table.create(0)
 for i=1,limit do
   a[i] = math.random()
 end
@@ -267,14 +269,14 @@ print(string.format("Invert-sorting other %d elements in %.2f msec., with %i com
 check(a, function(x,y) return y<x end)
 
 
-table.sort{}  // empty array
+table.sort(table.create(0))  // empty array
 
 for i=1,limit do a[i] = false end
 timesort(a, limit,  function(x,y) return nil end, "equal")
 
 for i,v in pairs(a) do assert(v == false) end
 
-local AA = {"\xE1lo", "\0first :-)", "alo", "then this one", "45", "and a new"}
+local AA = table.pack("\xE1lo", "\0first :-)", "alo", "then this one", "45", "and a new")
 table.sort(AA)
 check(AA)
 
@@ -287,8 +289,8 @@ table.sort(AA, function (x, y)
 AA = nil
 
 local function byvalue (x, y) return x.val < y.val end
-a = {}
-for i = 1, 10 do a[i] = {val = math.random(100)} end
+a = table.create(0)
+for i = 1, 10 do a[i] = {val: math.random(100)} end
 table.sort(a, byvalue)
 check(a, byvalue)
 

@@ -349,7 +349,7 @@ int main (void) {
   checkinterrupt(L);
   checkrandomstate();
   assert(luaL_loadstring(L,
-    "local ok, e = pcall(table.sort, {1,2}, waitforhost);"
+    "local ok, e = pcall(table.sort, table.pack(1,2), waitforhost);"
     "assert(not ok and string.find(e, 'yield'))") == LUA_OK);
   checkresume(L, 0, LUA_OK, 0);
   lua_getglobal(L, "waitforhost");

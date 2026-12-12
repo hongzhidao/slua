@@ -57,7 +57,7 @@ prepfile("assert(string.dump == nil)")
 RUN('lua %s', prog)
 NoRun("usage:", "lua")
 
-for _, name in ipairs{"arg", "load", "loadfile", "dofile", "_G", "_ENV", "getmetatable", "setmetatable"} do
+for _, name in ipairs(["arg", "load", "loadfile", "dofile", "_G", "_ENV", "getmetatable", "setmetatable"]) do
   prepfile("return " .. name)
   NoRun("unknown global '" .. name .. "'", 'lua %s', prog)
 end
@@ -120,7 +120,7 @@ Lua warning: ZZZ
 """
 
 prepfile("error{}")
-NoRun("error object is a table value", """lua %s""", prog)
+NoRun("object value", """lua %s""", prog)
 
 
 prepfile"""#comment in 1st line without \n at the end"""

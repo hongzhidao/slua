@@ -46,7 +46,7 @@ static const void *const disptab[NUM_OPCODES] = {
 &&L_OP_SETTABLE,
 &&L_OP_SETI,
 &&L_OP_SETFIELD,
-&&L_OP_NEWTABLE,
+&&L_OP_NEWOBJECT,
 &&L_OP_NEWARRAY,
 &&L_OP_ARRAYAPPEND,
 &&L_OP_SELF,
@@ -102,7 +102,6 @@ static const void *const disptab[NUM_OPCODES] = {
 &&L_OP_FORPREP,
 &&L_OP_TFORCALL,
 &&L_OP_TFORLOOP,
-&&L_OP_SETLIST,
 &&L_OP_CLOSURE,
 &&L_OP_EXTRAARG
 

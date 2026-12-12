@@ -732,12 +732,6 @@ void lua_table_resize (lua_State *L, Table *t, unsigned newasize,
 }
 
 
-void lua_table_resizearray (lua_State *L, Table *t, unsigned int nasize) {
-  unsigned nsize = allocsizenode(t);
-  lua_table_resize(L, t, nasize, nsize);
-}
-
-
 /*
 ** Rehash a table. First, count its keys. If there are array indices
 ** outside the array part, compute the new best size for that part.

@@ -267,7 +267,7 @@ return tonumber(string.match(debug.traceback(), ":(%d+):"))
 """
 
 local source, nn
-for _, n in pairs{"\n", "\r", "\n\r", "\r\n"} do
+for _, n in ipairs(["\n", "\r", "\n\r", "\r\n"]) do
   source, nn = string.gsub(prog, "\n", n)
   assert(dostring(source) == nn)
   assert(x == "hi\n" and y == "\nhello\r\n\n")
@@ -281,17 +281,17 @@ assert(dostring("return [['x']]")[1][1] == 'x')
 assert(not load("return [=[x]=]"))
 
 // generate all strings of four of these chars
-local x = {"'", '"', "\\", "\n"}
+local x = ["'", '"', "\\", "\n"]
 local len = 4
 local function gen (c, n)
   if n == 0 then
-    for _, d in ipairs{"'''", '"""'} do
+    for _, d in ipairs(["'''", '"""']) do
       if not string.find(c, d, 1, true) then
         assert(dostring("return " .. d .. "\n" .. c .. "!" .. d) == c .. "!")
       end
     end
   else
-    for _, a in pairs(x) do
+    for _, a in ipairs(x) do
       gen(c..a, n-1)
     end
   end

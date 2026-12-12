@@ -2,6 +2,7 @@
 // See Copyright Notice in file lua.h
 
 return function (host)
+local fields = host.fields
 print('testing local variables and environments')
 
 local debug = debug
@@ -21,7 +22,7 @@ rejectdecl("repeat local x until true", 1)
 rejectdecl("for i = 1, 2 do local x end", 1)
 rejectdecl("for k in pairs({}) do local function f() end end", 1)
 
-local methods = {}
+local methods = table.create(0)
 do function methods:get() local n = 42; return n end end
 if true then function methods.f() return methods:get() end end
 assert(methods.f() == 42)
@@ -94,7 +95,7 @@ assert(type(f) == 'function')
   assert(print == original)
 end)()
 
-local c = {}; local f = assert(load("return function(t) t.a = 3 end"))()
+local c = table.create(0); local f = assert(load("return function(t) t.a = 3 end"))()
 assert(c.a == nil)
 f(c)
 assert(c.a == 3)
@@ -125,8 +126,7 @@ print'+'
 local function checktableallocation ()
   // testing clearing of dead elements from tables
   collectgarbage("stop")   // stop GC
-  local a = {[{}] = 4, [3] = 0, alo = 1,
-             a1234567890123456789012345678901234567890 = 10}
+  local a = fields([table.create(0), 4, 3, 0, 'alo', 1, 'a1234567890123456789012345678901234567890', 10])
 
   local t = T.querytab(a)
 
@@ -139,7 +139,7 @@ local function checktableallocation ()
   end
 
   // testing allocation errors during table insertions
-  local a = {}
+  local a = table.create(0)
   local function additems ()
     a.x = true; a.y = true; a.z = true
     a[1] = true
@@ -164,7 +164,7 @@ if T then checktableallocation() end
 
 // These are ordinary lexical names; neither changes free-name lookup.
 ;(function ()
-  local _ENV, _G = {math = false}, 42
+  local _ENV, _G = {math: false}, 42
   local function capture() return _ENV.math, _G end
   local x, y = capture()
   assert(x == false and y == 42 and math.sqrt(9) == 3)

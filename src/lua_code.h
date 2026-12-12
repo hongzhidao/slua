@@ -62,8 +62,6 @@ LUAI_FUNC int lua_code_code (FuncState *fs, Instruction i);
 LUAI_FUNC int lua_code_codeABx (FuncState *fs, OpCode o, int A, int Bx);
 LUAI_FUNC int lua_code_codeABCk (FuncState *fs, OpCode o, int A, int B, int C,
                                             int k);
-LUAI_FUNC int lua_code_codevABCk (FuncState *fs, OpCode o, int A, int B, int C,
-                                             int k);
 LUAI_FUNC void lua_code_fixline (FuncState *fs, int line);
 LUAI_FUNC void lua_code_nil (FuncState *fs, int from, int n);
 LUAI_FUNC void lua_code_reserveregs (FuncState *fs, int n);
@@ -90,9 +88,6 @@ LUAI_FUNC void lua_code_prefix (FuncState *fs, UnOpr op, expdesc *v, int line);
 LUAI_FUNC void lua_code_infix (FuncState *fs, BinOpr op, expdesc *v);
 LUAI_FUNC void lua_code_posfix (FuncState *fs, BinOpr op, expdesc *v1,
                             expdesc *v2, int line);
-LUAI_FUNC void lua_code_settablesize (FuncState *fs, int pc,
-                                  int ra, int asize, int hsize);
-LUAI_FUNC void lua_code_setlist (FuncState *fs, int base, int nelems, int tostore);
 LUAI_FUNC void lua_code_finish (FuncState *fs);
 
 

@@ -68,8 +68,9 @@ typedef struct lua_State lua_State;
 #define LUA_TFUNCTION		6
 #define LUA_TUSERDATA		7
 #define LUA_TARRAY		8
+#define LUA_TOBJECT		9
 
-#define LUA_NUMTYPES		9
+#define LUA_NUMTYPES		10
 
 
 
@@ -250,6 +251,7 @@ LUA_API int (lua_rawgetp) (lua_State *L, int idx, const void *p);
 
 LUA_API void  (lua_createtable) (lua_State *L, int narr, int nrec);
 LUA_API void  (lua_createarray) (lua_State *L, int capacity);
+LUA_API void  (lua_createobject) (lua_State *L, int nfields);
 LUA_API void  (lua_arraypush) (lua_State *L, int idx);
 LUA_API void  (lua_arraypop) (lua_State *L, int idx);
 LUA_API void *(lua_newuserdatauv) (lua_State *L, size_t sz, int nuvalue);
@@ -380,6 +382,7 @@ LUA_API void      (lua_setallocf) (lua_State *L, lua_Alloc f, void *ud);
 #define lua_isfunction(L,n)	(lua_type(L, (n)) == LUA_TFUNCTION)
 #define lua_istable(L,n)	(lua_type(L, (n)) == LUA_TTABLE)
 #define lua_isarray(L,n)	(lua_type(L, (n)) == LUA_TARRAY)
+#define lua_isobject(L,n)	(lua_type(L, (n)) == LUA_TOBJECT)
 #define lua_islightuserdata(L,n)	(lua_type(L, (n)) == LUA_TLIGHTUSERDATA)
 #define lua_isnil(L,n)		(lua_type(L, (n)) == LUA_TNIL)
 #define lua_isboolean(L,n)	(lua_type(L, (n)) == LUA_TBOOLEAN)

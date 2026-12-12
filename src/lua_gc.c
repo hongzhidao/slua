@@ -13,6 +13,7 @@
 #include "lua.h"
 
 #include "lua_array.h"
+#include "lua_object.h"
 #include "lua_debug.h"
 #include "lua_func.h"
 #include "lua_gc.h"
@@ -108,6 +109,9 @@ void lua_gc_setdebt (GC *gc, l_mem debt) {
 static l_mem objsize (GCObject *o) {
   lu_mem res;
   switch (o->tt) {
+    case LUA_VOBJECT:
+      res = sizeof(Object) + cast(lu_mem, gco2object(o)->capacity) * sizeof(ObjectField);
+      break;
     case LUA_VARRAY:
       res = sizeof(Array) + cast(lu_mem, gco2array(o)->capacity) * sizeof(TValue);
       break;
@@ -162,6 +166,7 @@ static GCObject **getgclist (GCObject *o) {
   switch (o->tt) {
     case LUA_VTABLE: return &gco2t(o)->gclist;
     case LUA_VARRAY: return &gco2array(o)->gclist;
+    case LUA_VOBJECT: return &gco2object(o)->gclist;
     case LUA_VLCL: return &gco2lcl(o)->gclist;
     case LUA_VCCL: return &gco2ccl(o)->gclist;
     case LUA_TSTATE: return &gco2state(o)->gclist;
@@ -329,7 +334,7 @@ static void reallymarkobject (lua_State *L, GCObject *o) {
       /* else... */
     }  /* FALLTHROUGH */
     case LUA_VLCL: case LUA_VCCL: case LUA_VTABLE: case LUA_VARRAY:
-    case LUA_TSTATE: case LUA_VPROTO: {
+    case LUA_VOBJECT: case LUA_TSTATE: case LUA_VPROTO: {
       linkobjgclist(o, L->gc.gray);  /* to be visited later */
       break;
     }
@@ -425,6 +430,20 @@ static l_mem traversearray (lua_State *L, Array *a) {
 }
 
 
+static l_mem traverseobject (lua_State *L, Object *o) {
+  unsigned i;
+  for (i = 0; i < o->capacity; i++) {
+    ObjectField *f = &o->fields[i];
+    if (!isempty(&f->value)) {
+      markobject(L, f->key.str);
+      markvalue(L, &f->value);
+    }
+  }
+  genlink(&L->gc, obj2gco(o));
+  return 1 + cast(l_mem, o->capacity);
+}
+
+
 /*
 ** Traverse a prototype. (While a prototype is being build, its
 ** arrays can be larger than needed; the extra slots are filled with
@@ -506,6 +525,7 @@ static l_mem propagatemark (lua_State *L) {
   switch (o->tt) {
     case LUA_VTABLE: return traversetable(L, gco2t(o));
     case LUA_VARRAY: return traversearray(L, gco2array(o));
+    case LUA_VOBJECT: return traverseobject(L, gco2object(o));
     case LUA_VUSERDATA: return traverseudata(L, gco2u(o));
     case LUA_VLCL: return traverseLclosure(L, gco2lcl(o));
     case LUA_VCCL: return traverseCclosure(L, gco2ccl(o));
@@ -563,6 +583,9 @@ static void freeobj (lua_State *L, GCObject *o) {
       break;
     case LUA_VARRAY:
       lua_array_free(L, gco2array(o));
+      break;
+    case LUA_VOBJECT:
+      lua_object_free(L, gco2object(o));
       break;
     case LUA_VUSERDATA: {
       Udata *u = gco2u(o);

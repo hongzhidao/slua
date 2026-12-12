@@ -100,7 +100,7 @@ if T then checkoverflow() end
 
 // A large open argument list must fit even when the Lua callee discards it.
 local function first (x) return x end
-local many = {42}
+local many = table.pack(42)
 assert(first(table.unpack(many, 1, 10000)) == 42)
 
 print'OK'

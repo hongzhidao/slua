@@ -79,7 +79,7 @@ local function makebit32 ()     //{
 
 // no built-in 'bit32' library: implement it using bitwise operators
 
-local bit = {}
+local bit = table.create(0)
 
 function bit.bnot (a)
   return ~a & 0xFFFFFFFF
@@ -224,10 +224,10 @@ assert(0x12345678 >> -32 == 0x1234567800000000)
 
 print("+")
 // some special cases
-local c = {0, 1, 2, 3, 10, 0x80000000, 0xaaaaaaaa, 0x55555555,
-           0xffffffff, 0x7fffffff}
+local c = [0, 1, 2, 3, 10, 0x80000000, 0xaaaaaaaa, 0x55555555,
+           0xffffffff, 0x7fffffff]
 
-for _, b in pairs(c) do
+for _, b in ipairs(c) do
   assert(bit32.band(b) == b)
   assert(bit32.band(b, b) == b)
   assert(bit32.band(b, b, b, b) == b)
@@ -256,9 +256,9 @@ for _, b in pairs(c) do
 end
 
 // for this test, use at most 24 bits (mantissa of a single float)
-c = {0, 1, 2, 3, 10, 0x800000, 0xaaaaaa, 0x555555, 0xffffff, 0x7fffff}
+c = [0, 1, 2, 3, 10, 0x800000, 0xaaaaaa, 0x555555, 0xffffff, 0x7fffff]
 local x, y
-for _, b in pairs(c) do
+for _, b in ipairs(c) do
   for i = -40, 40 do
     x = bit32.lshift(b, i)
     y = math.floor(math.fmod(b * 2.0^i, 2.0^32))
@@ -266,7 +266,7 @@ for _, b in pairs(c) do
   end
 end
 
-assert(not pcall(bit32.band, {}))
+assert(not pcall(bit32.band, table.create(0)))
 assert(not pcall(bit32.bnot, "a"))
 assert(not pcall(bit32.lshift, 45))
 assert(not pcall(bit32.lshift, 45, print))

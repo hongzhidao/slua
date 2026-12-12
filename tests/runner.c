@@ -94,6 +94,21 @@ static int testlocale (lua_State *L) {
   return 1;
 }
 
+/* Construct a legacy table from alternating keys and values, including nil. */
+static int fields (lua_State *L) {
+  lua_Integer i, n;
+  luaL_checktype(L, 1, LUA_TARRAY);
+  n = luaL_len(L, 1);
+  luaL_argcheck(L, n % 2 == 0, 1, "key/value pairs expected");
+  lua_newtable(L);
+  for (i = 1; i < n; i += 2) {
+    lua_geti(L, 1, i);
+    lua_geti(L, 1, i + 1);
+    lua_settable(L, -3);
+  }
+  return 1;
+}
+
 static int runsuite (lua_State *L) {
   /* Names shared between independently compiled test chunks. */
   static const char *const names[] = {
@@ -106,6 +121,7 @@ static int runsuite (lua_State *L) {
   const char *const *name;
   char **argv = (char **)lua_touserdata(L, 1);
   static const luaL_Reg fixtures[] = {
+    {"fields", fields},
     {"compile", compile}, {"compilefile", compilefile},
     {"readfile", readfile}, {"writefile", writefile},
     {"run", runcommand}, {"clock", cpuclock}, {"setlocale", testlocale},

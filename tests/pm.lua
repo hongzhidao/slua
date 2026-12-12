@@ -2,6 +2,7 @@
 // See Copyright Notice in file lua.h
 
 return function (host)
+local fields = host.fields
 local load = host.compile
 
 // UTF-8 file
@@ -113,7 +114,7 @@ local function f1 (s, p)
        end)
   p = string.gsub(p, "^(^?)", "%1()", 1)
   p = string.gsub(p, "($?)$", "()%1", 1)
-  local t = {string.match(s, p)}
+  local t = [string.match(s, p)]
   return string.sub(s, t[1], t[#t] - 1)
 end
 
@@ -133,7 +134,7 @@ local abc = string.char(range(0, 127)) .. string.char(range(128, 255));
 assert(string.len(abc) == 256)
 
 local function strset (p)
-  local res = {s=''}
+  local res = {s:''}
   string.gsub(abc, p, function (c) res.s = res.s .. c end)
   return res.s
 end;
@@ -200,7 +201,7 @@ assert(string.gsub("um (dois) tres (quatro)", "(%(%w+%))", string.upper) ==
             "um (DOIS) tres (QUATRO)")
 
 ;(function ()
-  local t = {}
+  local t = table.create(0)
   string.gsub("a=roberto,roberto=a", "(%w+)=(%w%w*)", function (n,v) t[n] = v end)
   assert(t.a=="roberto" and t.roberto=="a")
 end)()
@@ -219,7 +220,7 @@ local x = string.gsub("$x=string.gsub('alo', '.', string.upper)$ assim vai para 
 assert(x == ' assim vai para ALO')
 
 
-local t = {}
+local t = table.create(0)
 local s = 'a alo jose  joao'
 local r = string.gsub(s, '()(%w+)()', function (a,w,b)
              assert(string.len(w) == b-a);
@@ -237,21 +238,21 @@ assert(not isbalanced("(9 ((8) 7) a b (\0 c) a"))
 assert(string.gsub("alo 'oi' alo", "%b''", '"') == 'alo " alo')
 
 
-local t = {"apple", "orange", "lime"; n=0}
+local t = fields([1, "apple", 2, "orange", 3, "lime", 'n', 0])
 assert(string.gsub("x and x and x", "x", function () t.n=t.n+1; return t[t.n] end)
         == "apple and orange and lime")
 
-t = {n=0}
+t = fields(['n', 0])
 string.gsub("first second word", "%w%w*", function (w) t.n=t.n+1; t[t.n] = w end)
 assert(t[1] == "first" and t[2] == "second" and t[3] == "word" and t.n == 3)
 
-t = {n=0}
+t = fields(['n', 0])
 assert(string.gsub("first second word", "%w+",
          function (w) t.n=t.n+1; t[t.n] = w end, 2) == "first second word")
 assert(t[1] == "first" and t[2] == "second" and t[3] == nil)
 
 checkerror("invalid replacement value %(a table%)",
-            pcall(string.gsub, "alo", ".", {a = {}}))
+            pcall(string.gsub, "alo", ".", {a: table.create(0)}))
 checkerror("invalid capture index %%2", pcall(string.gsub, "alo", ".", "%2"))
 checkerror("invalid capture index %%0", pcall(string.gsub, "alo", "(%0)", "a"))
 checkerror("invalid capture index %%1", pcall(string.gsub, "alo", "(%1)", "a"))
@@ -281,31 +282,31 @@ assert(rev(rev(x)) == x)
 
 
 // gsub with tables
-assert(string.gsub("alo alo", ".", {}) == "alo alo")
-assert(string.gsub("alo alo", "(.)", {a="AA", l=""}) == "AAo AAo")
-assert(string.gsub("alo alo", "(.).", {a="AA", l="K"}) == "AAo AAo")
-assert(string.gsub("alo alo", "((.)(.?))", {al="AA", o=false}) == "AAo AAo")
+assert(string.gsub("alo alo", ".", table.create(0)) == "alo alo")
+assert(string.gsub("alo alo", "(.)", {a:"AA", l:""}) == "AAo AAo")
+assert(string.gsub("alo alo", "(.).", {a:"AA", l:"K"}) == "AAo AAo")
+assert(string.gsub("alo alo", "((.)(.?))", {al:"AA", o:false}) == "AAo AAo")
 
-assert(string.gsub("alo alo", "().", {'x','yy','zzz'}) == "xyyzzz alo")
+assert(string.gsub("alo alo", "().", table.pack('x','yy','zzz')) == "xyyzzz alo")
 
 // tests for gmatch
 local a = 0
 for i in string.gmatch('abcde', '()') do assert(i == a+1); a=i end
 assert(a==6)
 
-t = {n=0}
+t = fields(['n', 0])
 for w in string.gmatch("first second word", "%w+") do
       t.n=t.n+1; t[t.n] = w
 end
 assert(t[1] == "first" and t[2] == "second" and t[3] == "word")
 
-t = {3, 6, 9}
+t = table.pack(3, 6, 9)
 for i in string.gmatch ("xuxx uu ppar r", "()(.)%2") do
   assert(i == table.remove(t, 1))
 end
 assert(#t == 0)
 
-t = {}
+t = table.create(0)
 for i,j in string.gmatch("13 14 10 = 11, 15= 16, 22=23", "(%d+)%s*=%s*(%d+)") do
   t[tonumber(i)] = tonumber(j)
 end
@@ -375,7 +376,7 @@ assert(i == 2 and e == 5)
 local k = string.match(" alo aalo allo", "%f[%S](.-%f[%s].-%f[%S])")
 assert(k == 'alo ')
 
-local a = {1, 5, 9, 14, 17,}
+local a = table.pack(1, 5, 9, 14, 17)
 for k in string.gmatch("alo alo th02 is 1hat", "()%f[%w%d]") do
   assert(table.remove(a, 1) == k)
 end
@@ -420,7 +421,7 @@ assert(string.find("abcx\0\0abc\0abc","x\0\0abc\0a.") == 4)
   local r = string.gsub(s, "b", "c")   // no match
   assert(string.format("%p", s) == string.format("%p", r))
 
-  r = string.gsub(s, ".", {x = "y"})   // no substitutions
+  r = string.gsub(s, ".", {x: "y"})   // no substitutions
   assert(string.format("%p", s) == string.format("%p", r))
 
   local count = 0
@@ -429,7 +430,7 @@ assert(string.find("abcx\0\0abc\0abc","x\0\0abc\0a.") == 4)
                             count = count + 1
                             return nil    // no substitution
                           end)
-  r = string.gsub(r, ".", {b = 'x'})   // "a" is not a key; no subst.
+  r = string.gsub(r, ".", {b: 'x'})   // "a" is not a key; no subst.
   assert(count == 100)
   assert(string.format("%p", s) == string.format("%p", r))
 

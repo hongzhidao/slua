@@ -34,7 +34,7 @@ static const char *const opnames[] = {
   "SETTABLE",
   "SETI",
   "SETFIELD",
-  "NEWTABLE",
+  "NEWOBJECT",
   "NEWARRAY",
   "ARRAYAPPEND",
   "SELF",
@@ -90,7 +90,6 @@ static const char *const opnames[] = {
   "FORPREP",
   "TFORCALL",
   "TFORLOOP",
-  "SETLIST",
   "CLOSURE",
   "EXTRAARG",
   NULL

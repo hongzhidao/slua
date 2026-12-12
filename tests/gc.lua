@@ -2,6 +2,7 @@
 // See Copyright Notice in file lua.h
 
 return function (host)
+local fields = host.fields
 local load = host.compile
 
 print('testing incremental garbage collection')
@@ -31,7 +32,7 @@ end
   local ostepmul = collectgarbage("param", "stepmul", 100)
   assert(collectgarbage("param", "pause") == 100)
   assert(collectgarbage("param", "stepmul") == 100)
-  local t = {0, 2, 10, 90, 500, 5000, 30000, 0x7ffffffe}
+  local t = [0, 2, 10, 90, 500, 5000, 30000, 0x7ffffffe]
   for i = 1, #t do
     collectgarbage("param", "pause", t[i])
     for j = 1, #t do
@@ -53,9 +54,9 @@ end)()
 
   local function dosteps (siz)
     collectgarbage()
-    local a = {}
+    local a = table.create(0)
     local b
-    for i=1,100 do a[i] = {{}}; b = {} end
+    for i=1,100 do a[i] = [table.create(0)]; b = table.create(0) end
     local x = gcinfo()
     local i = 0
     repeat   // do steps until it completes a collection cycle
@@ -75,7 +76,7 @@ end)()
 end)()
 
 
-local roots = {["while"] = 234}
+local roots = {"while": 234}
 
 
 ;(function ()
@@ -85,7 +86,7 @@ local roots = {["while"] = 234}
 
   local a
   for i = 1, limit do
-    a = {}; a = nil
+    a = table.create(0); a = nil
   end
 
   local a = "a"
@@ -98,7 +99,7 @@ local roots = {["while"] = 234}
 
 
 
-  a = {}
+  a = table.create(0)
 
   function a:test ()
     for i = 1, limit do
@@ -163,13 +164,13 @@ local function checkpace ()
   collectgarbage"stop"
   local a
   repeat
-    a = {}
+    a = table.create(0)
   until gcinfo() > 3 * x
   collectgarbage"restart"
   assert(collectgarbage("isrunning"))
   local a
   repeat
-    a = {}
+    a = table.create(0)
   until gcinfo() <= x * 2
 end
 if not _port then checkpace() end
@@ -177,10 +178,10 @@ if not _port then checkpace() end
 
 print("clearing tables")
 local lim = 15
-local a = {}
+local a = table.create(0)
 // fill a with `collectable' indices
-for i=1,lim do a[{}] = i end
-b = {}
+for i=1,lim do a[table.create(0)] = i end
+b = table.create(0)
 for k,v in pairs(a) do b[k]=v end
 // remove all indices and collect them
 for n in pairs(b) do
@@ -197,14 +198,14 @@ for i=1,lim do assert(a[i] == i) end
 
 // Live table entries retain both the key and the value.
 ;(function ()
-  local t = {[{k=1}]={v=2}}
+  local t = fields([{k:1}, {v:2}])
   collectgarbage()
   local k,v = next(t)
   assert(k.k == 1 and v.v == 2)
 end)()
 
 ;(function ()   // A deleted hash entry must not retain its string key.
-  local a = {}
+  local a = table.create(0)
   // Concatenation makes a VM-owned key (string.rep may use external storage).
   a["a" .. string.rep("a", 2^22 - 1)] = 25   // long string key -> number value
   collectgarbage()
@@ -224,9 +225,9 @@ end)()
 
 local function checklonglist ()
   print("long list")
-  local a = {}
+  local a = table.create(0)
   for i = 1,200000 do
-    a = {next = a}
+    a = {next: a}
   end
   a = nil
   collectgarbage()
@@ -239,7 +240,7 @@ if not _soft then checklonglist() end
   collectgarbage("step")   // steps should not unblock the collector
   local x = gcinfo()
   repeat
-    for i=1,1000 do a = {} end   // no collection during the loop
+    for i=1,1000 do a = table.create(0) end   // no collection during the loop
   until gcinfo() > 2 * x
   collectgarbage"restart"
   a = false
@@ -251,10 +252,10 @@ local function checkuserdatawrite ()
   local u = T.newuserdata(0, 1)   // create a userdata
   collectgarbage()
   collectgarbage"stop"
-  local a = {}     // avoid 'u' as first element in 'allgc'
+  local a = table.create(0)     // avoid 'u' as first element in 'allgc'
   T.gcstate"enteratomic"
   T.gcstate"sweepallgc"
-  local x = {}
+  local x = table.create(0)
   assert(T.gccolor(u) == "black")   // userdata is "old" (black)
   assert(T.gccolor(x) == "white")   // table is "new" (white)
   T.setuservalue(u, x)          // trigger barrier
@@ -273,12 +274,12 @@ local function checkemergency ()
   collectgarbage()
   T.totalmem(T.totalmem() + 200)
   local a
-  for i=1,200 do a = {} end
+  for i=1,200 do a = table.create(0) end
   T.totalmem(0)
   collectgarbage()
-  local t = T.totalmem("table")
-  local a = {{}, {}, {}}   // create 4 new tables
-  assert(T.totalmem("table") == t + 4)
+  local t = T.totalmem("object")
+  local a = {x: {}, y: {}, z: {}}   // create four new objects
+  assert(T.totalmem("object") == t + 4)
   t = T.totalmem("function")
   a = function () end   // create 1 new closure
   assert(T.totalmem("function") == t + 1)

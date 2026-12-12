@@ -12,13 +12,13 @@ local oldmode = collectgarbage("generational")
 
 // ensure that table barrier evolves correctly
 ;(function ()
-  local U = {}
+  local U = table.create(0)
   // full collection makes 'U' old
   collectgarbage()
   assert(not T or T.gcage(U) == "old")
 
   // U refers to a new table, so it becomes 'touched1'
-  U[1] = {x = {234}}
+  U[1] = {x: [234]}
   assert(not T or (T.gcage(U) == "touched1" and T.gcage(U[1]) == "new"))
 
   // both U and the table survive one more collection
@@ -36,15 +36,15 @@ end)()
 
 
 ;(function ()   // another bug in 5.4.0
-  local old = {10}
+  local old = [10]
   collectgarbage()   // make 'old' old
   local f
   ;(function ()
     local x
     f = function () return x[1] end
     collectgarbage("step")   // make the open upvalue a survival
-    old[1] = {"hello"}
-    x = {123}   // the upvalue points to a young value when closed
+    old[1] = ["hello"]
+    x = [123]   // the upvalue points to a young value when closed
   end)()
   collectgarbage("step")   // hit the barrier
   assert(f() == 123 and old[1][1] == "hello")
@@ -56,16 +56,16 @@ end)()
 
 // Young values inserted into an old table survive minor collections.
 ;(function ()
-  local t = {}
+  local t = table.create(0)
   collectgarbage()
   assert(not T or T.gcage(t) == 'old')
-  t.value = {10}
+  t.value = [10]
   collectgarbage('step')
   assert(not T or T.gcage(t) == 'touched2')
   collectgarbage('step')
   assert(not T or T.gcage(t) == 'old')
   assert(t.value[1] == 10)
-  t.value = {20}
+  t.value = [20]
   collectgarbage('step')
   assert(t.value[1] == 20)
 end)()
@@ -87,7 +87,7 @@ end
   assert(T.gcage(U) == "old")
 
   // U refers to a new table, so it becomes 'touched1'
-  T.setuservalue(U, {x = {234}})
+  T.setuservalue(U, {x: [234]})
   assert(T.gcage(U) == "touched1" and
          T.gcage(T.getuservalue(U)) == "new")
 
@@ -131,7 +131,7 @@ assert(collectgarbage'isrunning')
   local M = collectgarbage"count" * 1024
 
   // create a large table
-  local t = {}
+  local t = table.create(0)
   for i = 1, lim do t[i] = true end
   assert(collectgarbage"count" * 1024 > M + lim * string.packsize"j")
 
@@ -172,9 +172,9 @@ end)()
 
 local param, exact, aprox
 if T then   // test GC parameter codification
-  for _, percentage in ipairs{5, 10, 12, 20, 50, 100, 200, 500} do
+  for _, percentage in ipairs([5, 10, 12, 20, 50, 100, 200, 500]) do
     param = T.codeparam(percentage)   // codify percentage
-    for _, value in ipairs{1, 2, 10, 100, 257, 1023, 6500, 100000} do
+    for _, value in ipairs([1, 2, 10, 100, 257, 1023, 6500, 100000]) do
       exact = value*percentage \ 100
       aprox = T.applyparam(param, value)   // apply percentage
       // difference is at most 10% (+1 compensates difference due to

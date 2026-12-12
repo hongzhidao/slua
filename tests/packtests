@@ -6,6 +6,8 @@ ln -s ../src ltests
 tar --create --gzip --no-recursion --file=$NAME.tar.gz  \
 $NAME/all.lua  \
 $NAME/api.lua  \
+$NAME/array.lua  \
+$NAME/object.lua  \
 $NAME/async.c  \
 $NAME/load.c  \
 $NAME/runner.c  \

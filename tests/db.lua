@@ -6,7 +6,7 @@ local load = host.compile
 
 
 print("testing stack tracebacks")
-for _, n in ipairs{0, 1, 127, 128, 255, 256, 1000, 10000} do
+for _, n in ipairs([0, 1, 127, 128, 255, 256, 1000, 10000]) do
   assert(string.find(assert(load(string.rep("\n", n) .. "return (debug.traceback())", "=line test"))(), "line test:" .. (n + 1) .. ":", 1, true))
 end
 
@@ -27,7 +27,7 @@ collectgarbage("restart")
 ;(function ()  // C-function names in traceback
   local call = pcall
   pcall = false
-  traceback_test = {call = call}
+  traceback_test = {call: call}
   local st, msg = (function () return call end)()(debug.traceback)
   traceback_test = false
   pcall = call

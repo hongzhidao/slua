@@ -109,8 +109,6 @@ typedef struct ParseState {
   int linenumber;  /* input line counter */
   int lastline;  /* line of last token consumed */
   Token t;  /* current token */
-  Token lookahead;
-  int lookaheadline;  /* line after reading lookahead, or 0 if empty */
   char *buff;  /* scratch space for the current token */
   size_t bufflen;
   size_t buffsize;

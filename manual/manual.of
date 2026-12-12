@@ -75,9 +75,9 @@ All values in Lua are first-class values.
 This means that all values can be stored in variables,
 passed as arguments to other functions, and returned as results.
 
-There are eight @x{basic types} in Lua:
+There are nine @x{basic types} in Lua:
 @def{nil}, @def{boolean}, @def{number}, @def{string},
-@def{function}, @def{userdata}, @def{table}, and @def{array}.
+@def{function}, @def{userdata}, @def{table}, @def{array}, and @def{object}.
 The type @emph{nil} has one single value, @nil,
 whose main property is to be different from any other value;
 it often represents the absence of a useful value.
@@ -150,6 +150,13 @@ Assigning an element never changes the length.
 Use an array constructor @see{arrayconstructor} to create an array,
 and @Lid{array.push} and @Lid{array.pop} to change its length.
 
+The type @emph{object} is a mutable collection of string-keyed fields.
+Both @id{o.name} and @T{o["name"]} access the same field. Keys compare by
+string content. Reading an absent field gives @nil; assigning @nil stores
+the field and it remains visible to @Lid{pairs}. Reading or writing a
+non-string key raises an error, as does applying @Char{#} to an object.
+See @See{objectconstructor} for the constructor syntax.
+
 The type @emph{table} implements @x{associative arrays},
 that is, @x{arrays} that can have as indices not only numbers,
 but any Lua value except @nil and @x{NaN}.
@@ -166,8 +173,7 @@ symbol tables, sets, records, graphs, trees, etc.
 To represent @x{records}, Lua uses the field name as an index.
 The language supports this representation by
 providing @id{a.name} as syntactic sugar for @T{a["name"]}.
-There are several convenient ways to create tables in Lua
-@see{tableconstructor}.
+Use @Lid{table.create} or @Lid{table.pack} to create a table.
 
 Like indices,
 the values of table fields can be of any type.
@@ -191,7 +197,7 @@ For instance, if you write @T{a[2.0] = true},
 the actual key inserted into the table will be the integer @T{2}.
 
 
-Arrays, tables, functions, and (full) userdata values are @emph{objects}:
+Objects, arrays, tables, functions, and (full) userdata values have reference semantics:
 variables do not actually @emph{contain} these values,
 only @emph{references} to them.
 Assignment, parameter passing, and function returns
@@ -718,7 +724,7 @@ defined inside their scope @see{globalenv}.
 
 A local variable declared without an initial value holds @nil.
 
-Square brackets are used to index a table or an array:
+Square brackets are used to index a table, an object, or an array:
 @Produc{
 @producname{var}@producbody{prefixexp @bnfter{[} exp @bnfter{]}}
 }
@@ -1064,10 +1070,9 @@ The basic expressions in Lua are the following:
 @producname{exp}@producbody{@bnfNter{Numeral}}
 @producname{exp}@producbody{@bnfNter{LiteralString}}
 @producname{exp}@producbody{functiondef}
-@producname{exp}@producbody{tableconstructor}
 @producname{exp}@producbody{exp binop exp}
 @producname{exp}@producbody{unop exp}
-@producname{prefixexp}@producbody{var @Or functioncall @Or arrayconstructor @Or
+@producname{prefixexp}@producbody{var @Or functioncall @Or objectconstructor @Or arrayconstructor @Or
                                   @bnfter{(} exp @bnfter{)}}
 }
 
@@ -1075,7 +1080,7 @@ Numerals and literal strings are explained in @See{lexical};
 variables are explained in @See{variables};
 function definitions are explained in @See{func-def};
 function calls are explained in @See{functioncall};
-array and table constructors are explained in @See{arrayconstructor} and @See{tableconstructor}.
+array and object constructors are explained in @See{arrayconstructor} and @See{objectconstructor}.
 
 
 Binary operators comprise arithmetic operators @see{arith},
@@ -1226,11 +1231,11 @@ Otherwise, the values of the operands are compared.
 Strings are equal if they have the same byte content.
 Numbers are equal if they denote the same mathematical value.
 
-Arrays, tables, and userdata
+Objects, arrays, tables, and userdata
 are compared by reference:
 two objects are considered equal only if they are the same object.
 Every time you create a new object
-(an array, a table, or a userdata),
+(an object, an array, a table, or a userdata),
 this new object is different from any previously existing object.
 A function is always equal to itself.
 Functions with any detectable difference
@@ -1332,16 +1337,16 @@ Note that keys that are not positive integers
 do not interfere with borders.
 
 A table with exactly one border is called a @def{sequence}.
-For instance, the table @T{{10,20,30,40,50}} is a sequence,
+For instance, the table @T{table.pack(10,20,30,40,50)} is a sequence,
 as it has only one border (5).
-The table @T{{10,20,30,nil,50}} is also a sequence of length 5.
-The table @T{{10,20,30,[5]=50}} has two borders (3 and 5),
+The table @T{table.pack(10,20,30,nil,50)} is also a sequence of length 5.
+A table with integer keys 1, 2, 3, and 5 has two borders (3 and 5),
 and therefore it is not a sequence.
 (The absent index 4 is called a @emphx{hole}.)
-The table @T{{[2]=20,[3]=30,[6]=60}}
+A table with only the integer keys 2, 3, and 6
 has three borders (0, 3, and 6),
 so it is not a sequence, too.
-The table @T{{}} is a sequence with border 0.
+An empty table is a sequence with border 0.
 
 When @id{t} is a sequence,
 @T{#t} returns its only border,
@@ -1395,62 +1400,25 @@ An array constructor creates a new array and fills it in order:
 For example, @T{[]} creates an empty array and @T{[10, nil]} creates
 an array of length two. A function call in the last position contributes
 all its results @see{multires}; parentheses around the call force one result.
-In a table constructor, @T{{[k]}} stores a one-element array at index 1,
-whereas @T{{[k] = v}} stores @id{v} at key @id{k}.
 
 }
 
-@sect3{tableconstructor| @title{Table Constructors}
-Table @x{constructors} are expressions that create tables.
-Every time a constructor is evaluated, a new table is created.
-A constructor can be used to create an empty table
-or to create a table and initialize some of its fields.
-The general syntax for constructors is
+@sect3{objectconstructor| @title{Object Constructors}
+An object constructor creates a new object each time it is evaluated:
 @Produc{
-@producname{tableconstructor}@producbody{@bnfter{@Open} @bnfopt{fieldlist} @bnfter{@Close}}
-@producname{fieldlist}@producbody{field @bnfrep{fieldsep field} @bnfopt{fieldsep}}
-@producname{field}@producbody{@bnfter{[} exp @bnfter{]} @bnfter{=} exp @Or
-               @bnfNter{Name} @bnfter{=} exp @Or exp}
-@producname{fieldsep}@producbody{@bnfter{,} @Or @bnfter{;}}
+@producname{objectconstructor}@producbody{@bnfter{@Open} @bnfopt{fieldlist} @bnfter{@Close}}
+@producname{fieldlist}@producbody{field @bnfrep{@bnfter{,} field} @bnfopt{@bnfter{,}}}
+@producname{field}@producbody{(@bnfNter{Name} @Or @bnfNter{LiteralString}) @bnfter{:} exp}
 }
-
-Each field of the form @T{[exp1] = exp2} adds to the new table an entry
-with key @id{exp1} and value @id{exp2}.
-A field of the form @T{name = exp} is equivalent to
-@T{["name"] = exp}.
-Fields of the form @id{exp} are equivalent to
-@T{[i] = exp}, where @id{i} are consecutive integers
-starting with 1;
-fields in the other formats do not affect this counting.
-For example,
+An identifier in key position denotes its spelling, not a variable.
+Use a string literal for a reserved word or a key containing punctuation.
+Fields are evaluated and assigned from left to right; the last assignment
+to a repeated key wins. Each field takes one value, including @nil.
 @verbatim{
-a = { [f(1)] = g; "x", "y"; x = 1, f(x), [30] = 23; 45 }
+local o = {name: "Ada", "user-id": 42, tags: ["dev"],}
+local k = "user-id"
+o[k] = o[k] + 1
 }
-is equivalent to
-@verbatim{
-local function build ()
-  local t = {}
-  t[f(1)] = g
-  t[1] = "x"         // 1st exp
-  t[2] = "y"         // 2nd exp
-  t.x = 1            // t["x"] = 1
-  t[3] = f(x)        // 3rd exp
-  t[30] = 23
-  t[4] = 45          // 4th exp
-  return t
-end
-a = build()
-}
-
-The order of the assignments in a constructor is undefined.
-(This order would be relevant only when there are repeated keys.)
-
-If the last field in the list has the form @id{exp}
-and the expression is a \emph{multires} expression @see{multires},
-then all values returned by this expression enter the list consecutively.
-
-The field list can have an optional trailing separator,
-as a convenience for machine-generated code.
 
 }
 
@@ -1478,13 +1446,13 @@ except that @id{v} is evaluated only once.
 Arguments have the following syntax:
 @Produc{
 @producname{args}@producbody{@bnfter{(} @bnfopt{explist} @bnfter{)}}
-@producname{args}@producbody{tableconstructor}
+@producname{args}@producbody{objectconstructor}
 @producname{args}@producbody{@bnfNter{LiteralString}}
 }
 All argument expressions are evaluated before the call.
 A call of the form @T{f{@rep{fields}}} is
 syntactic sugar for @T{f({@rep{fields}})};
-that is, the argument list is a single new table.
+that is, the argument list is a single new object.
 A call whose only argument is a literal string can omit the parentheses.
 For example, @T{f'@rep{string}'} is syntactic sugar for @T{f('@rep{string}')},
 and @T{f"""@rep{string}"""} is syntactic sugar for @T{f("""@rep{string}""")}.
@@ -1635,9 +1603,6 @@ These are the places where Lua expects a list of expressions:
 @item{A @rw{return} statement,
 for instance @T{return e1,e2,e3} @see{control}.}
 
-@item{A table constructor,
-for instance @T{{e1,e2,e3}} @see{tableconstructor}.}
-
 @item{An array constructor,
 for instance @T{[e1,e2,e3]} @see{arrayconstructor}.}
 
@@ -1699,8 +1664,8 @@ x,y,z = f(), g()   // x gets the first result from f(),
 x,y,z = (f())      // x gets the first result from f(), y and z get nil.
 return f()         // returns all results from f().
 return x,y,f()     // returns x, y, and all results from f().
-{f()}              // creates a list with all results from f().
-{f(), 5}           // creates a list with the first result from f() and 5.
+[f()]              // creates a list with all results from f().
+[f(), 5]           // creates a list with the first result from f() and 5.
 }
 
 }
@@ -2233,7 +2198,7 @@ that is, the size given when it was allocated or reallocated.
 When @id{ptr} is @id{NULL},
 @id{osize} encodes the kind of object that Lua is allocating.
 @id{osize} is any of
-@Lid{LUA_TSTRING}, @Lid{LUA_TTABLE}, @Lid{LUA_TARRAY}, @Lid{LUA_TFUNCTION},
+@Lid{LUA_TSTRING}, @Lid{LUA_TTABLE}, @Lid{LUA_TARRAY}, @Lid{LUA_TOBJECT}, @Lid{LUA_TFUNCTION},
 or @Lid{LUA_TUSERDATA} when (and only when)
 Lua is creating a new object of that type.
 When @id{osize} is some other value,
@@ -2516,6 +2481,14 @@ Creates an empty array and pushes it onto the stack.
 The non-negative @id{capacity} reserves storage without creating elements.
 Use @Lid{lua_arraypush} to append elements and @Lid{lua_geti} and
 @Lid{lua_seti} to access existing elements.
+}
+
+@APIEntry{void lua_createobject (lua_State *L, int nfields);|
+@apii{0,1,e}
+Pushes an empty object. The non-negative @id{nfields} is a hint for the
+number of fields to reserve. Use @Lid{lua_getfield} and @Lid{lua_setfield}
+to access fields by name, or push a string key for @Lid{lua_gettable}
+and @Lid{lua_settable}.
 }
 
 @APIEntry{void lua_createtable (lua_State *L, int nseq, int nrec);|
@@ -2809,6 +2782,11 @@ and @N{0 otherwise}.
 
 }
 
+@APIEntry{int lua_isobject (lua_State *L, int index);|
+@apii{0,0,-}
+Returns 1 if the value at the given index is an object, and 0 otherwise.
+}
+
 @APIEntry{int lua_isstring (lua_State *L, int index);|
 @apii{0,0,-}
 
@@ -2951,7 +2929,7 @@ the corresponding userdata is alive @see{GC}.
 @apii{1,2|0,v}
 
 Pops a key from the stack,
-and pushes a key@En{}value pair from the table at the given index,
+and pushes a key@En{}value pair from the table or object at the given index,
 the @Q{next} pair after the given key.
 If there are no more elements in the table,
 then @Lid{lua_next} @N{returns 0} and pushes nothing.
@@ -3310,24 +3288,27 @@ Also @N{returns 0} if any of the indices are not valid.
 }
 
 @APIEntry{int lua_rawget (lua_State *L, int index);|
-@apii{1,1,-}
+@apii{1,1,e}
 
 Reads an entry as in @Lid{lua_gettable}.
-The value at @id{index} must be a table.
+The value at @id{index} must be a table or object.
+Object keys must be strings.
 
 }
 
 @APIEntry{int lua_rawhas (lua_State *L, int index);|
-@apii{1,0,-}
+@apii{1,0,e}
 
-Pops a key and returns whether it is present in the table at @id{index}.
+Pops a key and returns whether it is present in the table or object at @id{index}.
+Object keys must be strings.
 
 }
 
 @APIEntry{int lua_rawdelete (lua_State *L, int index);|
-@apii{1,0,-}
+@apii{1,0,e}
 
-Pops a key and removes its entry from the table at @id{index}. Returns whether there was an entry to remove.
+Pops a key and removes its entry from the table or object at @id{index}. Returns whether there was an entry to remove.
+Object keys must be strings.
 
 }
 
@@ -3365,10 +3346,11 @@ For other values, this call @N{returns 0}.
 }
 
 @APIEntry{void lua_rawset (lua_State *L, int index);|
-@apii{2,0,m}
+@apii{2,0,e}
 
 Writes an entry as in @Lid{lua_settable}.
-The value at @id{index} must be a table.
+The value at @id{index} must be a table or object.
+Object keys must be strings.
 
 }
 
@@ -3719,7 +3701,7 @@ indicates whether the operation succeeded.
 
 Converts the value at the given index to a generic
 @N{C pointer} (@T{void*}).
-The value can be a userdata, a table, an array, a string, or a function;
+The value can be a userdata, a table, an object, an array, a string, or a function;
 otherwise, @id{lua_topointer} returns @id{NULL}.
 Different objects will give different pointers.
 There is no way to convert the pointer back to its original value.
@@ -3759,6 +3741,7 @@ defined in @id{lua.h}:
 @defid{LUA_TSTRING},
 @defid{LUA_TTABLE},
 @defid{LUA_TARRAY},
+@defid{LUA_TOBJECT},
 @defid{LUA_TFUNCTION},
 @defid{LUA_TUSERDATA},
 and
@@ -5295,8 +5278,8 @@ For an array, iteration ends when the next index exceeds its current length.
 
 @LibEntry{next (table [, index])|
 
-Allows a program to traverse all fields of a table.
-The first argument is a table and the second argument
+Allows a program to traverse all fields of a table or object.
+The first argument is a table or object and the second argument
 is an index in this table.
 A call to @id{next} returns the next index of the table
 and its associated value.
@@ -5324,12 +5307,12 @@ You may also delete existing fields with @Lid{table.delete}.
 
 @LibEntry{pairs (t)|
 
-Returns the @Lid{next} function, the table @id{t}, plus two @nil values,
+Returns the @Lid{next} function, the table or object @id{t}, plus two @nil values,
 so that the construction
 @verbatim{
 for k,v in pairs(t) do @rep{body} end
 }
-will iterate over all key@En{}value pairs of table @id{t}.
+will iterate over all key@En{}value pairs of @id{t}.
 
 See function @Lid{next} for more details about the traversal.
 
@@ -5372,8 +5355,7 @@ Returns a boolean.
 
 @LibEntry{rawget (table, index)|
 Gets the real value of @T{table[index]}.
-@id{table} must be a table;
-@id{index} may be any value.
+@id{table} must be a table or an object. Objects require a string index.
 
 }
 
@@ -5386,8 +5368,8 @@ Returns an integer.
 
 @LibEntry{rawset (table, index, value)|
 Sets the real value of @T{table[index]} to @id{value}.
-@id{table} must be a table,
-@id{index} any value different from @nil and @x{NaN},
+@id{table} must be a table or an object,
+@id{index} a valid key for that type,
 and @id{value} any Lua value.
 
 This function returns @id{table}.
@@ -5449,6 +5431,7 @@ The possible results of this function are
 @St{boolean},
 @St{table},
 @St{array},
+@St{object},
 @St{function},
 and @St{userdata}.
 
@@ -5651,7 +5634,7 @@ Returns a copy of @id{s}
 in which all (or the first @id{n}, if given)
 occurrences of the @id{pattern} @see{pm} have been
 replaced by a replacement string specified by @id{repl},
-which can be a string, a table, or a function.
+which can be a string, a table, an object, or a function.
 @id{gsub} also returns, as its second value,
 the total number of matches that occurred.
 The name @id{gsub} comes from @emph{Global SUBstitution}.
@@ -5696,7 +5679,7 @@ x = string.gsub("hello world from Lua", "(%w+)%s*(%w+)", "%2 %1")
 x = string.gsub("4 + 5", "%d+", function (s) return tonumber(s) * 2 end)
 // x="8 + 10"
 
-local t = {name="lua", version="5.5"}
+local t = {name: "lua", version: "5.5"}
 x = string.gsub("$name-$version.tar.gz", "%$(%w+)", t)
 // x="lua-5.5.tar.gz"
 }
@@ -6654,7 +6637,7 @@ If @id{format} starts with @Char{!},
 then the date is formatted in Coordinated Universal Time.
 After this optional character,
 if @id{format} is the string @St{*t},
-then @id{date} returns a table with the following fields:
+then @id{date} returns an object with the following fields:
 @id{year}, @id{month} (1@En{}12), @id{day} (1@En{}31),
 @id{hour} (0@En{}23), @id{min} (0@En{}59),
 @id{sec} (0@En{}61, due to leap seconds),
@@ -6981,12 +6964,11 @@ and @bnfNter{LiteralString}, see @See{lexical}.)
 @Or	@bnfNter{LiteralString}
 @Or	functiondef
 @OrNL	prefixexp
-@Or	tableconstructor
 @Or	exp binop exp
 @Or	unop exp
 }
 
-@producname{prefixexp}@producbody{var @Or functioncall @Or arrayconstructor @Or @bnfter{(} exp @bnfter{)}}
+@producname{prefixexp}@producbody{var @Or functioncall @Or objectconstructor @Or arrayconstructor @Or @bnfter{(} exp @bnfter{)}}
 
 @producname{functioncall}@producbody{
 	prefixexp args
@@ -6995,7 +6977,7 @@ and @bnfNter{LiteralString}, see @See{lexical}.)
 
 @producname{args}@producbody{
 	@bnfter{(} @bnfopt{explist} @bnfter{)}
-@Or	tableconstructor
+@Or	objectconstructor
 @Or	@bnfNter{LiteralString}
 }
 
@@ -7005,13 +6987,9 @@ and @bnfNter{LiteralString}, see @See{lexical}.)
 
 @producname{arrayconstructor}@producbody{@bnfter{[} @bnfopt{explist @bnfopt{@bnfter{,}}} @bnfter{]}}
 
-@producname{tableconstructor}@producbody{@bnfter{@Open} @bnfopt{fieldlist} @bnfter{@Close}}
-
-@producname{fieldlist}@producbody{field @bnfrep{fieldsep field} @bnfopt{fieldsep}}
-
-@producname{field}@producbody{@bnfter{[} exp @bnfter{]} @bnfter{=} exp @Or @bnfNter{Name} @bnfter{=} exp @Or exp}
-
-@producname{fieldsep}@producbody{@bnfter{,} @Or @bnfter{;}}
+@producname{objectconstructor}@producbody{@bnfter{@Open} @bnfopt{fieldlist} @bnfter{@Close}}
+@producname{fieldlist}@producbody{field @bnfrep{@bnfter{,} field} @bnfopt{@bnfter{,}}}
+@producname{field}@producbody{(@bnfNter{Name} @Or @bnfNter{LiteralString}) @bnfter{:} exp}
 
 @producname{binop}@producbody{
   @bnfter{+} @Or @bnfter{-} @Or @bnfter{*} @Or @bnfter{/} @Or @bnfter{\}

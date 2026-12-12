@@ -13,7 +13,7 @@ assert(type(true) == 'boolean' and type(false) == 'boolean')
 assert(type(nil) == 'nil'
    and type(-3) == 'number'
    and type'x' == 'string'
-   and type{} == 'table'
+   and type{} == 'object' and type(table.create(0)) == 'table'
    and type(type) == 'function')
 
 assert(type(assert) == type(print))
@@ -23,9 +23,9 @@ assert(not pcall(type))
 
 // Former metamethod names are ordinary fields; explicit method calls still work.
 ;(function ()
-  local t = {n = 7, __index = {missing = 1}, __len = function () return 1 end}
+  local t = {n: 7, __index: {missing: 1}, __len: function () return 1 end}
   function t:__call() return self.n end
-  assert(t:__call() == 7 and t.missing == nil and #t == 0)
+  assert(t:__call() == 7 and t.missing == nil and not pcall(function () return #t end))
   assert(not pcall(t))
 end)()
 
@@ -47,25 +47,25 @@ function fact () return 1 end
 assert(previousfact() == false and fact() == 1)
 
 // testing declarations
-local a = {i = 10}
+local a = {i: 10}
 local self = 20
 function a:x (x) return x+self.i end
 function a.y (x) return x+self end
 
 assert(a:x(1)+10 == a.y(1))
 
-a.t = {i=-100}
+a.t = {i:-100}
 a["t"].x = function (self, a,b) return self.i+a+b end
 
 assert(a.t:x(2,3) == -95)
 
 ;(function ()
-  local a = {x=0}
+  local a = {x:0}
   function a:add (x) self.x, a.y = self.x+x, 20; return self end
   assert(a:add(10):add(20):add(30).x == 60 and a.y == 20)
 end)()
 
-local a = {b={c={}}}
+local a = {b:{c:table.create(0)}}
 
 ;(function ()
   local t = a
@@ -78,7 +78,7 @@ a.b.c:f2('k', 12); assert(a.b.c.k == 12)
 print('+')
 
 local t
-function f(a,b,c) local d = 'a'; t={a,b,c,d} end
+function f(a,b,c) local d = 'a'; t=[a,b,c,d] end
 
 f(      // this line change must be valid
   1,2)
@@ -129,7 +129,7 @@ print"testing tail calls"
 
 deep = function (n) if n>0 then return deep(n-1) else return 101 end end
 assert(deep(30000) == 101)
-a = {}
+a = table.create(0)
 function a:deep (n) if n>0 then return self:deep(n-1) else return 101 end end
 assert(a:deep(30000) == 101)
 
@@ -224,11 +224,11 @@ local pack = table.pack
 local function f() return 1,2,30,4 end
 local function ret2 (a,b) return a,b end
 
-local a,b,c,d = unlpack{1,2,3}
+local a,b,c,d = unlpack([1,2,3])
 assert(a==1 and b==2 and c==3 and d==nil)
-a = {1,2,3,4,false,10,'alo',false,assert}
+a = [1,2,3,4,false,10,'alo',false,assert]
 equaltab(pack(unlpack(a)), a)
-equaltab(pack(unlpack(a), -1), {1,-1})
+equaltab(pack(unlpack(a), -1), [1,-1])
 a,b,c,d = ret2(f()), ret2(f())
 assert(a==1 and b==1 and c==2 and d==nil)
 a,b,c,d = unlpack(pack(ret2(f()), ret2(f())))
@@ -236,7 +236,7 @@ assert(a==1 and b==1 and c==2 and d==nil)
 a,b,c,d = unlpack(pack(ret2(f()), (ret2(f()))))
 assert(a==1 and b==1 and c==nil and d==nil)
 
-a = ret2{ unlpack{1,2,3}, unlpack{3,2,1}, unlpack{"a", "b"}}
+a = ret2([ unlpack([1,2,3]), unlpack([3,2,1]), unlpack(["a", "b"])])
 assert(a[1] == 1 and a[2] == 3 and a[3] == "a" and a[4] == "b")
 
 
@@ -246,10 +246,10 @@ local selected = pack(select(-2, 3, 5, 7))
 assert(selected.n == 2 and selected[1] == 5 and selected[2] == 7)
 
 // testing calls with 'incorrect' arguments
-rawget({}, "x", 1)
-rawset({}, "x", 1, 2)
+rawget(table.create(0), "x", 1)
+rawset(table.create(0), "x", 1, 2)
 assert(math.sin(1,2) == math.sin(1))
-table.sort({10,9,8,4,19,23,0,0}, function (a,b) return a<b end, "extra arg")
+table.sort(table.pack(10,9,8,4,19,23,0,0), function (a,b) return a<b end, "extra arg")
 
 
 // test for generic load
@@ -269,7 +269,7 @@ cannotload("unexpected symbol", load("*a = 123"))
 assert(load("")() == nil)
 
 cannotload("unknown global '_ENV'", load("return _ENV"))
-assert(assert(load("return function(ctx, n) return ctx.XX + n end"))()({XX = 13}, 4) == 17)
+assert(assert(load("return function(ctx, n) return ctx.XX + n end"))()({XX: 13}, 4) == 17)
 
 // test generic load with nested functions
 x = """
@@ -306,7 +306,7 @@ end
 // test for a compiled function with many upvalues
 ;(function ()
   local nup = 200    // maximum number of local variables
-  local prog = {"local a1"}
+  local prog = table.pack("local a1")
   for i = 2, nup do prog[#prog + 1] = ", a" .. i end
   prog[#prog + 1] = " = 1"
   for i = 2, nup do prog[#prog + 1] = ", " .. i end
@@ -321,7 +321,7 @@ end)()
 
 // test for long method names
 ;(function ()
-  local t = {x = 1}
+  local t = {x: 1}
   function t:_012345678901234567890123456789012345678901234567890123456789 ()
     return self.x
   end
@@ -337,7 +337,7 @@ assert((function (a) return a end)() == nil)
 
 ;(function ()   // test limit of multiple returns (254 values)
   local code = "return 10" .. string.rep(",10", 253)
-  local res = {assert(load(code))()}
+  local res = [assert(load(code))()]
   assert(#res == 254 and res[254] == 10)
 
   code = code .. ",10"

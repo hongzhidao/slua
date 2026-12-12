@@ -351,14 +351,6 @@ int lua_code_codeABCk (FuncState *fs, OpCode o, int A, int B, int C, int k) {
 }
 
 
-int lua_code_codevABCk (FuncState *fs, OpCode o, int A, int B, int C, int k) {
-  lua_assert(getOpMode(o) == ivABC);
-  lua_assert(A <= MAXARG_A && B <= MAXARG_vB &&
-             C <= MAXARG_vC && (k & ~1) == 0);
-  return lua_code_code(fs, CREATE_vABCk(o, A, B, C, k));
-}
-
-
 /*
 ** Format and emit an 'iABx' instruction.
 */
@@ -1719,40 +1711,6 @@ void lua_code_posfix (FuncState *fs, BinOpr opr,
 void lua_code_fixline (FuncState *fs, int line) {
   removelastlineinfo(fs);
   savelineinfo(fs, fs->f, line);
-}
-
-
-void lua_code_settablesize (FuncState *fs, int pc, int ra, int asize, int hsize) {
-  Instruction *inst = &fs->f->code[pc];
-  int extra = asize / (MAXARG_vC + 1);  /* higher bits of array size */
-  int rc = asize % (MAXARG_vC + 1);  /* lower bits of array size */
-  int k = (extra > 0);  /* true iff needs extra argument */
-  hsize = (hsize != 0) ? lua_value_ceillog2(cast_uint(hsize)) + 1 : 0;
-  *inst = CREATE_vABCk(OP_NEWTABLE, ra, hsize, rc, k);
-  *(inst + 1) = CREATE_Ax(OP_EXTRAARG, extra);
-}
-
-
-/*
-** Emit a SETLIST instruction.
-** 'base' is register that keeps table;
-** 'nelems' is #table plus those to be stored now;
-** 'tostore' is number of values (in registers 'base + 1',...) to add to
-** table (or LUA_MULTRET to add up to stack top).
-*/
-void lua_code_setlist (FuncState *fs, int base, int nelems, int tostore) {
-  lua_assert(tostore != 0);
-  if (tostore == LUA_MULTRET)
-    tostore = 0;
-  if (nelems <= MAXARG_vC)
-    lua_code_codevABCk(fs, OP_SETLIST, base, tostore, nelems, 0);
-  else {
-    int extra = nelems / (MAXARG_vC + 1);
-    nelems %= (MAXARG_vC + 1);
-    lua_code_codevABCk(fs, OP_SETLIST, base, tostore, nelems, 1);
-    codeextraarg(fs, extra);
-  }
-  fs->freereg = cast_byte(base + 1);  /* free registers with list values */
 }
 
 

@@ -43,7 +43,7 @@ end)()
   local s = string.rep("a", lim)
 
   // concat this table needs two buffer resizes (one for each 's')
-  local a = {s, s}
+  local a = table.pack(s, s)
 
   collectgarbage(); collectgarbage()
 
@@ -83,7 +83,7 @@ T.totalmem(0)          // restore high limit
   collectgarbage('stop')
 
   local t = table.create(128)
-  t[1], t[2], t[128] = true, true, {kept = true}
+  t[1], t[2], t[128] = true, true, {kept: true}
 
   // Allow allocation of the new hash, but force the subsequent
   // replacement-array allocation to fail and trigger emergency GC.
@@ -105,7 +105,7 @@ end)()
 
 checkerr("block too big", pcall(T.newuserdata, math.maxinteger))
 collectgarbage()
-local f = load"local a={}; for i=1,100000 do a[i]=i end"
+local f = load"local a=table.create(0); for i=1,100000 do a[i]=i end"
 T.alloccount(10)
 checkerr(MEMERRMSG, pcall(f))
 T.alloccount()          // remove limit
@@ -169,7 +169,7 @@ end
 local function testamem (s, f)
   local aloc = testalloc(s, f)
   local res = testbytes(s, f)
-  return {aloc = aloc, res = res}
+  return {aloc: aloc, res: res}
 end
 
 
@@ -183,7 +183,7 @@ testamem("state creation", function ()
 end)
 
 testamem("empty-table creation", function ()
-  return {}
+  return table.create(0)
 end)
 
 testamem("string creation", function ()
@@ -207,7 +207,7 @@ end)
 
 local testprog = """
 local function foo () return end
-local t = {"x"}
+local t = ["x"]
 AA = "aaa"
 for i = 1, #t do AA = AA .. t[i] end
 return true
@@ -235,14 +235,14 @@ end)
 AA = false
 
 testamem("table creation", function ()
-  local a, lim = {}, 10
-  for i=1,lim do a[i] = i; a[i..'a'] = {} end
+  local a, lim = table.create(0), 10
+  for i=1,lim do a[i] = i; a[i..'a'] = table.create(0) end
   return (type(a[lim..'a']) == 'table' and a[lim] == lim)
 end)
 
 testamem("constructors", function ()
-  local a = {10, 20, 30, 40, 50; a=1, b=2, c=3, d=4, e=5}
-  return (type(a) == 'table' and a.e == 5)
+  local a = {list: [10,20,30,40,50], a:1, b:2, c:3, d:4, e:5}
+  return type(a) == 'object' and a.e == 5 and #a.list == 5
 end)
 
 local a = 1
@@ -256,7 +256,7 @@ end)
 
 ;(function ()   // auxiliary buffer
   local lim = 100
-  local a = {}; for i = 1, lim do a[i] = "01234567890123456789" end
+  local a = table.create(0); for i = 1, lim do a[i] = "01234567890123456789" end
   testamem("auxiliary buffer", function ()
     return (#table.concat(a, ",") == 20*lim + lim - 1)
   end)

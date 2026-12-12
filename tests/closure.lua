@@ -4,7 +4,8 @@
 print "testing closures"
 
 ;(function ()  // bug in 5.4.7
-  local _ENV = {assert = assert}
+  local _ENV = table.create(0)
+  _ENV.assert = assert
   _ENV[true] = 10
   local function aux () return _ENV[1 < 2] end
   assert(aux() == 10)
@@ -12,9 +13,9 @@ print "testing closures"
 end)()
 
 
-local A,B = 0,{g=10}
+local A,B = 0,{g:10}
 local function f(x)
-  local a = {}
+  local a = table.create(0)
   local function counter(i)
     local y = 0
     a[i] = function () B.g = B.g+1; y = y+x; return y+A end
@@ -44,7 +45,7 @@ assert(B.g == 19)
 
 
 // testing equality
-a = {}
+a = table.create(0)
 
 for i = 1, 5 do  a[i] = function (x) return i + a[x] end  end
 assert(a[3] ~= a[4] and a[4] ~= a[5])
@@ -59,7 +60,7 @@ end)()
 
 
 // testing closures with 'for' control variable
-a = {}
+a = table.create(0)
 for i=1,10 do
   a[i] = function () return i end
   if i == 3 then break end
@@ -68,11 +69,11 @@ assert(a[4] == nil)
 assert(a[2]() == 2)
 assert(a[3]() == 3)
 
-a = {}
-local t = {"a", "b"}
+a = table.create(0)
+local t = ["a", "b"]
 local function entry(i, k)
-  return {set = function(x) k=x end,
-          get = function () return i, k end}
+  return {set: function(x) k=x end,
+          get: function () return i, k end}
 end
 for i = 1, #t do
   a[i] = entry(i, t[i])
@@ -102,8 +103,8 @@ for k = 1, #t do
   f = function () return k, v end
   break
 end
-assert(({f()})[1] == 1)
-assert(({f()})[2] == "a")
+assert(([f()])[1] == 1)
+assert(([f()])[2] == "a")
 
 
 // testing closure x break x return x errors
@@ -179,7 +180,7 @@ end)()
   
 // testing closures x repeat-until
 
-local a = {}
+local a = table.create(0)
 local i = 1
 local function capture(x)
   return function () i = x+1; return x end
@@ -193,7 +194,7 @@ assert(i == 11 and a[1]() == 1 and a[3]() == 3 and i == 4)
 
 
 // testing closures created in 'then' and 'else' parts of 'if's
-a = {}
+a = table.create(0)
 local function cell(y)
   return function (x) local t = y; y = x; return t end
 end

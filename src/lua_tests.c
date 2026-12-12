@@ -365,6 +365,8 @@ void lua_printvalue (TValue *v) {
       printf("table: %p", hvalue(v)); break;
     case LUA_VARRAY:
       printf("array: %p", arrvalue(v)); break;
+    case LUA_VOBJECT:
+      printf("object: %p", objectvalue(v)); break;
     default:
       lua_assert(0);
   }
@@ -521,6 +523,21 @@ static void checkrefs (lua_State *L, GCObject *o) {
       checktable(L, gco2t(o));
       break;
     }
+    case LUA_VOBJECT: {
+      Object *obj = gco2object(o);
+      unsigned i, live = 0, used = 0;
+      for (i = 0; i < obj->capacity; i++) {
+        ObjectField *f = &obj->fields[i];
+        if (!checktag(&f->value, LUA_VEMPTY)) used++;
+        if (!isempty(&f->value)) {
+          live++;
+          checkobjref(gc, o, obj2gco(f->key.str));
+          checkvalref(gc, o, &f->value);
+        }
+      }
+      assert(live == obj->count && used == obj->used);
+      break;
+    }
     case LUA_VARRAY: {
       Array *a = gco2array(o);
       int i;
@@ -603,6 +620,7 @@ static l_mem checkgraylist (GC *gc, GCObject *o) {
     switch (o->tt) {
       case LUA_VTABLE: o = gco2t(o)->gclist; break;
       case LUA_VARRAY: o = gco2array(o)->gclist; break;
+      case LUA_VOBJECT: o = gco2object(o)->gclist; break;
       case LUA_VLCL: o = gco2lcl(o)->gclist; break;
       case LUA_VCCL: o = gco2ccl(o)->gclist; break;
       case LUA_TSTATE: o = gco2state(o)->gclist; break;
@@ -733,11 +751,6 @@ static char *buildop (Proto *p, int pc, char *buff) {
     case iABC:
       sprintf(buff, "%-12s%4d %4d %4d%s", name,
               GETARG_A(i), GETARG_B(i), GETARG_C(i),
-              GETARG_k(i) ? " (k)" : "");
-      break;
-    case ivABC:
-      sprintf(buff, "%-12s%4d %4d %4d%s", name,
-              GETARG_A(i), GETARG_vB(i), GETARG_vC(i),
               GETARG_k(i) ? " (k)" : "");
       break;
     case iABx:
@@ -1734,6 +1747,9 @@ static int runC (lua_State *L, const char *pc) {
     else if EQ("newarray") {
       lua_createarray(L, getnum);
     }
+    else if EQ("newobject") {
+      lua_createobject(L, getnum);
+    }
     else if EQ("newuserdata") {
       lua_newuserdata(L, cast_sizet(getnum));
     }
@@ -1816,6 +1832,10 @@ static int runC (lua_State *L, const char *pc) {
     else if EQ("rawget") {
       int t = getindex;
       lua_rawget(L, t);
+    }
+    else if EQ("rawdelete") {
+      int t = getindex;
+      lua_pushboolean(L, lua_rawdelete(L, t));
     }
     else if EQ("rawgeti") {
       int t = getindex;

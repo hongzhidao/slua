@@ -2,6 +2,7 @@
 // See Copyright Notice in file lua.h
 
 return function (host)
+local fields = host.fields
 local load = host.compile
 
 print("testing numbers and math lib")
@@ -97,7 +98,7 @@ end)()
 ;(function ()
   local x = -1
   local mz = 0/x   // minus zero
-  local t = {[0] = 10, 20, 30, 40, 50}
+  local t = fields([0, 10, 1, 20, 2, 30, 3, 40, 4, 50])
   assert(t[mz] == t[0] and t[-0] == t[0])
 end)()
 
@@ -137,10 +138,10 @@ assert(maxint * maxint * maxint == maxint)
 // testing floor division and conversions
 
 local x, y
-for _, i in pairs{-16, -15, -3, -2, -1, 0, 1, 2, 3, 15} do
-  for _, j in pairs{-16, -15, -3, -2, -1, 1, 2, 3, 15} do
-    for _, ti in pairs{0, 0.0} do     // try 'i' as integer and as float
-      for _, tj in pairs{0, 0.0} do   // try 'j' as integer and as float
+for _, i in ipairs([-16, -15, -3, -2, -1, 0, 1, 2, 3, 15]) do
+  for _, j in ipairs([-16, -15, -3, -2, -1, 1, 2, 3, 15]) do
+    for _, ti in ipairs([0, 0.0]) do     // try 'i' as integer and as float
+      for _, tj in ipairs([0, 0.0]) do   // try 'j' as integer and as float
         x = i + ti
         y = j + tj
         assert(x\y == math.floor(x/y))
@@ -402,7 +403,7 @@ assert(not tonumber(""))
 assert(not tonumber("  "))
 assert(not tonumber("-"))
 assert(not tonumber("  -0x "))
-assert(not tonumber{})
+assert(not tonumber(table.create(0)))
 assert(tonumber'+0.01' == 1/100 and tonumber'+.01' == 0.01 and
        tonumber'.01' == 0.01    and tonumber'-1.' == -1 and
        tonumber'+1.' == 1)
@@ -693,7 +694,7 @@ assert(eq(math.sin(10), math.sin(10%(2*math.pi))))
 
 local m, p, am
 do  print("testing ldexp/frexp")
-  for _, x in ipairs{0, 10, 32, -math.pi, 1e10, 1e-10, math.huge, -math.huge} do
+  for _, x in ipairs([0, 10, 32, -math.pi, 1e10, 1e-10, math.huge, -math.huge]) do
     m, p = math.frexp(x)
     assert(math.ldexp(m, p) == x)
     am = math.abs(m)
@@ -729,13 +730,13 @@ do   // testing floor & ceil
   assert(math.ceil(1e50) == 1e50)
   assert(math.floor(-1e50) == -1e50)
   assert(math.ceil(-1e50) == -1e50)
-  for _, p in pairs{31,32,63,64} do
+  for _, p in ipairs([31,32,63,64]) do
     assert(math.floor(2^p) == 2^p)
     assert(math.floor(2^p + 0.5) == 2^p)
     assert(math.ceil(2^p) == 2^p)
     assert(math.ceil(2^p - 0.5) == 2^p)
   end
-  checkerror("number expected", pcall(math.floor, {}))
+  checkerror("number expected", pcall(math.floor, table.create(0)))
   checkerror("number expected", pcall(math.ceil, print))
   assert(eqT(math.tointeger(minint), minint))
   assert(eqT(math.tointeger(minint .. ""), minint))
@@ -753,7 +754,7 @@ do   // testing floor & ceil
   assert(not math.tointeger(-math.huge))
   assert(math.tointeger("34.0") == 34)
   assert(not math.tointeger("34.3"))
-  assert(not math.tointeger({}))
+  assert(not math.tointeger(table.create(0)))
   assert(not math.tointeger(0/0))    // NaN
 end
 
@@ -804,7 +805,7 @@ end
   local z = 0.0
   assert(mz == z)
   assert(1/mz < 0 and 0 < 1/z)
-  local a = {[mz] = 1}
+  local a = fields([mz, 1])
   assert(a[z] == 1 and a[mz] == 1)
   a[z] = 2
   assert(a[z] == 2 and a[mz] == 2)
@@ -822,7 +823,7 @@ end
   assert(not (0 < NaN) and not (NaN < 0))
   local NaN1 = 0/0
   assert(NaN ~= NaN1 and not (NaN <= NaN1) and not (NaN1 <= NaN))
-  local a = {}
+  local a = table.create(0)
   assert(not pcall(rawset, a, NaN, 1))
   assert(a[NaN] == nil)
   a[1] = 1
@@ -900,7 +901,7 @@ end)()
 ;(function ()   // test random for floats
   local randbits = math.min(floatbits, 64)   // at most 64 random bits
   local mult = 2^randbits      // to make random float into an integral
-  local counts = {}    // counts for bits
+  local counts = table.create(0)    // counts for bits
   for i = 1, randbits do counts[i] = 0 end
   local up = -math.huge
   local low = math.huge
@@ -931,7 +932,7 @@ end)()
 ;(function ()   // test random for full integers
   local up = 0
   local low = 0
-  local counts = {}    // counts for bits
+  local counts = table.create(0)    // counts for bits
   for i = 1, intbits do counts[i] = 0 end
   local rounds = 100 * intbits   // 100 times for each bit
   local totalrounds = 0
@@ -958,7 +959,7 @@ end)()
 
 ;(function ()
   // test distribution for a dice
-  local count = {0, 0, 0, 0, 0, 0}
+  local count = [0, 0, 0, 0, 0, 0]
   local rep = 200
   local totalrep = 0
   local r
@@ -973,7 +974,7 @@ end)()
 
 ;(function ()
   local function aux (x1, x2)     // test random for small intervals
-    local mark = {}; local count = 0   // to check that all values appeared
+    local mark = table.create(0); local count = 0   // to check that all values appeared
     local t
     repeat
       t = random(x1, x2)
@@ -1005,7 +1006,7 @@ end)()
     local max = minint
     local min = maxint
     local n = 100
-    local mark = {}; local count = 0   // to count how many different values
+    local mark = table.create(0); local count = 0   // to count how many different values
     local diff = (p2 - p1) >> 4
     local t
     repeat
@@ -1082,7 +1083,7 @@ print(string.format("  %d-digit integer numbers with full precision",
   local p = floatbits - 1
   local diff, y, fy
   for i = 1, maxexp - 1 do
-    for _, i in ipairs{-i, i} do
+    for _, i in ipairs([-i, i]) do
       x = 2^i
       diff = 2^(i - p)   // least significant bit for 'x'
       y = x + diff

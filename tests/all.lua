@@ -39,7 +39,7 @@ print("\n\tStarting Tests")
 end)()
 
 local f, msg
-for _, name in ipairs{"require", "package", "io"} do
+for _, name in ipairs(["require", "package", "io"]) do
   f, msg = host.compile("return " .. name)
   assert(not f and string.find(msg, "unknown global '" .. name .. "'", 1, true))
 end
@@ -55,7 +55,7 @@ local showmem
 ;(function ()   // (
 
 // track messages for tests not performed
-local msgs = {}
+local msgs = table.create(0)
 Message = function (m)
   if not _nomsg then
     print(m)
@@ -148,6 +148,7 @@ assert(loadfile('strings.lua'))()(host)
 assert(loadfile('literals.lua'))()(host)
 dofile('tpack.lua')
 dofile('array.lua', host)
+dofile('object.lua', host)
 assert(dofile('attrib.lua') == 27)
 dofile('gengc.lua')
 assert(dofile('locals.lua', host) == 5)

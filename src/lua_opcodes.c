@@ -42,7 +42,7 @@ LUAI_DDEF const lu_byte lua_opcodes_opmodes[NUM_OPCODES] = {
  ,opmode(0, 0, 0, 0, iABC)		/* OP_SETTABLE */
  ,opmode(0, 0, 0, 0, iABC)		/* OP_SETI */
  ,opmode(0, 0, 0, 0, iABC)		/* OP_SETFIELD */
- ,opmode(0, 0, 0, 1, ivABC)		/* OP_NEWTABLE */
+ ,opmode(0, 0, 0, 1, iABx)		/* OP_NEWOBJECT */
  ,opmode(0, 1, 0, 1, iABC)		/* OP_NEWARRAY */
  ,opmode(0, 1, 0, 0, iABC)		/* OP_ARRAYAPPEND */
  ,opmode(0, 0, 0, 1, iABC)		/* OP_SELF */
@@ -98,7 +98,6 @@ LUAI_DDEF const lu_byte lua_opcodes_opmodes[NUM_OPCODES] = {
  ,opmode(0, 0, 0, 1, iABx)		/* OP_FORPREP */
  ,opmode(0, 0, 0, 0, iABC)		/* OP_TFORCALL */
  ,opmode(0, 0, 0, 0, iABx)		/* OP_TFORLOOP */
- ,opmode(0, 1, 0, 0, ivABC)		/* OP_SETLIST */
  ,opmode(0, 0, 0, 1, iABx)		/* OP_CLOSURE */
  ,opmode(0, 0, 0, 0, iAx)		/* OP_EXTRAARG */
 };
@@ -112,8 +111,6 @@ LUAI_DDEF const lu_byte lua_opcodes_opmodes[NUM_OPCODES] = {
 */
 int lua_opcodes_isIT (Instruction i) {
   OpCode op = GET_OPCODE(i);
-  if (op == OP_SETLIST)
-    return GETARG_vB(i) == 0;
   return testITMode(op) && GETARG_B(i) == 0;
 }
 

@@ -95,7 +95,6 @@ LUAI_FUNC void lua_table_set (lua_State *L, Table *t, const TValue *key,
 LUAI_FUNC Table *lua_table_new (lua_State *L);
 LUAI_FUNC void lua_table_resize (lua_State *L, Table *t, unsigned nasize,
                                                     unsigned nhsize);
-LUAI_FUNC void lua_table_resizearray (lua_State *L, Table *t, unsigned nasize);
 LUAI_FUNC lu_mem lua_table_size (Table *t);
 LUAI_FUNC void lua_table_free (lua_State *L, Table *t);
 LUAI_FUNC int lua_table_next (lua_State *L, Table *t, StkId key);

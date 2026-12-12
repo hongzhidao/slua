@@ -15,6 +15,7 @@
 #include "lua.h"
 
 #include "lua_array.h"
+#include "lua_object.h"
 #include "lua_debug.h"
 #include "lua_func.h"
 #include "lua_gc.h"
@@ -547,24 +548,12 @@ void lua_vm_execute (lua_State *L, CallInfo *ci) {
         Protect(lua_value_setindex(L, vRA(i), KB(i), RKC(i)));
         vmbreak;
       }
-      vmcase(OP_NEWTABLE) {
+      vmcase(OP_NEWOBJECT) {
         StkId ra = RA(i);
-        unsigned b = cast_uint(GETARG_vB(i));  /* log2(hash size) + 1 */
-        unsigned c = cast_uint(GETARG_vC(i));  /* array size */
-        Table *t;
-        if (b > 0)
-          b = 1u << (b - 1);  /* hash size is 2^(b - 1) */
-        if (TESTARG_k(i)) {  /* non-zero extra argument? */
-          lua_assert(GETARG_Ax(*pc) != 0);
-          /* add it to array size */
-          c += cast_uint(GETARG_Ax(*pc)) * (MAXARG_vC + 1);
-        }
-        pc++;  /* skip extra argument */
-        L->top.p = ra + 1;  /* correct top in case of emergency GC */
-        t = lua_table_new(L);  /* memory allocation */
-        sethvalue2s(L, ra, t);
-        if (b != 0 || c != 0)
-          lua_table_resize(L, t, c, b);  /* idem */
+        savepc(ci);
+        setnilvalue2s(ra);
+        L->top.p = ra + 1;
+        lua_object_create(L, ra, cast_uint(GETARG_Bx(i)));
         checkGC(L, ra + 1);
         vmbreak;
       }
@@ -967,34 +956,6 @@ void lua_vm_execute (lua_State *L, CallInfo *ci) {
         }
         vmbreak;
       }}
-      vmcase(OP_SETLIST) {
-        StkId ra = RA(i);
-        unsigned n = cast_uint(GETARG_vB(i));
-        unsigned last = cast_uint(GETARG_vC(i));
-        Table *h = hvalue(s2v(ra));
-        if (n == 0)
-          n = cast_uint(L->top.p - ra) - 1;  /* get up to the top */
-        else
-          L->top.p = ci->top.p;  /* correct top in case of emergency GC */
-        last += n;
-        if (TESTARG_k(i)) {
-          last += cast_uint(GETARG_Ax(*pc)) * (MAXARG_vC + 1);
-          pc++;
-        }
-        /* when 'n' is known, table should have proper size */
-        if (last > h->asize) {  /* needs more space? */
-          /* fixed-size sets should have space preallocated */
-          lua_assert(GETARG_vB(i) == 0);
-          lua_table_resizearray(L, h, last);  /* preallocate it at once */
-        }
-        for (; n > 0; n--) {
-          TValue *val = s2v(ra + n);
-          obj2arr(h, last - 1, val);
-          last--;
-          lua_gc_barrierback(L, obj2gco(h), val);
-        }
-        vmbreak;
-      }
       vmcase(OP_CLOSURE) {
         StkId ra = RA(i);
         Proto *p = cl->p->p[GETARG_Bx(i)];

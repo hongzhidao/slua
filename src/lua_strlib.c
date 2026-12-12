@@ -773,7 +773,7 @@ static int add_value (MatchState *ms, luaL_Buffer *b, const char *s,
       lua_call(L, n, 1);  /* call it */
       break;
     }
-    case LUA_TTABLE: {  /* index the table */
+    case LUA_TOBJECT: case LUA_TTABLE: {
       push_onecapture(ms, 0, s, e);  /* first capture is the index */
       lua_gettable(L, 3);
       break;
@@ -812,8 +812,8 @@ static int str_gsub (lua_State *L) {
   MatchState ms;
   luaL_Buffer b;
   luaL_argexpected(L, tr == LUA_TNUMBER || tr == LUA_TSTRING ||
-                   tr == LUA_TFUNCTION || tr == LUA_TTABLE, 3,
-                      "string/function/table");
+                   tr == LUA_TFUNCTION || tr == LUA_TTABLE || tr == LUA_TOBJECT, 3,
+                      "string/function/table/object");
   luaL_buffinit(L, &b);
   if (anchor) {
     p++; lp--;  /* skip anchor character */
