@@ -213,18 +213,19 @@ LUA_API void lua_rotate (lua_State *L, int idx, int n) {
 
 LUA_API void lua_copy (lua_State *L, int fromidx, int toidx) {
   TValue *fr, *to;
+  if (fromidx == LUA_REGISTRYINDEX || toidx == LUA_REGISTRYINDEX)
+    lua_debug_runerror(L, "cannot copy the registry");
   fr = index2value(L, fromidx);
   to = index2value(L, toidx);
   api_check(L, isvalid(L, to), "invalid index");
   setobj(L, to, fr);
   if (isupvalue(toidx))  /* function upvalue? */
     lua_gc_barrier(L, clCvalue(s2v(L->ci->func.p)), fr);
-  /* LUA_REGISTRYINDEX does not need gc barrier
-     (collector revisits it before finishing collection) */
 }
 
 
 LUA_API void lua_pushvalue (lua_State *L, int idx) {
+  if (idx == LUA_REGISTRYINDEX) lua_debug_runerror(L, "cannot push the registry");
   setobj2s(L, L->top.p, index2value(L, idx));
   api_incr_top(L);
 }
@@ -238,7 +239,7 @@ LUA_API void lua_pushvalue (lua_State *L, int idx) {
 
 LUA_API int lua_type (lua_State *L, int idx) {
   const TValue *o = index2value(L, idx);
-  return (isvalid(L, o) ? ttype(o) : LUA_TNONE);
+  return idx != LUA_REGISTRYINDEX && isvalid(L, o) ? ttype(o) : LUA_TNONE;
 }
 
 
@@ -649,15 +650,9 @@ static int auxgetstr (lua_State *L, const TValue *t, const char *k) {
 
 LUA_API int lua_getglobal (lua_State *L, const char *name) {
   TValue gt;
-  sethvalue(L, &gt, lua_state_globals(L));
+  Object *globals = lua_state_globals(L);
+  setgcovalue(L, &gt, obj2gco(globals));
   return auxgetstr(L, &gt, name);
-}
-
-
-LUA_API int lua_gettable (lua_State *L, int idx) {
-  api_checkpop(L, 1);
-  return novariant(lua_value_getindex(L, index2value(L, idx),
-                                      s2v(L->top.p - 1), s2v(L->top.p - 1)));
 }
 
 
@@ -666,51 +661,20 @@ LUA_API int lua_getfield (lua_State *L, int idx, const char *k) {
 }
 
 
-lu_byte lua_stack_getitag (lua_State *L, int idx, lua_Integer n) {
+LUA_API int lua_geti (lua_State *L, int idx, lua_Integer n) {
   TValue key;
   lu_byte tag;
   setivalue(&key, n);
   tag = lua_value_getindex(L, index2value(L, idx), &key, s2v(L->top.p));
   api_incr_top(L);
-  return tag;
-}
-
-
-LUA_API int lua_geti (lua_State *L, int idx, lua_Integer n) {
-  return novariant(lua_stack_getitag(L, idx, n));
-}
-
-
-static int finishrawget (lua_State *L, lu_byte tag) {
-  if (tagisempty(tag))  /* avoid copying empty items to the stack */
-    setnilvalue2s(L->top.p);
-  api_incr_top(L);
   return novariant(tag);
 }
 
 
-l_sinline Table *gettable (lua_State *L, int idx) {
-  TValue *t = index2value(L, idx);
-  /* Only the integer/pointer raw operations reach here with an object. */
-  if (ttisobject(t)) lua_debug_runerror(L, "object key must be a string");
-  api_check(L, ttistable(t), "table expected");
-  return hvalue(t);
-}
-
-
-static lu_byte rawgetkey (lua_State *L, int idx, const TValue *key, TValue *res) {
-  TValue *t = index2value(L, idx);
-  if (ttisobject(t)) return lua_object_get(L, objectvalue(t), key, res);
-  return lua_table_get(gettable(L, idx), key, res);
-}
-
-
 LUA_API int lua_rawget (lua_State *L, int idx) {
-  lu_byte tag;
   api_checkpop(L, 1);
-  tag = rawgetkey(L, idx, s2v(L->top.p - 1), s2v(L->top.p - 1));
-  L->top.p--;  /* pop key */
-  return finishrawget(L, tag);
+  return novariant(lua_value_getindex(L, index2value(L, idx),
+                                      s2v(L->top.p - 1), s2v(L->top.p - 1)));
 }
 
 
@@ -718,7 +682,7 @@ LUA_API int lua_rawhas (lua_State *L, int idx) {
   TValue value;
   lu_byte tag;
   api_checkpop(L, 1);
-  tag = rawgetkey(L, idx, s2v(L->top.p - 1), &value);
+  tag = lua_value_getindex(L, index2value(L, idx), s2v(L->top.p - 1), &value);
   L->top.p--;
   return !tagisempty(tag);
 }
@@ -728,36 +692,28 @@ LUA_API int lua_rawdelete (lua_State *L, int idx) {
   int present;
   TValue *t = index2value(L, idx);
   api_checkpop(L, 1);
-  if (ttisobject(t)) present = lua_object_delete(L, objectvalue(t), s2v(L->top.p - 1));
-  else present = lua_table_delete(gettable(L, idx), s2v(L->top.p - 1));
+  if (idx == LUA_REGISTRYINDEX)
+    present = lua_table_delete(hvalue(t), s2v(L->top.p - 1));
+  else if (ttisobject(t))
+    present = lua_object_delete(L, objectvalue(t), s2v(L->top.p - 1));
+  else lua_debug_runerror(L, "object expected");
   L->top.p--;
   return present;
 }
 
 
 LUA_API int lua_rawgeti (lua_State *L, int idx, lua_Integer n) {
-  Table *t = gettable(L, idx);
-  return finishrawget(L, lua_table_getint(t, n, s2v(L->top.p)));
+  return lua_geti(L, idx, n);
 }
 
 
 LUA_API int lua_rawgetp (lua_State *L, int idx, const void *p) {
-  Table *t;
   TValue k;
-  t = gettable(L, idx);
+  lu_byte tag;
   setpvalue(&k, cast_voidp(p));
-  return finishrawget(L, lua_table_get(t, &k, s2v(L->top.p)));
-}
-
-
-LUA_API void lua_createtable (lua_State *L, int narray, int nrec) {
-  Table *t;
-  t = lua_table_new(L);
-  sethvalue2s(L, L->top.p, t);
+  tag = lua_value_getindex(L, index2value(L, idx), &k, s2v(L->top.p));
   api_incr_top(L);
-  if (narray > 0 || nrec > 0)
-    lua_table_resize(L, t, cast_uint(narray), cast_uint(nrec));
-  lua_gc_checkGC(L);
+  return novariant(tag);
 }
 
 
@@ -874,17 +830,10 @@ static void auxsetstr (lua_State *L, const TValue *t, const char *k) {
 
 LUA_API void lua_setglobal (lua_State *L, const char *name) {
   TValue gt;
+  Object *globals = lua_state_globals(L);
   checkfieldstack(L);
-  sethvalue(L, &gt, lua_state_globals(L));
+  setgcovalue(L, &gt, obj2gco(globals));
   auxsetstr(L, &gt, name);
-}
-
-
-LUA_API void lua_settable (lua_State *L, int idx) {
-  api_checkpop(L, 2);
-  lua_value_setindex(L, index2value(L, idx), s2v(L->top.p - 2),
-                     s2v(L->top.p - 1));
-  L->top.p -= 2;
 }
 
 
@@ -903,33 +852,25 @@ LUA_API void lua_seti (lua_State *L, int idx, lua_Integer n) {
 }
 
 
-static void aux_rawset (lua_State *L, int idx, TValue *key, int n) {
-  TValue *t = index2value(L, idx);
-  api_checkpop(L, n);
-  if (ttisobject(t)) lua_object_set(L, objectvalue(t), key, s2v(L->top.p - 1));
-  else lua_table_set(L, gettable(L, idx), key, s2v(L->top.p - 1));
-  L->top.p -= n;
-}
-
-
 LUA_API void lua_rawset (lua_State *L, int idx) {
-  aux_rawset(L, idx, s2v(L->top.p - 2), 2);
+  api_checkpop(L, 2);
+  lua_value_setindex(L, index2value(L, idx), s2v(L->top.p - 2),
+                     s2v(L->top.p - 1));
+  L->top.p -= 2;
 }
 
 
 LUA_API void lua_rawsetp (lua_State *L, int idx, const void *p) {
   TValue k;
+  api_checkpop(L, 1);
   setpvalue(&k, cast_voidp(p));
-  aux_rawset(L, idx, &k, 1);
+  lua_value_setindex(L, index2value(L, idx), &k, s2v(L->top.p - 1));
+  L->top.p--;
 }
 
 
 LUA_API void lua_rawseti (lua_State *L, int idx, lua_Integer n) {
-  Table *t;
-  api_checkpop(L, 1);
-  t = gettable(L, idx);
-  lua_table_setint(L, t, n, s2v(L->top.p - 1));
-  L->top.p--;
+  lua_seti(L, idx, n);
 }
 
 
@@ -1160,7 +1101,9 @@ LUA_API int lua_next (lua_State *L, int idx) {
   int more;
   api_checkpop(L, 1);
   if (ttisobject(t)) more = lua_object_next(L, objectvalue(t), L->top.p - 1);
-  else more = lua_table_next(L, gettable(L, idx), L->top.p - 1);
+  else if (idx == LUA_REGISTRYINDEX)
+    more = lua_table_next(L, hvalue(t), L->top.p - 1);
+  else lua_debug_runerror(L, "object expected");
   if (more)
     api_incr_top(L);
   else  /* no more elements */

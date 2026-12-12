@@ -117,6 +117,70 @@ static void checktext (lua_State *L) {
   assert(lua_gettop(L) == top);
 }
 
+static void checklines (lua_State *L) {
+  lua_Debug ar;
+  int i;
+  assert(luaL_loadstring(L, "\nlocal n = 1\nn = n + 1; n = n + 2\nreturn n\n") == LUA_OK);
+  assert(lua_getinfo(L, ">fL", &ar));
+  assert(lua_isfunction(L, -2) && lua_isarray(L, -1) && lua_rawlen(L, -1) == 3);
+  for (i = 1; i <= 3; i++) {
+    assert(lua_geti(L, -1, i) == LUA_TNUMBER && lua_tointeger(L, -1) == i + 1);
+    lua_pop(L, 1);
+  }
+  lua_pop(L, 1);  /* the stack now holds the only reference to the closure */
+  assert(lua_getinfo(L, ">L", &ar) && lua_isarray(L, -1));
+  assert(lua_rawlen(L, -1) == 3);
+  lua_pop(L, 1);
+  lua_pushcfunction(L, loadfile);
+  assert(lua_getinfo(L, ">L", &ar) && lua_isnil(L, -1));
+  lua_pop(L, 1);
+}
+
+static int growregistry (lua_State *L) {
+  lua_pushboolean(L, 1);
+  lua_rawseti(L, LUA_REGISTRYINDEX, 129);
+  return 0;
+}
+
+/* Rehash a sparse registry under allocation failure. The child in slot
+** 128 must stay reachable even if replacement storage cannot be allocated. */
+static void checkregistry (void) {
+  struct budget b = {-1, 0};
+  lua_State *L = lua_newstate(allocate, &b, 0);
+  int first, i, limit, status;
+  assert(L && lua_type(L, LUA_REGISTRYINDEX) == LUA_TNONE);
+  first = (int)lua_rawlen(L, LUA_REGISTRYINDEX) + 1;
+  for (i = first; i < 128; i++) {
+    lua_pushnil(L);
+    lua_rawseti(L, LUA_REGISTRYINDEX, i);
+  }
+  lua_createobject(L, 1);
+  lua_pushinteger(L, 42);
+  lua_setfield(L, -2, "kept");
+  lua_rawseti(L, LUA_REGISTRYINDEX, 128);
+  for (i = first; i < 128; i++) {
+    lua_pushinteger(L, i);
+    assert(lua_rawdelete(L, LUA_REGISTRYINDEX));
+  }
+  for (limit = 0; ; limit++) {
+    assert(limit < 10);
+    lua_pushcfunction(L, growregistry);
+    b.remaining = limit;
+    status = lua_pcall(L, 0, 0, 0);
+    b.remaining = -1;
+    if (status == LUA_OK) break;
+    assert(status == LUA_ERRMEM);
+    lua_pop(L, 1);
+    lua_gc(L, LUA_GCCOLLECT);
+    assert(lua_rawgeti(L, LUA_REGISTRYINDEX, 128) == LUA_TOBJECT);
+    assert(lua_getfield(L, -1, "kept") == LUA_TNUMBER && lua_tointeger(L, -1) == 42);
+    lua_pop(L, 2);
+  }
+  assert(limit > 0);
+  lua_close(L);
+  assert(b.live == 0);
+}
+
 static void checkglobals (lua_State *L) {
   static const char *const invalid[] = {
     "return _G", "return _ENV", "missing = 1", "function missing.field() end",
@@ -141,7 +205,7 @@ static void checkglobals (lua_State *L) {
   lua_call(L, 0, 1);
   assert(luaL_dostring(L, "return binding") == LUA_OK && lua_isnil(L, -1));
   lua_pop(L, 1);
-  lua_pushglobaltable(L);
+  lua_pushglobals(L);
   lua_pushliteral(L, "binding");
   assert(lua_rawhas(L, -2) && lua_gettop(L) == 2);
   lua_pushliteral(L, "binding");
@@ -165,7 +229,7 @@ static void checkglobals (lua_State *L) {
 
   /* Compiled functions follow the global table installed by the host. */
   assert(luaL_loadstring(L, "binding = binding + 1; return binding") == LUA_OK);
-  lua_newtable(L);
+  lua_createobject(L, 1);
   lua_pushinteger(L, 9);
   lua_setfield(L, -2, "binding");
   lua_rawseti(L, LUA_REGISTRYINDEX, LUA_RIDX_GLOBALS);
@@ -182,6 +246,8 @@ int main (void) {
   lua_State *L = luaL_newstate();
   assert(L != NULL);
   checktext(L);
+  checklines(L);
+  checkregistry();
   checkglobals(L);
   checkloader();
   checkfile();

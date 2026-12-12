@@ -145,8 +145,8 @@ x = [f'alo', f'xixi', nil];
 assert(x[1] == 'alo' and x[2] == 'xixi' and x[3] == nil);
 x = [f'alo'..'xixi'];
 assert(x[1] == 'aloxixi')
-x = [f(host.newtable())]
-assert(x[2] == 'jojo' and type(x[1]) == 'table')
+x = [f({})]
+assert(x[2] == 'jojo' and type(x[1]) == 'object')
 
 
 local f = function (i)
@@ -161,13 +161,13 @@ assert(f(3) == 'a' and f(12) == 'b' and f(26) == 'c' and f(100) == nil)
 for i=1,1000 do break; end;
 local n=100;
 local i=3;
-local t = host.newtable();
+local t = {};
 local a=nil
 while not a do
-  a=0; for i=1,n do for i=i,1,-1 do a=a+1; t[i]=1; end; end;
+  a=0; for i=1,n do for i=i,1,-1 do a=a+1; t[tostring(i)]=1; end; end;
 end
 assert(a == n*(n+1)/2 and i==3);
-assert(t[1] and t[n] and not t[0] and not t[n+1])
+assert(t["1"] and t[tostring(n)] and not t["0"] and not t[tostring(n+1)])
 
 function f(b)
   local x = 1;

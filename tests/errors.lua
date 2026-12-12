@@ -71,13 +71,13 @@ assert(assert(load("local goto = 42; return goto"))() == 42)
 
 local function checkCerrors ()
   print "testing memory error message"
-  local storage = host.newtable()
-  for i = 1, 10000 do storage[i] = true end   // preallocate array
+  local storage = array.create(10000)
+  for i = 1, 10000 do array.push(storage, true) end   // preallocate array
   collectgarbage()
   T.totalmem(T.totalmem() + 10000)
   // force a memory error (by a small margin)
   local st, msg = pcall(function()
-    for i = 1, 100000 do storage[i] = tostring(i) end
+    for i = 1, 100000 do array.push(storage, tostring(i)) end
   end)
   T.totalmem(0)
   assert(not st and msg == "not enough" .. " memory")
@@ -196,7 +196,7 @@ checkmessage("for i = 1, 10, print do end", "function")
 
 ;(function ()  // luaL_tolstring with a negative index
   if not T then return end
-  local x = host.newtable()
+  local x = {}
   local n, s = T.testC("pushint 10; Ltolstring -2; return 2", x)
   assert(n == 10 and s == tostring(x))
 end)()
@@ -509,7 +509,7 @@ end)()
 
 ;(function ()
   // non string messages
-  local t = host.newtable()
+  local t = {}
   local res, msg = pcall(function () error(t) end)
   assert(not res and msg == t)
 
@@ -544,8 +544,8 @@ end)()
 // xpcall with arguments
 local a, b, c = xpcall(string.find, error, "alo", "al")
 assert(a and b == 1 and c == 2)
-a, b, c = xpcall(string.find, function (x) return host.newtable() end, true, "al")
-assert(not a and type(b) == "table" and c == nil)
+a, b, c = xpcall(string.find, function (x) return {} end, true, "al")
+assert(not a and type(b) == "object" and c == nil)
 
 
 print("testing tokens in error messages")

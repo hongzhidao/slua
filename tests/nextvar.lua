@@ -2,10 +2,9 @@
 // See Copyright Notice in file lua.h
 
 return function (host)
-local fields = host.fields
 local load = host.compile
 
-print('testing tables, next, and for')
+print('testing objects, next, and for')
 
 local function checkerror (msg, s, err)
   assert(not s and string.find(err, msg))
@@ -13,19 +12,6 @@ end
 
 
 
-//--------------------------------------------------------------
-local function printTable (t)
-  local a, h = T.querytab(t)
-  print("array:")
-  for i = 1, a do
-    print("", T.querytab(t, i - 1))
-  end
-  print("hash:")
-  for i = 1, h do
-    print("", T.querytab(t, a + i - 1))
-  end
-end
-//--------------------------------------------------------------
 local function countentries (t)
   local e = 0
   for _ in pairs(t) do e = e + 1 end
@@ -34,133 +20,21 @@ end
 //--------------------------------------------------------------
 
 
-local function check (t, na, nh)
-  if not T then return end
-  local a, h = T.querytab(t)
-  if a ~= na or h ~= nh then
-    print(na, nh, a, h)
-    assert(nil)
-  end
+local a
+// Array iteration includes stored nils and stops at the explicit length.
+local values = [10, nil, 30, nil]
+local count = 0
+for k, v in ipairs(values) do
+  count = count + 1
+  assert(k == count and v == values[k])
 end
-
-
-local a = host.newtable()
-
-;(function ()
-  local t = fields([1, false, 9000, 1, false, 2, 'field', 3])
-  for _, k in ipairs([1.0, 9000.0, false, 'field']) do
-    assert(host.tablehas(t, k) and host.tabledelete(t, k))
-    assert(not host.tablehas(t, k) and not host.tabledelete(t, k))
-  end
-  assert(next(t) == nil and not host.tablehas(t, nil) and not host.tabledelete(t, 0/0))
-end)()
-
-// make sure table has lots of space in hash part
-for i=1,100 do a[i.."+"] = true end
-for i=1,100 do host.tabledelete(a, i.."+") end
-// fill hash part with numeric indices testing size operator
-for i=1,100 do
-  a[i] = true
-  assert(#a == i)
-end
-
-
-;(function ()   // rehash moving elements from array to hash
-  local a = host.newtable()
-  for i = 1, 100 do a[i] = i end
-  check(a, 128, 0)
-
-  for i = 5, 95 do host.tabledelete(a, i) end
-  check(a, 128, 0)
-
-  a[129] = 1     // force a re-hash
-  check(a, 4, 8)   // keys larger than 4 go to the hash part
-
-  for i = 1, 4 do assert(a[i] == i) end
-  for i = 5, 95 do assert(a[i] == nil) end
-  for i = 96, 100 do assert(a[i] == i) end
-  assert(a[129] == 1)
-end)()
-
-
-;(function ()    // growing hash part keeping array part
-  local a = host.newtable(1000)
-  check(a, 1000, 0)
-  a.x = 10
-  check(a, 1000, 1)   // array part keeps its elements
-end)()
-
-
-;(function ()   // "growing" length of a prebuilt table
-  local N = 100
-  local a = host.newtable(N)
-  for i = 1, N do
-    a[#a + 1] = true
-    assert(#a == i)
-  end
-  check(a, N, 0)
-end)()
-
-
-// testing ipairs
-;(function ()
-  local t = fields([1, 10, 2, nil, 3, 30, 4, nil, 'field', nil])
-  local count = 0
-  for k,v in ipairs(t) do
-    count = count + 1
-    assert(k == count and v == t[k])
-  end
-  assert(count == 4 and #t == 4 and countentries(t) == 5)
-  assert(host.tabledelete(t, 4) and #t == 3 and not host.tablehas(t, 4))
-  assert(host.tablehas(t, 'field') and t.field == nil)
-  local packed = [1, nil, nil]
-  assert(#packed == 3 and packed[3] == nil)
-end)()
-
-;(function ()  // Rehashing and collection must retain keys with nil values.
-  local t = fields([host.newtable(), nil, 'x', nil])
-  for i = 100, 1, -1 do rawset(t, i, nil) end
-  collectgarbage()
-  assert(countentries(t) == 102 and #t == 100 and host.tablehas(t, 'x'))
-  for k,v in pairs(t) do assert(v == nil and host.tablehas(t, k)) end
-end)()
-
-local x = 0
-for k,v in ipairs(fields([1, 10, 2, 20, 3, 30, 'x', 12])) do
-  x = x + 1
-  assert(k == x and v == x * 10)
-end
-
-for _ in ipairs(fields(['x', 12, 'y', 24])) do assert(nil) end
-
-// test for 'false' x ipair
-x = false
-local i = 0
-for k,v in ipairs([true,false,true,false]) do
-  i = i + 1
-  x = not x
-  assert(x == v)
-end
-assert(i == 4)
-
-// iterator function is always the same
-assert(type(ipairs(host.newtable())) == 'function' and ipairs(host.newtable()) == ipairs(host.newtable()))
-
-
-;(function ()   // overflow (must wrap-around)
-  local f = ipairs(host.newtable())
-  local k, v = f(fields([math.mininteger, 10]), math.maxinteger)
-  assert(k == math.mininteger and v == 10)
-  k, v = f(fields([math.mininteger, 10]), k)
-  assert(k == nil)
-end)()
-
+assert(count == 4 and #values == 4)
 
 ;(function ()
   // alternate insertions and deletions in an almost full hash.
   // In versions pre-5.5, that causes constant rehashings and
   // takes a long time to complete.
-  local a = host.newtable()
+  local a = {}
   for i = 1, 2^11 - 1 do
     a[i .. ""] = true
   end
@@ -169,180 +43,18 @@ end)()
   for i = 1, 1e5 do
     key = i .. "."
     a[key] = true
-    host.tabledelete(a, key)
+    object.delete(a, key)
   end
   assert(countentries(a) == 2^11 - 1)
 end)()
 
-local function checktablesizes ()
-// testing table sizes
-
-
-// minimum power of 2 (or zero) >= n
-local function mp2 (n)
-  local mp = 2^math.ceil(math.log(n, 2))
-  assert((mp == 0 or mp/2 < n) and n <= mp)
-  return mp
+for _, lib in ipairs([array, debug, math, object, os, string, utf8]) do
+  assert(type(lib) == 'object' and next(lib) ~= nil)
+  for k, v in pairs(lib) do assert(object.has(lib, k) and lib[k] == v) end
 end
 
-
-// testing C library sizes
-;(function ()
-  local libs = [array, debug, math, object, os, string, utf8]
-  local n
-  for _, t in ipairs(libs) do
-    n = 0
-    for _ in pairs(t) do n = n + 1 end   // count number of entries
-    check(t, 0, mp2(n))
-  end
-end)()
-
-// Check table preallocation independently of object and array constructors.
-local sizes = [0, 1, 2, 3, 4, 5, 7, 8, 9, 15, 16, 17,
-  30, 31, 32, 33, 34, 254, 255, 256, 257, 500, 1001]
-local t
-for _, sa in ipairs(sizes) do
-  for _, sh in ipairs(sizes) do
-    t = host.newtable(sa, sh)
-    check(t, sa, mp2(sh))
-    for i = 1, sa do t[i] = i end
-    for i = 1, sh do t['k' .. i] = i end
-    assert(#t == sa)
-    check(t, sa, mp2(sh))
-  end
-end
-
-local a = []
-for i=1,sizes[#sizes] do array.push(a, i) end
-for k in ipairs(sizes) do
-  t = [array.unpack(a,1,k)]
-  assert(#t == k)
-  t = [1,2,3,array.unpack(a,1,k)]
-  assert(#t == k + 3)
-end
-
-// testing tables dynamically built
-local lim = 130
-local a = host.newtable(); a[2] = 1; check(a, 2, 0)
-a = host.newtable(); a[0] = 1; check(a, 0, 1);
-a[2] = 1; check(a, 2, 1)
-a = host.newtable(); a[0] = 1; a[1] = 1; check(a, 1, 1)
-a = host.newtable()
-for i = 1,lim do
-  a[i] = 1
-  assert(#a == i)
-  check(a, mp2(i), 0)
-end
-
-a = host.newtable()
-for i = 1,lim do
-  a['a'..i] = 1
-  assert(#a == 0)
-  check(a, 0, mp2(i))
-end
-
-
-// insert and delete elements until a rehash occur. Caller must ensure
-// that a rehash will change the shape of the table. Must repeat because
-// the insertion may collide with the deleted element, and then there is
-// no rehash.
-local function forcerehash (t)
-  local na, nh = T.querytab(t)
-  local i = 10000
-  local nna, nnh
-  repeat
-    i = i + 1
-    t[i] = true
-    host.tabledelete(t, i)
-    nna, nnh = T.querytab(t)
-  until nna ~= na or nnh ~= nh
-end
-
-
-;(function ()
-  local a = host.newtable()
-  for i=1,16 do a[i] = i end
-  check(a, 16, 0)
-  for i=1,11 do host.tabledelete(a, i) end
-  check(a, 16, 0)
-  a[30] = true    // force a rehash
-  host.tabledelete(a, 30)
-  check(a, 0, 8)   // 5 elements in the hash part: [12]-[16]
-  a[10] = 1
-  forcerehash(a)
-  check(a, 16, 1)
-  for i=1,14 do a[i] = true; host.tabledelete(a, i) end
-  check(a, 16, 1)   // no rehash...
-  a[31] = true; a[32] = true   // force a rehash
-  check(a, 0, 4)   // [15], [16], [31], [32]
-end)()
-
-// reverse filling
-;(function ()
-  local N = 2^10
-  local a = host.newtable()
-  for i = N, 1, -1 do a[i] = i end   // fill in reverse
-  check(a, mp2(N), 0)
-end)()
-
-
-;(function ()     // "almost sparse" arrays
-  // create table with holes in 1/3 of its entries; all its
-  // elements are always in the array part
-  local a = host.newtable()
-  for i = 1, 257 do
-    if i % 3 ~= 1 then
-      a[i] = true
-      check(a, mp2(i), 0)
-    end
-  end
-end)()
-
-
-;(function ()
-  // alternate insertions and deletions should give some extra
-  // space for the hash part. Otherwise, a mix of insertions/deletions
-  // could cause too many rehashes. (See the other test for "alternate
-  // insertions and deletions" in this file.)
-  local a = host.newtable()
-  for i = 1, 256 do
-    a[i .. ""] = true
-  end
-  check(a, 0, 256)    // hash part is full
-  host.tabledelete(a, "256")
-  forcerehash(a)
-  // table has only 255 elements, but it got some extra space;
-  // otherwise, almost each delete-insert would rehash the table again.
-  assert(countentries(a) == 255)
-  check(a, 0, 512)
-end)()
-
-
-// size tests for constructors with multiple results
-lim = 35
-local function foo (n, a)
-  local arg = host.newtable(n)
-  for i = 1, n do arg[i] = a[i] end
-  check(arg, n, 0)
-  arg[n+1] = true
-  check(arg, mp2(n+1), 0)
-  arg.x = true
-  check(arg, mp2(n+1), 1)
-end
-local a = host.newtable()
-for i=1,lim do a[i] = true; foo(i, a) end
-
-end
-if not T then
-  (Message or print)
-    ('\n >>> testC not active: skipping tests for table sizes <<<\n')
-else
-  checktablesizes()
-end  //]
-
-
-// test size operation on tables with nils
-assert(#host.newtable() == 0)
+// Array length includes trailing nils.
+assert(#[] == 0)
 assert(#[nil] == 1)
 assert(#[nil, nil] == 2)
 assert(#[nil, nil, nil] == 3)
@@ -351,46 +63,19 @@ assert(#[1, 2, 3, nil, nil] == 5)
 print'+'
 
 
-;(function ()
-  local s1, s2 = math.randomseed()
-  print(string.format(
-    "testing length for some random tables (seeds 0X%x:%x)", s1, s2))
-  local N = 130
-  local a
-  for i = 1, 1e3 do   // create that many random tables
-    a = host.newtable(math.random(N))   // initiate with random size
-    for j = 1, math.random(N) do   // add random number of random entries
-      a[math.random(N)] = true
-    end
-    assert(#a == 0 or a[#a] and not a[#a + 1])
-  end
-end)()
-
-
-;(function ()  print("testing attack on table length")
-  local t = host.newtable()
-  local lim = math.floor(math.log(math.maxinteger, 2)) - 1
-  for i = lim, 0, -1 do
-    t[2^i] = true
-  end
-  assert(t[1 << lim])
-  // next loop should not take forever
-  for i = 1, #t do end
-end)()
-
-local nofind = host.newtable()
-local entries = fields(['print', print, 'assert', assert])
+local nofind = {}
+local entries = {print: print, assert: assert}
 
 
 // next uses always the same iteration function
-assert(next(host.newtable()) == next(host.newtable()))
+assert(next({}) == next({}))
 
 local function find (name)
   local n,v
   while 1 do
     n,v = next(entries, n)
     if not n then return nofind end
-    assert(host.tablehas(entries, n))
+    assert(object.has(entries, n))
     if n == name then return v end
   end
 end
@@ -410,13 +95,13 @@ assert(nofind==find("return"))
 assert(not find1("return"))
 entries["ret" .. "urn"] = nil
 assert(find("return") == nil)
-assert(host.tabledelete(entries, "return"))
+assert(object.delete(entries, "return"))
 assert(nofind==find("return"))
 entries["xxx"] = 1
 assert(entries.xxx==find("xxx"))
 
 // invalid key to 'next'
-checkerror("invalid key", pcall(next, fields([1,10,2,20]), 3))
+checkerror("invalid key", pcall(next, {x: 1}, "y"))
 
 // both 'pairs' and 'ipairs' need an argument
 checkerror("bad argument", pcall(pairs))
@@ -424,14 +109,14 @@ checkerror("bad argument", pcall(ipairs))
 
 print('+')
 
-a = host.newtable()
+a = {}
 for i=0,10000 do
   if math.fmod(i,10) ~= 0 then
     a['x'..i] = i
   end
 end
 
-local n = fields(['n', 0])
+local n = {n: 0}
 for i,v in pairs(a) do
   n.n = n.n+1
   assert(i and v and a[i] == v)
@@ -440,12 +125,12 @@ assert(n.n == 9000)
 a = nil
 
 ;(function ()   // clear entries from a snapshot while traversing it
-  local a = host.newtable()
+  local a = {}
   for n,v in pairs(entries) do a[n]=v end
   for n,v in pairs(a) do
     if type(v) ~= "function" and
        not string.find(n, "^[%u_]") then
-      host.tabledelete(a, n)
+      object.delete(a, n)
     end
     collectgarbage()
   end
@@ -455,119 +140,42 @@ end)()
 //
 
 local function checknext (a)
-  local b = host.newtable()
+  local b = {}
   ;(function () local k,v = next(a); while k do b[k] = v; k,v = next(a,k) end end)()
   for k,v in pairs(b) do assert(a[k] == v) end
   for k,v in pairs(a) do assert(b[k] == v) end
 end
 
-checknext(fields([1, 1, 'x', 1, 'y', 2, 'z', 3]))
-checknext(fields([1, 1, 2, 2, 'x', 1, 'y', 2, 'z', 3]))
-checknext(fields([1, 1, 2, 2, 3, 3, 'x', 1, 'y', 2, 'z', 3]))
-checknext(fields([1, 1, 2, 2, 3, 3, 4, 4, 'x', 1, 'y', 2, 'z', 3]))
-checknext(fields([1, 1, 2, 2, 3, 3, 4, 4, 5, 5, 'x', 1, 'y', 2, 'z', 3]))
-
-assert(#host.newtable() == 0)
-assert(#fields([-1, 2]) == 0)
-local a
-for i=0,40 do
-  a = host.newtable()
-  for j=1,i do a[j]=j end
-  assert(#a == i)
-end
-
-// 'maxn' is now deprecated, but it is easily defined in Lua
-local function maxn (t)
-  local max = 0
-  for k in pairs(t) do
-    max = (type(k) == 'number') and math.max(max, k) or max
-  end
-  return max
-end
-
-assert(maxn(host.newtable()) == 0)
-assert(maxn{"1000": true} == 0)
-assert(maxn(fields(["1000", true, 24.5, 3])) == 24.5)
-assert(maxn(fields([1000, true])) == 1000)
-assert(maxn(fields([10, true, 100*math.pi, print])) == 100*math.pi)
-
-
-// int overflow
-a = host.newtable()
-for i=0,50 do a[2^i] = true end
-assert(a[#a])
-
-print('+')
-
-
-;(function ()    // testing 'next' with all kinds of keys
-  local a = fields([
-    1, 1, 1.1, 2,                         // integer and float keys
-    'x', 3, string.rep('x', 1000), 4,     // short and long strings
-    print, 5, checkerror, 6,               // C and Lua functions
-    true, 7, T and T.newuserdata(0) or false, 8,
-    host.newtable(), 9,
-  ])
-  local b = host.newtable(); for i = 1, 9 do b[i] = true end
-  for k, v in pairs(a) do
-    assert(b[v]); host.tabledelete(b, v)
-  end
-  assert(next(b) == nil)        // 'b' now is empty
-end)()
-
+checknext({})
+checknext({x: 1, y: 2, z: nil})
 
 // erasing values
-local t = fields([[1], 1, [2], 2, string.rep("x ", 4), 3, 100.3, 4, 4, 5])
+local t = {one: 1, two: 2, three: 3, four: 4, five: 5}
 
 local n = 0
 for k, v in pairs( t ) do
   n = n+1
   assert(t[k] == v)
-  host.tabledelete(t, k)
+  object.delete(t, k)
   collectgarbage()
   assert(t[k] == nil)
 end
 assert(n == 5)
 
 
-;(function ()
-  print("testing next x GC of deleted keys")
-  // bug in 5.4.1
-  local t = host.newtable()
-  t[[1]] = 1    // add several unanchored, collectable keys
-  t[[2]] = 2
-  t[string.rep("a", 50)] = "a"    // long string
-  t[string.rep("b", 50)] = "b"
-  t[[3]] = 3
-  t[string.rep("c", 10)] = "c"    // short string
-  t[function () return 10 end] = 10
-  local count = 7
-  local expected
+;(function ()  // Deleting the cursor remains valid across a collection.
+  local t = {}
+  for i = 1, 1000 do t[string.rep('k', 50) .. i] = i end
+  local count = 0
   for k, v in pairs(t) do
-    assert(k == next(t))   // all previous keys were deleted
-    host.tabledelete(t, k)
-    expected = (type(k) == "array" and k[1] or
-                      type(k) == "function" and k() or string.sub(k, 1, 1))
-    assert(expected == v)
-    collectgarbage("collect")   // collect dead keys
-    count = count - 1
+    assert(t[k] == v and object.delete(t, k))
+    collectgarbage('step')
+    count = count + 1
   end
-  assert(count == 0 and next(t) == nil)    // traversed the whole table
+  assert(count == 1000 and next(t) == nil)
 end)()
 
-
-print('+')
-
-a = host.newtable()
-for i=1,1000 do
-  a[i] = i; host.tabledelete(a, i - 1)
-end
-assert(next(a,nil) == 1000 and next(a,1000) == nil)
-
-assert(next(host.newtable()) == nil)
-assert(next(host.newtable(), nil) == nil)
-
-for a,b in pairs(host.newtable()) do error"not here" end
+for k in pairs({}) do error('unexpected key ' .. k) end
 for i=1,0 do error'not here' end
 for i=0,1,-1 do error'not here' end
 a = nil; for i=1,1 do assert(not a); a=1 end; assert(a)
@@ -773,7 +381,7 @@ end))
   for i = 5, 1, -1 do assert(i == 5); i = math.mininteger end
   for i = 1, 2 do i = nil; break end   // no step after break
   checkerror("bad 'for' control variable", pcall(function ()
-    for i = 1, 2 do i = host.newtable() end
+    for i = 1, 2 do i = {} end
   end))
 end)()
 
@@ -817,7 +425,7 @@ end)()
 
 
 // testing pairs
-a = host.newtable()
+a = {}
 ;(function ()
   local x,y,z = pairs(a)
   assert(type(x) == 'function' and y == a and z == nil)

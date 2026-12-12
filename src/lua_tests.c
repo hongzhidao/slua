@@ -794,14 +794,11 @@ static int listcode (lua_State *L) {
   luaL_argcheck(L, lua_isfunction(L, 1) && !lua_iscfunction(L, 1),
                  1, "Lua function expected");
   p = getproto(obj_at(L, 1));
-  lua_newtable(L);
-  setnameval(L, "maxstack", p->maxstacksize);
-  setnameval(L, "numparams", p->numparams);
+  lua_createarray(L, p->sizecode);
   for (pc=0; pc<p->sizecode; pc++) {
     char buff[100];
-    lua_pushinteger(L, pc+1);
     lua_pushstring(L, buildop(p, pc, buff));
-    lua_settable(L, -3);
+    lua_arraypush(L, -2);
   }
   return 1;
 }
@@ -829,10 +826,10 @@ static int listk (lua_State *L) {
   luaL_argcheck(L, lua_isfunction(L, 1) && !lua_iscfunction(L, 1),
                  1, "Lua function expected");
   p = getproto(obj_at(L, 1));
-  lua_createtable(L, p->sizek, 0);
+  lua_createarray(L, p->sizek);
   for (i=0; i<p->sizek; i++) {
     pushobject(L, p->k+i);
-    lua_rawseti(L, -2, i+1);
+    lua_arraypush(L, -2);
   }
   return 1;
 }
@@ -845,12 +842,12 @@ static int listabslineinfo (lua_State *L) {
                  1, "Lua function expected");
   p = getproto(obj_at(L, 1));
   luaL_argcheck(L, p->abslineinfo != NULL, 1, "function has no debug info");
-  lua_createtable(L, 2 * p->sizeabslineinfo, 0);
+  lua_createarray(L, 2 * p->sizeabslineinfo);
   for (i=0; i < p->sizeabslineinfo; i++) {
     lua_pushinteger(L, p->abslineinfo[i].pc);
-    lua_rawseti(L, -2, 2 * i + 1);
+    lua_arraypush(L, -2);
     lua_pushinteger(L, p->abslineinfo[i].line);
-    lua_rawseti(L, -2, 2 * i + 2);
+    lua_arraypush(L, -2);
   }
   return 1;
 }
@@ -909,7 +906,7 @@ int lua_printallstack (lua_State *L) {
 
 
 static int get_limits (lua_State *L) {
-  lua_createtable(L, 0, 5);
+  lua_createobject(L, 5);
   setnameval(L, "IS32INT", LUAI_IS32INT);
   setnameval(L, "MAXARG_Ax", MAXARG_Ax);
   setnameval(L, "MAXARG_Bx", MAXARG_Bx);
@@ -920,7 +917,7 @@ static int get_limits (lua_State *L) {
 
 
 static int get_sizes (lua_State *L) {
-  lua_newtable(L);
+  lua_createobject(L, 5);
   setnameval(L, "Lua state", sizeof(lua_State));
   setnameval(L, "GC", sizeof(GC));
   setnameval(L, "TValue", sizeof(TValue));
@@ -1092,21 +1089,11 @@ static int tracegc (lua_State *L) {
 
 
 static int hash_query (lua_State *L) {
-  if (lua_isnone(L, 2)) {
-    TString *ts;
-    luaL_argcheck(L, lua_type(L, 1) == LUA_TSTRING, 1, "string expected");
-    ts = tsvalue(obj_at(L, 1));
-    if (ts->tt == LUA_VLNGSTR)
-      lua_string_hashlongstr(ts);  /* make sure long string has a hash */
-    lua_pushinteger(L, cast_int(ts->hash));
-  }
-  else {
-    TValue *o = obj_at(L, 1);
-    Table *t;
-    luaL_checktype(L, 2, LUA_TTABLE);
-    t = hvalue(obj_at(L, 2));
-    lua_pushinteger(L, cast_Integer(lua_table_mainposition(t, o) - t->node));
-  }
+  TString *ts;
+  luaL_checktype(L, 1, LUA_TSTRING);
+  ts = tsvalue(obj_at(L, 1));
+  if (ts->tt == LUA_VLNGSTR) lua_string_hashlongstr(ts);
+  lua_pushinteger(L, cast_int(ts->hash));
   return 1;
 }
 
@@ -1119,48 +1106,6 @@ static int stacklevel (lua_State *L) {
   lua_pushinteger(L, L->nci);
   lua_pushinteger(L, (lua_Integer)(size_t)&a);
   return 5;
-}
-
-
-static int table_query (lua_State *L) {
-  const Table *t;
-  int i = cast_int(luaL_optinteger(L, 2, -1));
-  unsigned int asize;
-  luaL_checktype(L, 1, LUA_TTABLE);
-  t = hvalue(obj_at(L, 1));
-  asize = t->asize;
-  if (i == -1) {
-    lua_pushinteger(L, cast_Integer(asize));
-    lua_pushinteger(L, cast_Integer(allocsizenode(t)));
-    lua_pushinteger(L, cast_Integer(asize > 0 ? *lenhint(t) : 0));
-    return 3;
-  }
-  else if (cast_uint(i) < asize) {
-    lua_pushinteger(L, i);
-    if (!tagisempty(*getArrTag(t, i)))
-      arr2obj(t, cast_uint(i), s2v(L->top.p));
-    else
-      setnilvalue2s(L->top.p);
-    api_incr_top(L);
-    lua_pushnil(L);
-  }
-  else if (cast_uint(i -= cast_int(asize)) < sizenode(t)) {
-    TValue k;
-    getnodekey(L, &k, gnode(t, i));
-    if (!isempty(gval(gnode(t, i))) ||
-        ttisnil(&k) ||
-        ttisnumber(&k)) {
-      pushobject(L, &k);
-    }
-    else
-      lua_pushliteral(L, "<undef>");
-    if (!isempty(gval(gnode(t, i))))
-      pushobject(L, gval(gnode(t, i)));
-    else
-      lua_pushnil(L);
-    lua_pushinteger(L, gnext(&t->node[i]));
-  }
-  return 3;
 }
 
 
@@ -1216,8 +1161,8 @@ static int string_query (lua_State *L) {
 
 
 static int getreftable (lua_State *L) {
-  if (lua_istable(L, 2))  /* is there a table as second argument? */
-    return 2;  /* use it as the table */
+  if (lua_isarray(L, 2))
+    return 2;
   else
     return LUA_REGISTRYINDEX;  /* default is to use the register */
 }
@@ -1238,7 +1183,9 @@ static int tref (lua_State *L) {
 static int getref (lua_State *L) {
   int t = getreftable(L);
   int level = lua_gettop(L);
-  lua_rawgeti(L, t, luaL_checkinteger(L, 1));
+  lua_Integer ref = luaL_checkinteger(L, 1);
+  if (ref == LUA_REFNIL) lua_pushnil(L);
+  else lua_rawgeti(L, t, ref);
   cast_void(level);  /* to avoid warnings */
   lua_assert(lua_gettop(L) == level+1);
   return 1;
@@ -1682,10 +1629,6 @@ static int runC (lua_State *L, const char *pc) {
     else if EQ("getglobal") {
       lua_getglobal(L, getstring);
     }
-    else if EQ("gettable") {
-      int tp = lua_gettable(L, getindex);
-      lua_assert(tp == lua_type(L, -1));
-    }
     else if EQ("gettop") {
       lua_pushinteger(L, lua_gettop(L));
     }
@@ -1716,8 +1659,8 @@ static int runC (lua_State *L, const char *pc) {
     else if EQ("isstring") {
       lua_pushboolean(L, lua_isstring(L, getindex));
     }
-    else if EQ("istable") {
-      lua_pushboolean(L, lua_istable(L, getindex));
+    else if EQ("isobject") {
+      lua_pushboolean(L, lua_isobject(L, getindex));
     }
     else if EQ("isudataval") {
       lua_pushboolean(L, lua_islightuserdata(L, getindex));
@@ -1740,9 +1683,6 @@ static int runC (lua_State *L, const char *pc) {
       const char *name = getstring;
       const char *mode = getstring;
       luaL_loadbufferx(L, s, slen, name, mode);
-    }
-    else if EQ("newtable") {
-      lua_newtable(L);
     }
     else if EQ("newarray") {
       lua_createarray(L, getnum);
@@ -1830,8 +1770,8 @@ static int runC (lua_State *L, const char *pc) {
       lua_pushfstring(L, lua_tostring(L, -2), lua_topointer(L, -1));
     }
     else if EQ("rawget") {
-      int t = getindex;
-      lua_rawget(L, t);
+      int tp = lua_rawget(L, getindex);
+      lua_assert(tp == lua_type(L, -1));
     }
     else if EQ("rawdelete") {
       int t = getindex;
@@ -1893,9 +1833,6 @@ static int runC (lua_State *L, const char *pc) {
     else if EQ("setglobal") {
       const char *s = getstring;
       lua_setglobal(L, s);
-    }
-    else if EQ("settable") {
-      lua_settable(L, getindex);
     }
     else if EQ("settop") {
       lua_settop(L, getnum);
@@ -2040,7 +1977,6 @@ static const struct luaL_Reg tests_funcs[] = {
   {"udataval", udataval},
   {"gcquery", gc_query},
   {"querystr", string_query},
-  {"querytab", table_query},
   {"codeparam", test_codeparam},
   {"applyparam", test_applyparam},
   {"ref", tref},

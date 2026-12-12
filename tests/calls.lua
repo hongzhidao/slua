@@ -13,7 +13,7 @@ assert(type(true) == 'boolean' and type(false) == 'boolean')
 assert(type(nil) == 'nil'
    and type(-3) == 'number'
    and type'x' == 'string'
-   and type{} == 'object' and type(host.newtable()) == 'table'
+   and type{} == 'object'
    and type(type) == 'function')
 
 assert(type(assert) == type(print))
@@ -245,8 +245,8 @@ local selected = [select(-2, 3, 5, 7)]
 assert(#selected == 2 and selected[1] == 5 and selected[2] == 7)
 
 // testing calls with 'incorrect' arguments
-rawget(host.newtable(), "x", 1)
-rawset(host.newtable(), "x", 1, 2)
+rawget({}, "x", 1)
+rawset({}, "x", 1, 2)
 assert(math.sin(1,2) == math.sin(1))
 array.sort([10,9,8,4,19,23,0,0], function (a,b) return a<b end, "extra arg")
 

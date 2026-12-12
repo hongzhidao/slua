@@ -22,14 +22,15 @@
 #define LUA_TSTATE	LUA_NUMTYPES  /* the VM's permanent GC root */
 #define LUA_TUPVAL	(LUA_NUMTYPES+1)  /* upvalues */
 #define LUA_TPROTO	(LUA_NUMTYPES+2)  /* function prototypes */
-#define LUA_TDEADKEY	(LUA_NUMTYPES+3)  /* removed keys in tables */
+#define LUA_TTABLE	(LUA_NUMTYPES+3)  /* registry and compiler tables */
+#define LUA_TDEADKEY	(LUA_NUMTYPES+4)  /* removed keys in tables */
 
 
 
 /*
 ** number of all possible types (including LUA_TNONE but excluding DEADKEY)
 */
-#define LUA_TOTALTYPES		(LUA_TPROTO + 2)
+#define LUA_TOTALTYPES		(LUA_TTABLE + 2)
 
 LUAI_DDEC(const char *const lua_value_typenames_[LUA_TOTALTYPES];)
 #define ttypename(t)	(lua_value_typenames_[(t) + 1])

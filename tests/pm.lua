@@ -2,7 +2,6 @@
 // See Copyright Notice in file lua.h
 
 return function (host)
-local fields = host.fields
 local load = host.compile
 
 // UTF-8 file
@@ -201,7 +200,7 @@ assert(string.gsub("um (dois) tres (quatro)", "(%(%w+%))", string.upper) ==
             "um (DOIS) tres (QUATRO)")
 
 ;(function ()
-  local t = host.newtable()
+  local t = {}
   string.gsub("a=roberto,roberto=a", "(%w+)=(%w%w*)", function (n,v) t[n] = v end)
   assert(t.a=="roberto" and t.roberto=="a")
 end)()
@@ -220,13 +219,13 @@ local x = string.gsub("$x=string.gsub('alo', '.', string.upper)$ assim vai para 
 assert(x == ' assim vai para ALO')
 
 
-local t = host.newtable()
+local t = {}
 local s = 'a alo jose  joao'
 local r = string.gsub(s, '()(%w+)()', function (a,w,b)
              assert(string.len(w) == b-a);
-             t[a] = b-a;
+             t[tostring(a)] = b-a;
            end)
-assert(s == r and t[1] == 1 and t[3] == 3 and t[7] == 4 and t[13] == 4)
+assert(s == r and t["1"] == 1 and t["3"] == 3 and t["7"] == 4 and t["13"] == 4)
 
 
 local function isbalanced (s)
@@ -238,21 +237,22 @@ assert(not isbalanced("(9 ((8) 7) a b (\0 c) a"))
 assert(string.gsub("alo 'oi' alo", "%b''", '"') == 'alo " alo')
 
 
-local t = fields([1, "apple", 2, "orange", 3, "lime", 'n', 0])
-assert(string.gsub("x and x and x", "x", function () t.n=t.n+1; return t[t.n] end)
+local fruits = ["apple", "orange", "lime"]
+local n = 0
+assert(string.gsub("x and x and x", "x", function () n=n+1; return fruits[n] end)
         == "apple and orange and lime")
 
-t = fields(['n', 0])
-string.gsub("first second word", "%w%w*", function (w) t.n=t.n+1; t[t.n] = w end)
-assert(t[1] == "first" and t[2] == "second" and t[3] == "word" and t.n == 3)
+t = []
+string.gsub("first second word", "%w%w*", function (w) array.push(t, w) end)
+assert(t[1] == "first" and t[2] == "second" and t[3] == "word" and #t == 3)
 
-t = fields(['n', 0])
+t = []
 assert(string.gsub("first second word", "%w+",
-         function (w) t.n=t.n+1; t[t.n] = w end, 2) == "first second word")
-assert(t[1] == "first" and t[2] == "second" and t[3] == nil)
+         function (w) array.push(t, w) end, 2) == "first second word")
+assert(t[1] == "first" and t[2] == "second" and #t == 2)
 
-checkerror("invalid replacement value %(a table%)",
-            pcall(string.gsub, "alo", ".", {a: host.newtable()}))
+checkerror("invalid replacement value %(object%)",
+            pcall(string.gsub, "alo", ".", {a: {}}))
 checkerror("invalid capture index %%2", pcall(string.gsub, "alo", ".", "%2"))
 checkerror("invalid capture index %%0", pcall(string.gsub, "alo", "(%0)", "a"))
 checkerror("invalid capture index %%1", pcall(string.gsub, "alo", "(%1)", "a"))
@@ -282,21 +282,21 @@ assert(rev(rev(x)) == x)
 
 
 // gsub with tables
-assert(string.gsub("alo alo", ".", host.newtable()) == "alo alo")
+assert(string.gsub("alo alo", ".", {}) == "alo alo")
 assert(string.gsub("alo alo", "(.)", {a:"AA", l:""}) == "AAo AAo")
 assert(string.gsub("alo alo", "(.).", {a:"AA", l:"K"}) == "AAo AAo")
 assert(string.gsub("alo alo", "((.)(.?))", {al:"AA", o:false}) == "AAo AAo")
 
-assert(string.gsub("alo alo", "().", fields([1,'x',2,'yy',3,'zzz'])) == "xyyzzz alo")
+checkerror("object key must be a string", pcall(string.gsub, "alo", "().", {}))
 
 // tests for gmatch
 local a = 0
 for i in string.gmatch('abcde', '()') do assert(i == a+1); a=i end
 assert(a==6)
 
-t = fields(['n', 0])
+t = []
 for w in string.gmatch("first second word", "%w+") do
-      t.n=t.n+1; t[t.n] = w
+      array.push(t, w)
 end
 assert(t[1] == "first" and t[2] == "second" and t[3] == "word")
 
@@ -306,12 +306,12 @@ for i in string.gmatch ("xuxx uu ppar r", "()(.)%2") do
 end
 assert(#t == 0)
 
-t = host.newtable()
+t = {}
 for i,j in string.gmatch("13 14 10 = 11, 15= 16, 22=23", "(%d+)%s*=%s*(%d+)") do
-  t[tonumber(i)] = tonumber(j)
+  t[i] = tonumber(j)
 end
 a = 0
-for k,v in pairs(t) do assert(k+1 == v+0); a=a+1 end
+for k,v in pairs(t) do assert(tonumber(k)+1 == v); a=a+1 end
 assert(a == 3)
 
 

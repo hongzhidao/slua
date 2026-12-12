@@ -2,7 +2,6 @@
 // See Copyright Notice in file lua.h
 
 return function (host)
-local fields = host.fields
 local load = host.compile
 
 if not T then
@@ -25,24 +24,26 @@ end
 
 print('testing C API')
 
-local a = T.testC("pushvalue R; return 1")
-assert(type(a) == "table")
+local a
+checkerr("registry", pcall(T.testC, "pushvalue R; return 1"))
+checkerr("registry", pcall(T.testC, "copy R 1"))
+checkerr("registry", pcall(T.testC, "copy 1 R"))
 
 local seq = T.testC("newarray 8; return 1")
 assert(type(seq) == "array" and #seq == 0)
 array.push(seq, nil)
 array.push(seq, seq)
 assert(rawlen(seq) == 2 and seq[1] == nil and array.pop(seq) == seq)
-T.testC("settable -3", seq, 1, seq)
-assert(T.testC("gettable -2; return 1", seq, 1) == seq)
+T.testC("rawset -3", seq, 1, seq)
+assert(T.testC("rawget -2; return 1", seq, 1) == seq)
 seq[1] = nil
 assert(array.pop(seq) == nil and #seq == 0)
 assert(not pcall(array.pop, seq))
 
 local record = T.testC("newobject 4; return 1")
 assert(type(record) == "object" and next(record) == nil)
-T.testC("settable -3", record, "self", record)
-assert(T.testC("gettable -2; return 1", record, "self") == record)
+T.testC("rawset -3", record, "self", record)
+assert(T.testC("rawget -2; return 1", record, "self") == record)
 record.self = nil
 assert(next(record) == "self" and not pcall(rawset, record, 1, true))
 
@@ -279,7 +280,7 @@ local function count (x, n)
     isstring %d;
     isfunction %d;
     iscfunction %d;
-    istable %d;
+    isobject %d;
     isuserdata %d;
     isnil %d;
     isnull %d;
@@ -293,7 +294,7 @@ end
 assert(count(3) == 2)
 assert(count('alo') == 1)
 assert(count('32') == 2)
-assert(count(host.newtable()) == 1)
+assert(count({}) == 1)
 assert(count(print) == 2)
 assert(count(function () end) == 1)
 assert(count(nil) == 1)
@@ -311,18 +312,18 @@ end
 local null = T.pushuserdata(0)
 local hfunc = string.gmatch("", "")    // a "heavy C function" (with upvalues)
 assert(select("#", T.upvalue(hfunc, 1)) == 2)
-assert(to("tostring", host.newtable()) == nil)
+assert(to("tostring", {}) == nil)
 assert(to("tostring", "alo") == "alo")
 assert(to("tostring", 12) == "12")
 assert(to("tostring", 12, 3) == nil)
-assert(to("objsize", host.newtable()) == 0)
+assert(to("objsize", {}) == 0)
 assert(to("objsize", [1,2,3]) == 3)
 assert(to("objsize", "alo\0\0a") == 6)
 assert(to("objsize", T.newuserdata(0)) == 0)
 assert(to("objsize", T.newuserdata(101)) == 101)
 assert(to("objsize", 124) == 0)
 assert(to("objsize", true) == 0)
-assert(to("tonumber", host.newtable()) == 0)
+assert(to("tonumber", {}) == 0)
 assert(to("tonumber", "12") == 12)
 assert(to("tonumber", "s2") == 0)
 assert(to("tonumber", 1, 20) == 0)
@@ -374,7 +375,7 @@ print("testing panic function")
   // memory error + state status
   local x = T.checkpanic(
     """ alloccount 0    # force a memory error in next line
-       newtable
+       newobject 0
     """,
     """
        alloccount -1   # allow free allocations again
@@ -416,9 +417,9 @@ end
 
 
 local lim = _soft and 500 or 12000
-local prog = ["checkstack " .. (lim * 2 + 100) .. "msg", "newtable"]
+local prog = ["checkstack " .. (lim * 2 + 100) .. "msg", "newobject 0"]
 for i = 1,lim do
-  array.push(prog, "pushnum " .. i)
+  array.push(prog, "pushstring " .. i)
   array.push(prog, "pushnum " .. i * 10)
 end
 
@@ -426,7 +427,7 @@ array.push(prog, "getglobal math")
 array.push(prog, "insert " .. -(2*lim + 2))
 
 for i = 1,lim do
-  array.push(prog, "settable " .. -(2*(lim - i + 1) + 1))
+  array.push(prog, "rawset " .. -(2*(lim - i + 1) + 1))
 end
 
 array.push(prog, "return 2")
@@ -434,7 +435,7 @@ array.push(prog, "return 2")
 prog = array.concat(prog, ";")
 local g, t = T.testC(prog)
 assert(g == math)
-for i = 1,lim do assert(t[i] == i*10); host.tabledelete(t, i) end
+for i = 1,lim do assert(t[tostring(i)] == i*10); object.delete(t, tostring(i)) end
 assert(next(t) == nil)
 prog, g, t = nil
 
@@ -474,77 +475,31 @@ print"+"
 
 // testing table access
 
-;(function ()   // getp/setp
-  local a = host.newtable()
-  local a1 = T.testC("rawsetp 2 1; return 1", a, 20)
-  assert(a == a1)
-  assert(a[T.pushuserdata(1)] == 20)
-  local a1, res = T.testC("rawgetp -1 1; return 2", a)
-  assert(a == a1 and res == 20)
-  T.testC("rawsetp 2 1", a, nil)
-  local key = T.pushuserdata(1)
-  assert(next(a) == key and host.tablehas(a, key) and a[key] == nil)
-  assert(host.tabledelete(a, key) and next(a) == nil)
+;(function ()   // Pointer keys belong to the registry, not objects.
+  T.testC('rawsetp R 1', 20)
+  assert(T.testC('rawgetp R 1; return 1') == 20)
+  T.testC('rawsetp R 1', nil)
+  assert(T.testC('rawgetp R 1; return 1') == nil)
 end)()
 
-
-;(function ()  // using the table itself as index
-  local a = host.newtable()
-  a[a] = 10
-  local prog = "gettable -1; return *"
-  local res = [T.testC(prog, a)]
-  assert(#res == 2 and res[1] == prog and res[2] == 10)
-
-  local prog = "settable -2; return *"
-  local res = [T.testC(prog, a, 20)]
-  assert(a[a] == 20)
-  assert(#res == 1 and res[1] == prog)
-
-  // raw
-  a[a] = 10
-  local prog = "rawget -1; return *"
-  local res = [T.testC(prog, a)]
-  assert(#res == 2 and res[1] == prog and res[2] == 10)
-
-  local prog = "rawset -2; return *"
-  local res = [T.testC(prog, a, 20)]
-  assert(a[a] == 20)
-  assert(#res == 1 and res[1] == prog)
-
-  // using the table as the value to set
-  local prog = "rawset -1; return *"
-  local res = [T.testC(prog, 30, a)]
-  assert(a[30] == a)
-  assert(#res == 1 and res[1] == prog)
-
-  local prog = "settable -1; return *"
-  local res = [T.testC(prog, 40, a)]
-  assert(a[40] == a)
-  assert(#res == 1 and res[1] == prog)
-
-  local prog = "rawseti -1 100; return *"
-  local res = [T.testC(prog, a)]
-  assert(a[100] == a)
-  assert(#res == 1 and res[1] == prog)
-
-  local prog = "seti -1 200; return *"
-  local res = [T.testC(prog, a)]
-  assert(a[200] == a)
-  assert(#res == 1 and res[1] == prog)
+;(function ()  // The container and value can alias the same stack slot.
+  local a = {}
+  T.testC('rawset -1', 'self', a)
+  assert(a.self == a)
+  local seq = [nil, nil]
+  T.testC('rawseti -1 1', seq)
+  T.testC('seti -1 2', seq)
+  assert(seq[1] == seq and seq[2] == seq)
 end)()
 
-a = fields(['x', 0, 'y', 12])
-x, y = T.testC("gettable 2; pushvalue 4; gettable 2; return 2",
+a = {x: 0, y: 12}
+x, y = T.testC("rawget 2; pushvalue 4; rawget 2; return 2",
                 a, 3, "y", 4, "x")
 assert(x == 0 and y == 12)
-T.testC("settable -5", a, 3, 4, "x", 15)
+T.testC("rawset -5", a, 3, 4, "x", 15)
 assert(a.x == 15)
-a[a] = print
-x = T.testC("gettable 2; return 1", a)  // table and key are the same object!
-assert(x == print)
-T.testC("settable 2", a, "x")    // table and key are the same object!
-assert(a[a] == "x")
-
+checkerr('object key must be a string', pcall(T.testC, 'rawget 2', a))
+checkerr('object key must be a string', pcall(T.testC, 'rawset 2', a, 'x'))
 
 //
 ;(function ()   // testing getfield/setfield with long keys
@@ -563,7 +518,7 @@ assert(a[a] == "x")
 end)()
 
 // testing next
-a = host.newtable()
+a = {}
 t = [T.testC("next; return *", a, nil)]
 tcheck(t, [a])
 a = {a:3}
@@ -578,8 +533,9 @@ tcheck(t, [a])
 
 ;(function ()
   local A = T.testC""" pushnum 10; pushnum 20; pushcclosure 2; return 1"""
-  t, b, c = A("""pushvalue U0; pushvalue U1; pushvalue U2; return 3""")
-  assert(b == 10 and c == 20 and type(t) == 'table')
+  checkerr("registry", pcall(A, "pushvalue U0"))
+  b, c = A("pushvalue U1; pushvalue U2; return 2")
+  assert(b == 10 and c == 20)
   a, b = A("""tostring U3; tonumber U4; return 2""")
   assert(a == nil and b == 0)
   A("""pushnum 100; pushnum 200; replace U2; replace U1""")
@@ -622,9 +578,9 @@ end)()
 
 // testing get/setuservalue
 // bug in 5.1.2
-checkerr("got number", pcall(T.setuservalue, 3, host.newtable()))
-checkerr("got nil", pcall(T.setuservalue, nil, host.newtable()))
-checkerr("got light userdata", pcall(T.setuservalue, T.pushuserdata(1), host.newtable()))
+checkerr("got number", pcall(T.setuservalue, 3, {}))
+checkerr("got nil", pcall(T.setuservalue, nil, {}))
+checkerr("got light userdata", pcall(T.setuservalue, T.pushuserdata(1), {}))
 
 // testing multiple user values
 local b = T.newuserdata(0, 10)
@@ -639,7 +595,7 @@ end
   local v, p = T.getuservalue(b, 11)
   assert(v == nil and not p)
 end)()
-local t = [true, false, 4.56, print, host.newtable(), b, "XYZ"]
+local t = [true, false, 4.56, print, {}, b, "XYZ"]
 for k, v in ipairs(t) do
   T.setuservalue(b, v, k)
 end
@@ -688,14 +644,14 @@ b = nil
 // testing locks (refs)
 
 // reuse of references
-local i = T.ref(host.newtable())
+local i = T.ref({})
 T.unref(i)
-assert(T.ref(host.newtable()) == i)
+assert(T.ref({}) == i)
 
-local Arr = host.newtable()
+local Arr = []
 local Lim = 100
 for i=1,Lim do   // lock many objects
-  Arr[i] = T.ref(host.newtable())
+  array.push(Arr, T.ref({}))
 end
 
 assert(T.ref(nil) == -1 and T.getref(-1) == nil)
@@ -706,7 +662,7 @@ for i=1,Lim do   // unlock all them
 end
 
 local function printlocks ()
-  local f = T.makeCfunc("gettable R; return 1")
+  local f = T.makeCfunc("rawget R; return 1")
   local n = f("n")
   print("n", n)
   for i=0,n do
@@ -716,24 +672,24 @@ end
 
 
 for i=1,Lim do   // lock many objects
-  Arr[i] = T.ref(host.newtable())
+  Arr[i] = T.ref({})
 end
 
 for i=1,Lim,2 do   // unlock half of them
   T.unref(Arr[i])
 end
 
-assert(type(T.getref(Arr[2])) == 'table')
+assert(type(T.getref(Arr[2])) == 'object')
 
 
 assert(T.getref(-1) == nil)
 
 
-a = T.ref(host.newtable())
+a = T.ref({})
 
 collectgarbage()
 
-assert(type(T.getref(a)) == 'table')
+assert(type(T.getref(a)) == 'object')
 
 
 // test whether udate collection frees memory in the right time
@@ -761,8 +717,10 @@ collectgarbage("stop")
 
 a, b, c = T.newuserdata(0), T.newuserdata(0), T.newuserdata(0)
 
-// Test references in an arbitrary table
-local reftable = host.newtable()
+// Test references in a caller-owned array.
+local reftable = []
+assert(T.ref(nil, reftable) == -1 and T.getref(-1, reftable) == nil)
+assert(#reftable == 0)
 local d = T.ref(a, reftable);
 local e = T.ref(b, reftable);
 local f = T.ref(c, reftable);
@@ -802,18 +760,15 @@ end
 assert(T.testC("compare EQ 2 4; return 1", print, 1, print, 20))
 assert(T.testC("compare EQ 3 2; return 1", 'alo', "alo"))
 assert(T.testC("compare EQ 2 3; return 1", nil, nil))
-assert(not T.testC("compare EQ 2 3; return 1", host.newtable(), host.newtable()))
+assert(not T.testC("compare EQ 2 3; return 1", {}, {}))
 assert(not T.testC("compare EQ 2 3; return 1"))
 assert(not T.testC("compare EQ 2 3; return 1", 3))
 
 // test for userdata vals
 ;(function ()
-  local a = host.newtable(); local lim = 30
-  for i=0,lim do a[i] = T.pushuserdata(i) end
-  for i=0,lim do assert(T.udataval(a[i]) == i) end
-  for i=0,lim do assert(T.pushuserdata(i) == a[i]) end
-  for i=0,lim do a[a[i]] = i end
-  for i=0,lim do a[T.pushuserdata(i)] = i end
+  local a = []; local lim = 30
+  for i=0,lim do array.push(a, T.pushuserdata(i)) end
+  for i=0,lim do assert(T.udataval(a[i+1]) == i and T.pushuserdata(i) == a[i+1]) end
   assert(type(tostring(a[1])) == "string")
 end)()
 
@@ -858,9 +813,9 @@ T.closestate(L1);
 
 L1 = T.newstate()
 T.openlibs(L1)
-T.testC(L1, "newtable; setglobal a")
+T.testC(L1, "newobject 0; setglobal a")
 T.testC(L1, """getglobal "a"; pushstring "x"; pushint 1;
-             settable -3""")
+             rawset -3""")
 assert(T.doremote(L1, "return a.x") == "1")
 
 T.closestate(L1)

@@ -3,7 +3,7 @@
 
 return function (host)
 local function checkexternalkeys ()
-  local t = host.newtable()
+  local t = {}
   local str, str1, tt, str2
   for _, len in ipairs([0, 10, 39, 40, 41, 1000]) do
     str = string.rep("a", len)
@@ -29,12 +29,12 @@ local res, res2 = 27
 
 local a, b = 1, 2+3
 assert(a==1 and b==5)
-a=host.newtable()
+a={}
 local function f() return 10, 11, 12 end
-a.x, b, a[1] = 1, 2, f()
-assert(a.x==1 and b==2 and a[1]==10)
-a[f()], b, a[f()+3] = f(), a, 'x'
-assert(a[10] == 10 and b == a and a[13] == 'x')
+a.x, b, a.first = 1, 2, f()
+assert(a.x==1 and b==2 and a.first==10)
+a[tostring(f())], b, a[tostring(f()+3)] = f(), a, 'x'
+assert(a["10"] == 10 and b == a and a["13"] == 'x')
 
 ;(function ()
   local f = function (n) local x = []; for i=1,n do array.push(x, i) end;
@@ -86,36 +86,14 @@ assert(not "x" == false)
 assert({} ~= {})
 print('+')
 
-a = host.newtable()
-a[true] = 20
-a[false] = 10
-assert(a[1<2] == 20 and a[1>2] == 10)
-
 function f(a) return a end
 
-local a = host.newtable()
-for i=3000,-3000,-1 do a[i + 0.0] = i; end
-a[10e30] = "alo"; a[true] = 10; a[false] = 20
-assert(a[10e30] == 'alo' and a[not 1] == 20 and a[10<20] == 10)
-for i=3000,-3000,-1 do assert(a[i] == i); end
-a[print] = assert
-a[f] = print
-a[a] = a
-assert(a[a][a][a][a][print] == assert)
-a[print](a[a[f]] == a[print])
-assert(not pcall(function () local a = host.newtable(); a[nil] = 10 end))
-assert(not pcall(function () local a = host.newtable(); a[nil] = 10 end))
-assert(a[nil] == nil)
-a = nil
-
 local a, b, c
-a = host.newtable(9, 4)
-for i=1,9 do a[i]=11-i end
-a[-3], a[f], a.a, a.b = 'a', print, 'a', 'ab'
-a, a.x, a.y = a, a[-3]
-assert(a[1]==10 and a[-3]==a.a and a[f]==print and a.x=='a' and not a.y)
-a[1], f(a)[2], b, c = {'alo':assert}, 10, a[1], a[f], 6, 10, 23, f(a), 2
-a[1].alo(a[2]==10 and b==10 and c==print)
+a = {items: [10, nil], callback: print, a: 'a'}
+a, a.x, a.y = a, a.a
+assert(a.x == 'a' and not a.y)
+a.items[1], f(a).items[2], b, c = {alo: assert}, 10, a.items[1], a.callback, 6, 10, 23, f(a), 2
+a.items[1].alo(a.items[2] == 10 and b == 10 and c == print)
 
 a.aVeryLongName012345678901234567890123456789012345678901234567890123456789 = 10
 local function foo ()
@@ -124,37 +102,6 @@ end
 assert(foo() == 10 and
 a.aVeryLongName012345678901234567890123456789012345678901234567890123456789 ==
 10)
-
-
-// test of large float/integer indices
-
-// compute maximum integer where all bits fit in a float
-local maxint = math.maxinteger
-
-// trim (if needed) to fit in a float
-while maxint ~= (maxint + 0.0) or (maxint - 1) ~= (maxint - 1.0) do
-  maxint = maxint \ 2
-end
-
-local maxintF = maxint + 0.0   // float version
-
-assert(maxintF == maxint and math.type(maxintF) == "float" and
-       maxintF >= 2.0^14)
-
-// floats and integers must index the same places
-a[maxintF] = 10; a[maxintF - 1.0] = 11;
-a[-maxintF] = 12; a[-maxintF + 1.0] = 13;
-
-assert(a[maxint] == 10 and a[maxint - 1] == 11 and
-       a[-maxint] == 12 and a[-maxint + 1] == 13)
-
-a[maxint] = 20
-a[-maxint] = 22
-
-assert(a[maxintF] == 20 and a[maxintF - 1.0] == 11 and
-       a[-maxintF] == 22 and a[-maxintF + 1.0] == 13)
-
-a = nil
 
 
 // test conflicts in multiple assignment
@@ -182,7 +129,7 @@ end)()
   foo()
   assert(i == 2 and b[1] == 1 and a == 1 and j == b and b[2] == 2 and
          b[3] == 1)
-  local t = host.newtable();
+  local t = [nil];
   (function (a) t[a], a = 10, 20  end)(1);
   assert(t[1] == 10)
 end)()

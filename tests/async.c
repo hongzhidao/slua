@@ -308,19 +308,19 @@ static void checkrandomstate (void) {
     assert(L != NULL);
     luaL_openlibs(L);
     assert(!L->randseeded);
-    assert(lua_getglobal(L, "math") == LUA_TTABLE);
+    assert(lua_getglobal(L, "math") == LUA_TOBJECT);
     lua_getfield(L, 1, "randomseed");
     lua_pushinteger(L, 1007);
     lua_call(L, 1, 0);
   }
   assert(drawrandom(states[0], 1) == drawrandom(states[1], 1));
   /* A fresh math table in the first VM continues that VM's stream. */
-  lua_pushglobaltable(states[0]);
+  lua_pushglobals(states[0]);
   lua_pushliteral(states[0], "math");
   assert(lua_rawdelete(states[0], -2));
   lua_pop(states[0], 1);
   luaL_openlibs(states[0]);
-  assert(lua_getglobal(states[0], "math") == LUA_TTABLE);
+  assert(lua_getglobal(states[0], "math") == LUA_TOBJECT);
   assert(!lua_rawequal(states[0], 1, 2));
   assert(drawrandom(states[0], 2) == drawrandom(states[1], 1));
   assert(drawrandom(states[0], 1) == drawrandom(states[1], 1));

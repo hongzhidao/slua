@@ -47,13 +47,13 @@ end
 
 
 local function toomanystr ()
-  local a = host.newtable()
+  local a = []
   local st, msg = pcall(function ()
     for i = 1, math.huge do
       if i % (0x100000) == 0 then
         print(string.format("(%d M)", i \ 2^20))
       end
-      a[i] = string.pack("I", i)
+      array.push(a, string.pack("I", i))
      end
   end)
   local size = #a
@@ -65,13 +65,13 @@ end
 
 
 local function toomanyidx ()
-  local a = host.newtable()
+  local a = []
   local st, msg = pcall(function ()
     for i = 1, math.huge do
       if i % (0x100000) == 0 then
         print(string.format("(%d M)", i \ 2^20))
       end
-      a[i] = i
+      array.push(a, i)
      end
   end)
   print("\nmemory: ", collectgarbage'count' * 1024)

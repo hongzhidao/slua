@@ -35,7 +35,7 @@ typedef enum {
   VNONRELOC,  /* expression has its value in a fixed register;
                  info = result register */
   VLOCAL,  /* local variable; info = register index */
-  VGLOBAL,  /* host global; strval = name in the state's global table */
+  VGLOBAL,  /* host global; strval = name in the state's global environment */
   VUPVAL,  /* upvalue variable; info = index of upvalue in 'upvalues' */
   VINDEXED,  /* indexed variable;
                 ind.t = table register;

@@ -20,6 +20,7 @@
 #include "lua_gc.h"
 #include "lua_api.h"
 #include "lua_mem.h"
+#include "lua_object.h"
 #include "lua_parser.h"
 #include "lua_state.h"
 #include "lua_string.h"
@@ -486,13 +487,14 @@ static void init_registry (lua_State *L) {
   /* create registry */
   TValue aux;
   Table *registry = lua_table_new(L);
+  Object *globals;
   sethvalue(L, &L->l_registry, registry);
   lua_table_resize(L, registry, LUA_RIDX_LAST, 0);
   /* registry[1] = false */
   setbfvalue(&aux);
   lua_table_setint(L, registry, 1, &aux);
-  /* registry[LUA_RIDX_GLOBALS] = new table (table of globals) */
-  sethvalue(L, &aux, lua_table_new(L));
+  globals = lua_object_new(L);
+  setgcovalue(L, &aux, obj2gco(globals));
   lua_table_setint(L, registry, LUA_RIDX_GLOBALS, &aux);
 }
 
@@ -512,13 +514,13 @@ static void f_luaopen (lua_State *L, void *ud) {
 }
 
 
-Table *lua_state_globals (lua_State *L) {
+Object *lua_state_globals (lua_State *L) {
   TValue globals;
   lu_byte tag = lua_table_getint(hvalue(&L->l_registry), LUA_RIDX_GLOBALS,
                                 &globals);
-  api_check(L, novariant(tag) == LUA_TTABLE, "global table must exist");
-  (void)tag;
-  return hvalue(&globals);
+  if (novariant(tag) != LUA_TOBJECT)
+    lua_debug_runerror(L, "global environment must be an object");
+  return objectvalue(&globals);
 }
 
 

@@ -13,7 +13,7 @@ local oldmode = collectgarbage("generational")
 
 // ensure that table barrier evolves correctly
 ;(function ()
-  local U = host.newtable()
+  local U = [nil]
   // full collection makes 'U' old
   collectgarbage()
   assert(not T or T.gcage(U) == "old")
@@ -57,7 +57,7 @@ end)()
 
 // Young values inserted into an old table survive minor collections.
 ;(function ()
-  local t = host.newtable()
+  local t = {}
   collectgarbage()
   assert(not T or T.gcage(t) == 'old')
   t.value = [10]
@@ -125,15 +125,15 @@ assert(collectgarbage'isrunning')
   // make "majorminor" large enough to force a left-shift
   // when applying the parameter (internal details)
   local oldmm = collectgarbage("param", "majorminor", 2000)
+  local oldmajor = collectgarbage("param", "minormajor", 1)
 
   collectgarbage(); collectgarbage()
   assert(not T or T.gcquery() == "genminor")
 
   local M = collectgarbage"count" * 1024
 
-  // create a large table
-  local t = host.newtable()
-  for i = 1, lim do t[i] = true end
+  // Keep one large allocation alive through the minor collections.
+  local t = array.create(lim)
   assert(collectgarbage"count" * 1024 > M + lim * string.packsize"j")
 
   // force collector to "generational major" mode, doing several
@@ -141,18 +141,15 @@ assert(collectgarbage'isrunning')
   collectgarbage"step"; collectgarbage"step"; collectgarbage"step"
   assert(not T or T.gcquery() == "genmajor")
 
-  // shrink the table
-  for i = 1, lim do host.tabledelete(t, i) end
-  t[2 * lim] = true
-  assert(collectgarbage"count" < M * 5/4)
-
-  // bug was here, an assert violation when checking whether to
-  // return to 'genminor'
+  // Drop it before the major step computes the change in live memory.
+  t = nil
   collectgarbage"step"
+  assert(collectgarbage"count" * 1024 < M * 5/4)
 
   // restore previous parameters
   collectgarbage("param", "stepmul", oldsm)
   collectgarbage("param", "majorminor", oldmm)
+  collectgarbage("param", "minormajor", oldmajor)
 end)()
 
 

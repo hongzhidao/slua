@@ -4,6 +4,7 @@
 
 #include "lua_value.h"
 
+LUAI_FUNC Object *lua_object_new (lua_State *L);
 LUAI_FUNC void lua_object_create (lua_State *L, StkId dest, unsigned nfields);
 LUAI_FUNC void lua_object_free (lua_State *L, Object *o);
 LUAI_FUNC lu_byte lua_object_get (lua_State *L, Object *o, const TValue *key,

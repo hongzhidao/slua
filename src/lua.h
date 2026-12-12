@@ -64,13 +64,12 @@ typedef struct lua_State lua_State;
 #define LUA_TLIGHTUSERDATA	2
 #define LUA_TNUMBER		3
 #define LUA_TSTRING		4
-#define LUA_TTABLE		5
+#define LUA_TOBJECT		5
 #define LUA_TFUNCTION		6
 #define LUA_TUSERDATA		7
 #define LUA_TARRAY		8
-#define LUA_TOBJECT		9
 
-#define LUA_NUMTYPES		10
+#define LUA_NUMTYPES		9
 
 
 
@@ -240,7 +239,6 @@ LUA_API void  (lua_pushlightuserdata) (lua_State *L, void *p);
 ** get functions (Lua -> stack)
 */
 LUA_API int (lua_getglobal) (lua_State *L, const char *name);
-LUA_API int (lua_gettable) (lua_State *L, int idx);
 LUA_API int (lua_getfield) (lua_State *L, int idx, const char *k);
 LUA_API int (lua_geti) (lua_State *L, int idx, lua_Integer n);
 LUA_API int (lua_rawget) (lua_State *L, int idx);
@@ -249,7 +247,6 @@ LUA_API int (lua_rawdelete) (lua_State *L, int idx);
 LUA_API int (lua_rawgeti) (lua_State *L, int idx, lua_Integer n);
 LUA_API int (lua_rawgetp) (lua_State *L, int idx, const void *p);
 
-LUA_API void  (lua_createtable) (lua_State *L, int narr, int nrec);
 LUA_API void  (lua_createarray) (lua_State *L, int capacity);
 LUA_API void  (lua_createobject) (lua_State *L, int nfields);
 LUA_API void  (lua_arraypush) (lua_State *L, int idx);
@@ -262,7 +259,6 @@ LUA_API int  (lua_getiuservalue) (lua_State *L, int idx, int n);
 ** set functions (stack -> Lua)
 */
 LUA_API void  (lua_setglobal) (lua_State *L, const char *name);
-LUA_API void  (lua_settable) (lua_State *L, int idx);
 LUA_API void  (lua_setfield) (lua_State *L, int idx, const char *k);
 LUA_API void  (lua_seti) (lua_State *L, int idx, lua_Integer n);
 LUA_API void  (lua_rawset) (lua_State *L, int idx);
@@ -373,14 +369,11 @@ LUA_API void      (lua_setallocf) (lua_State *L, lua_Alloc f, void *ud);
 
 #define lua_pop(L,n)		lua_settop(L, -(n)-1)
 
-#define lua_newtable(L)		lua_createtable(L, 0, 0)
-
 #define lua_register(L,n,f) (lua_pushcfunction(L, (f)), lua_setglobal(L, (n)))
 
 #define lua_pushcfunction(L,f)	lua_pushcclosure(L, (f), 0)
 
 #define lua_isfunction(L,n)	(lua_type(L, (n)) == LUA_TFUNCTION)
-#define lua_istable(L,n)	(lua_type(L, (n)) == LUA_TTABLE)
 #define lua_isarray(L,n)	(lua_type(L, (n)) == LUA_TARRAY)
 #define lua_isobject(L,n)	(lua_type(L, (n)) == LUA_TOBJECT)
 #define lua_islightuserdata(L,n)	(lua_type(L, (n)) == LUA_TLIGHTUSERDATA)
@@ -391,7 +384,7 @@ LUA_API void      (lua_setallocf) (lua_State *L, lua_Alloc f, void *ud);
 
 #define lua_pushliteral(L, s)	lua_pushstring(L, "" s)
 
-#define lua_pushglobaltable(L)  \
+#define lua_pushglobals(L)  \
 	((void)lua_rawgeti(L, LUA_REGISTRYINDEX, LUA_RIDX_GLOBALS))
 
 #define lua_tostring(L,i)	lua_tolstring(L, (i), NULL)

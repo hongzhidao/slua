@@ -75,9 +75,9 @@ All values in Lua are first-class values.
 This means that all values can be stored in variables,
 passed as arguments to other functions, and returned as results.
 
-There are nine @x{basic types} in Lua:
+There are eight @x{basic types} in Lua:
 @def{nil}, @def{boolean}, @def{number}, @def{string},
-@def{function}, @def{userdata}, @def{table}, @def{array}, and @def{object}.
+@def{function}, @def{userdata}, @def{array}, and @def{object}.
 The type @emph{nil} has one single value, @nil,
 whose main property is to be different from any other value;
 it often represents the absence of a useful value.
@@ -159,48 +159,7 @@ Use @Lid{object.has} to distinguish an absent field from a stored @nil,
 and @Lid{object.delete} to remove a field.
 See @See{objectconstructor} for the constructor syntax.
 
-The type @emph{table} implements @x{associative arrays},
-that is, @x{arrays} that can have as indices not only numbers,
-but any Lua value except @nil and @x{NaN}.
-(@emphx{Not a Number} is a special floating-point value
-used by the @x{IEEE 754} standard to represent
-undefined numerical results, such as @T{0/0}.)
-Tables can be @emph{heterogeneous};
-that is, they can contain values of all types, including @nil.
-Assigning @nil stores that value. Reading an absent key also gives @nil.
-The host can test membership with @Lid{lua_rawhas} and remove entries with @Lid{lua_rawdelete}.
-
-Tables can be used to represent lists,
-symbol tables, sets, records, graphs, trees, etc.
-To represent @x{records}, Lua uses the field name as an index.
-The language supports this representation by
-providing @id{a.name} as syntactic sugar for @T{a["name"]}.
-The C API creates tables with @Lid{lua_createtable}.
-In Lua code, use an array or object constructor instead.
-
-Like indices,
-the values of table fields can be of any type.
-In particular,
-because functions are first-class values,
-table fields can contain functions.
-Thus tables can also carry @emph{methods} @see{func-def}.
-
-The indexing of tables follows
-the definition of raw equality in the language.
-The expressions @T{a[i]} and @T{a[j]}
-denote the same table element
-if and only if @id{i} and @id{j} are equal.
-In particular, floats with integral values
-are equal to their respective integers
-(e.g., @T{1.0 == 1}).
-To avoid ambiguities,
-any float used as a key that is equal to an integer
-is converted to that integer.
-For instance, if you write @T{a[2.0] = true},
-the actual key inserted into the table will be the integer @T{2}.
-
-
-Objects, arrays, tables, functions, and (full) userdata values have reference semantics:
+Objects, arrays, functions, and (full) userdata values have reference semantics:
 variables do not actually @emph{contain} these values,
 only @emph{references} to them.
 Assignment, parameter passing, and function returns
@@ -290,10 +249,9 @@ A binding with value @nil is still registered.
 If the host deletes the key with @Lid{lua_rawdelete}, new chunks cannot
 resolve that name. Previously compiled code can still read the missing
 key as @nil or write it again.
-These rules do not restrict adding fields to ordinary tables.
+These rules do not restrict adding fields to ordinary objects.
 
-The standard libraries do not expose the global environment to Lua as a table.
-C code can access the table with @Lid{lua_pushglobaltable}.
+C code can access the global environment object with @Lid{lua_pushglobals}.
 There is no predefined @id{_G} or implicit @id{_ENV} upvalue.
 Declaring a local variable or parameter named @id{_ENV}
 has no effect on name resolution.
@@ -380,7 +338,7 @@ or freeing it when the objects are no longer needed.
 Lua manages memory automatically by running
 a @def{garbage collector} to collect all @emph{dead} objects.
 All memory used by Lua is subject to automatic management:
-strings, tables, userdata, functions, internal structures, etc.
+strings, objects, arrays, userdata, functions, internal structures, etc.
 
 An object is considered @def{dead}
 as soon as the collector can be sure the object
@@ -398,7 +356,7 @@ Because Lua has no knowledge about @N{C code},
 it never collects objects accessible through the stack, the registry
 @see{registry}, or the global environment @see{globalenv}.
 
-A reachable table keeps all its keys and values alive,
+A reachable object keeps all its keys and values alive,
 including keys whose value is @nil.
 
 The garbage collector (GC) in Lua can work in two modes:
@@ -554,7 +512,7 @@ in Lua can be any string of Latin letters,
 Arabic-Indic digits, and underscores,
 not beginning with a digit and
 not being a reserved word.
-Identifiers are used to name variables and table fields.
+Identifiers are used to name variables and object fields.
 
 The following @def{keywords} are reserved
 and cannot be used as names:
@@ -711,7 +669,7 @@ Two consecutive minus signs are separate operators:
 
 Variables are places that store values.
 There are three kinds of variables in Lua:
-global variables, local variables, and table fields.
+global variables, local variables, and object fields.
 
 A single name can denote a global variable or a local variable
 (or a function's formal parameter,
@@ -727,7 +685,7 @@ defined inside their scope @see{globalenv}.
 
 A local variable declared without an initial value holds @nil.
 
-Square brackets are used to index a table, an object, or an array:
+Square brackets are used to index an object or an array:
 @Produc{
 @producname{var}@producbody{prefixexp @bnfter{[} exp @bnfter{]}}
 }
@@ -1234,11 +1192,11 @@ Otherwise, the values of the operands are compared.
 Strings are equal if they have the same byte content.
 Numbers are equal if they denote the same mathematical value.
 
-Objects, arrays, tables, and userdata
+Objects, arrays, and userdata
 are compared by reference:
 two objects are considered equal only if they are the same object.
 Every time you create a new object
-(an object, an array, a table, or a userdata),
+(an object, an array, or a userdata),
 this new object is different from any previously existing object.
 A function is always equal to itself.
 Functions with any detectable difference
@@ -1249,9 +1207,7 @@ may be classified as equal or not
 
 Equality comparisons do not convert strings to numbers
 or vice versa.
-Thus, @T{"0"==0} evaluates to @false,
-and @T{t[0]} and @T{t["0"]} denote different
-entries in a table.
+Thus, @T{"0"==0} evaluates to @false.
 
 The operator @T{~=} is exactly the negation of equality (@T{==}).
 
@@ -1321,41 +1277,6 @@ The length of a string is its number of bytes.
 character is one byte.)
 
 The length of an array is its number of elements, including any trailing @nil values.
-
-The length operator applied on a table
-returns a @x{border} in that table.
-A @def{border} is any positive integer index present in the table
-that is followed by an absent index,
-plus two limit cases:
-zero, when index 1 is absent;
-and the maximum value for an integer, when that index is present.
-Note that keys that are not positive integers
-do not interfere with borders.
-
-A table with exactly one border is called a @def{sequence}.
-For instance, a table with the consecutive integer keys 1 through 5
-has length 5 even if one of its values is @nil.
-A table with integer keys 1, 2, 3, and 5 has two borders (3 and 5),
-and therefore it is not a sequence.
-(The absent index 4 is called a @emphx{hole}.)
-A table with only the integer keys 2, 3, and 6
-has three borders (0, 3, and 6),
-so it is not a sequence, too.
-An empty table is a sequence with border 0.
-
-When @id{t} is a sequence,
-@T{#t} returns its only border,
-which corresponds to the intuitive notion of the length of the sequence.
-When @id{t} is not a sequence,
-@T{#t} can return any of its borders.
-(The exact one depends on details of
-the internal representation of the table,
-which in turn can depend on how the table was populated and
-the memory addresses of its non-numeric keys.)
-
-The computation of the length of a table
-has a guaranteed worst time of @M{O(log n)},
-where @M{n} is the largest integer key in the table.
 
 Applying the length operator to any other type raises an error.
 
@@ -1506,7 +1427,7 @@ local f; f = function () @rep{body} end
 The function can therefore refer to itself recursively.
 To update an existing binding instead, write @T{f = function () @rep{body} end}.
 
-A definition with a dotted or colon-qualified name assigns to a table field
+A definition with a dotted or colon-qualified name assigns to an object field
 and is allowed in any block. The statement
 @verbatim{
 function t.a.b.c.f () @rep{body} end
@@ -1899,7 +1820,8 @@ Lua provides a @def{registry},
 a predefined table that can be used by any @N{C code} to
 store whatever Lua values it needs to store.
 The registry table is always accessible at pseudo-index
-@defid{LUA_REGISTRYINDEX}.
+@defid{LUA_REGISTRYINDEX}. This pseudo-index allows access to individual
+entries; the registry itself cannot be pushed or copied as a Lua value.
 Any @N{C library} can store data into this table,
 but it must take care to choose keys
 that are different from those used
@@ -1914,8 +1836,8 @@ uppercase letters are reserved for Lua.
 Integer keys in the registry are reserved for the reference mechanism
 @seeC{luaL_ref} and predefined values. At index @defid{LUA_RIDX_GLOBALS}
 the registry holds the global environment @see{globalenv}.
-If the host replaces this table, subsequent global accesses use the new
-table, even in previously compiled functions.
+If the host replaces this object, subsequent global accesses use the new
+object, even in previously compiled functions.
 
 }
 
@@ -2193,7 +2115,7 @@ that is, the size given when it was allocated or reallocated.
 When @id{ptr} is @id{NULL},
 @id{osize} encodes the kind of object that Lua is allocating.
 @id{osize} is any of
-@Lid{LUA_TSTRING}, @Lid{LUA_TTABLE}, @Lid{LUA_TARRAY}, @Lid{LUA_TOBJECT}, @Lid{LUA_TFUNCTION},
+@Lid{LUA_TSTRING}, @Lid{LUA_TARRAY}, @Lid{LUA_TOBJECT}, @Lid{LUA_TFUNCTION},
 or @Lid{LUA_TUSERDATA} when (and only when)
 Lua is creating a new object of that type.
 When @id{osize} is some other value,
@@ -2324,7 +2246,7 @@ Here it is @N{in C}:
 @verbatim{
 lua_getglobal(L, "f");                  /* function to be called */
 lua_pushliteral(L, "how");                       /* 1st argument */
-lua_getglobal(L, "t");                    /* table to be indexed */
+lua_getglobal(L, "t");                    /* object to be indexed */
 lua_getfield(L, -1, "x");        /* push result of t.x (2nd arg) */
 lua_remove(L, -2);                  /* remove 't' from the stack */
 lua_pushinteger(L, 14);                          /* 3rd argument */
@@ -2461,12 +2383,13 @@ Concatenation is performed following the usual semantics of Lua
 }
 
 @APIEntry{void lua_copy (lua_State *L, int fromidx, int toidx);|
-@apii{0,0,-}
+@apii{0,0,e}
 
 Copies the element at index @id{fromidx}
 into the valid index @id{toidx},
 replacing the value at that position.
 Values at other positions are not affected.
+Neither index may be @id{LUA_REGISTRYINDEX}.
 
 }
 
@@ -2482,24 +2405,10 @@ Use @Lid{lua_arraypush} to append elements and @Lid{lua_geti} and
 @apii{0,1,e}
 Pushes an empty object. The non-negative @id{nfields} is a hint for the
 number of fields to reserve. Use @Lid{lua_getfield} and @Lid{lua_setfield}
-to access fields by name, or push a string key for @Lid{lua_gettable}
-and @Lid{lua_settable}.
+to access fields by name, or push a string key for @Lid{lua_rawget}
+and @Lid{lua_rawset}.
 }
 
-@APIEntry{void lua_createtable (lua_State *L, int nseq, int nrec);|
-@apii{0,1,m}
-
-Creates a new empty table and pushes it onto the stack.
-Parameter @id{nseq} is a hint for how many elements the table
-will have as a sequence;
-parameter @id{nrec} is a hint for how many other elements
-the table will have.
-Lua may use these hints to preallocate memory for the new table.
-This preallocation may help performance when you know in advance
-how many elements the table will have.
-Otherwise you should use the function @Lid{lua_newtable}.
-
-}
 
 @APIEntry{int lua_error (lua_State *L);|
 @apii{1,0,v}
@@ -2620,7 +2529,7 @@ but you can recompile Lua with a different size for this area.
 @APIEntry{int lua_getglobal (lua_State *L, const char *name);|
 @apii{0,1,m}
 
-Pushes onto the stack the value of the field @id{name} in the global table.
+Pushes onto the stack the value of the field @id{name} in the global environment object.
 Returns the type of that value.
 
 }
@@ -2630,20 +2539,6 @@ Returns the type of that value.
 
 Pushes onto the stack the value @T{t[i]},
 where @id{t} is the value at the given index.
-
-Returns the type of the pushed value.
-
-}
-
-@APIEntry{int lua_gettable (lua_State *L, int index);|
-@apii{1,1,v}
-
-Pushes onto the stack the value @T{t[k]},
-where @id{t} is the value at the given index
-and @id{k} is the value on the top of the stack.
-
-This function pops the key from the stack,
-pushing the resulting value in its place.
 
 Returns the type of the pushed value.
 
@@ -2791,13 +2686,6 @@ and @N{0 otherwise}.
 
 }
 
-@APIEntry{int lua_istable (lua_State *L, int index);|
-@apii{0,0,-}
-
-Returns 1 if the value at the given index is a table,
-and @N{0 otherwise}.
-
-}
 
 @APIEntry{int lua_isuserdata (lua_State *L, int index);|
 @apii{0,0,-}
@@ -2893,13 +2781,6 @@ is a seed for the hashing of strings.
 
 }
 
-@APIEntry{void lua_newtable (lua_State *L);|
-@apii{0,1,m}
-
-Creates a new empty table and pushes it onto the stack.
-It is equivalent to @T{lua_createtable(L,0,0)}.
-
-}
 
 @APIEntry{void *lua_newuserdatauv (lua_State *L, size_t size, int nuvalue);|
 @apii{0,1,m}
@@ -2924,14 +2805,14 @@ the corresponding userdata is alive @see{GC}.
 @apii{1,2|0,v}
 
 Pops a key from the stack,
-and pushes a key@En{}value pair from the table or object at the given index,
+and pushes a key@En{}value pair from the object at the given index or the registry,
 the @Q{next} pair after the given key.
-If there are no more elements in the table,
+If there are no more entries,
 then @Lid{lua_next} @N{returns 0} and pushes nothing.
 
-A typical table traversal looks like this:
+A typical object traversal looks like this:
 @verbatim{
-/* table is in the stack at index 't' */
+/* object is on the stack at index 't' */
 lua_pushnil(L);  /* first key */
 while (lua_next(L, t) != 0) {
   /* uses 'key' (at index -2) and 'value' (at index -1) */
@@ -2943,7 +2824,7 @@ while (lua_next(L, t) != 0) {
 }
 }
 
-While traversing a table,
+While traversing the registry,
 avoid calling @Lid{lua_tolstring} directly on a key,
 unless you know that the key is actually a string.
 Recall that @Lid{lua_tolstring} may change
@@ -2951,7 +2832,7 @@ the value at the given index;
 this confuses the next call to @Lid{lua_next}.
 
 This function may raise an error if the given key
-is neither @nil nor present in the table.
+is neither @nil nor present in the container.
 
 See function @Lid{next} for more details about the traversal.
 
@@ -3164,10 +3045,10 @@ must form a valid conversion specifier.
 
 }
 
-@APIEntry{void lua_pushglobaltable (lua_State *L);|
+@APIEntry{void lua_pushglobals (lua_State *L);|
 @apii{0,1,-}
 
-Pushes the global table from the registry onto the stack @see{registry}.
+Pushes the global environment object from the registry onto the stack @see{registry}.
 
 }
 
@@ -3250,10 +3131,10 @@ If @id{s} is @id{NULL}, pushes @nil and returns @id{NULL}.
 }
 
 @APIEntry{void lua_pushvalue (lua_State *L, int index);|
-@apii{0,1,-}
+@apii{0,1,e}
 
-Pushes a copy of the element at the given index
-onto the stack.
+Pushes a copy of the element at the given index onto the stack.
+The index may not be @id{LUA_REGISTRYINDEX}.
 
 }
 
@@ -3285,16 +3166,17 @@ Also @N{returns 0} if any of the indices are not valid.
 @APIEntry{int lua_rawget (lua_State *L, int index);|
 @apii{1,1,e}
 
-Reads an entry as in @Lid{lua_gettable}.
-The value at @id{index} must be a table or object.
-Object keys must be strings.
+Replaces the key on top of the stack with the corresponding value
+from the object, array, or registry at @id{index}.
+Returns the type of that value. Object keys must be strings;
+array keys must be valid indices.
 
 }
 
 @APIEntry{int lua_rawhas (lua_State *L, int index);|
 @apii{1,0,e}
 
-Pops a key and returns whether it is present in the table or object at @id{index}.
+Pops a key and returns whether it is present in the object, array, or registry at @id{index}.
 Object keys must be strings.
 
 }
@@ -3302,7 +3184,7 @@ Object keys must be strings.
 @APIEntry{int lua_rawdelete (lua_State *L, int index);|
 @apii{1,0,e}
 
-Pops a key and removes its entry from the table or object at @id{index}. Returns whether there was an entry to remove.
+Pops a key and removes its entry from the object or registry at @id{index}. Returns whether there was an entry to remove.
 Object keys must be strings.
 
 }
@@ -3311,7 +3193,7 @@ Object keys must be strings.
 @apii{0,1,-}
 
 Pushes onto the stack the value @T{t[n]},
-where @id{t} is the table at the given index.
+where @id{t} is the array or registry at the given index.
 
 Returns the type of the pushed value.
 
@@ -3321,7 +3203,7 @@ Returns the type of the pushed value.
 @apii{0,1,-}
 
 Pushes onto the stack the value @T{t[k]},
-where @id{t} is the table at the given index and
+where @id{index} is @id{LUA_REGISTRYINDEX}, @id{t} is the registry, and
 @id{k} is the pointer @id{p} represented as a light userdata.
 
 Returns the type of the pushed value.
@@ -3333,7 +3215,7 @@ Returns the type of the pushed value.
 
 Returns the raw @Q{length} of the value at the given index:
 for strings, this is the string length;
-for tables and arrays, this is the result of the length operator (@Char{#});
+for arrays, this is the result of the length operator (@Char{#});
 for userdata, this is the size of the block of memory allocated
 for the userdata.
 For other values, this call @N{returns 0}.
@@ -3343,9 +3225,9 @@ For other values, this call @N{returns 0}.
 @APIEntry{void lua_rawset (lua_State *L, int index);|
 @apii{2,0,e}
 
-Writes an entry as in @Lid{lua_settable}.
-The value at @id{index} must be a table or object.
-Object keys must be strings.
+Stores the value on top of the stack under the key just below it
+in the object, array, or registry at @id{index}, then pops both.
+Object keys must be strings; array keys must be valid indices.
 
 }
 
@@ -3353,7 +3235,7 @@ Object keys must be strings.
 @apii{1,0,m}
 
 Does the equivalent of @T{t[i] = v},
-where @id{t} is the table at the given index
+where @id{t} is the array or registry at the given index
 and @id{v} is the value on the top of the stack.
 
 This function pops the value from the stack.
@@ -3364,7 +3246,7 @@ This function pops the value from the stack.
 @apii{1,0,m}
 
 Does the equivalent of @T{t[p] = v},
-where @id{t} is the table at the given index,
+where @id{index} is @id{LUA_REGISTRYINDEX}, @id{t} is the registry,
 @id{p} is encoded as a light userdata,
 and @id{v} is the value on the top of the stack.
 
@@ -3485,7 +3367,7 @@ This function pops the value from the stack.
 @apii{1,0,v}
 
 Pops a value from the stack and sets the field @id{name} in the global
-table. This can register or update a binding even when the value is @nil
+environment. This can register or update a binding even when the value is @nil
 @see{globalenv}.
 
 }
@@ -3520,18 +3402,6 @@ Pops a value from the stack and sets it as
 the new @id{n}-th user value associated to the
 full userdata at the given index.
 Returns 0 if the userdata does not have that value.
-
-}
-
-@APIEntry{void lua_settable (lua_State *L, int index);|
-@apii{2,0,v}
-
-Does the equivalent to @T{t[k] = v},
-where @id{t} is the value at the given index,
-@id{v} is the value on the top of the stack,
-and @id{k} is the value just below the top.
-
-This function pops both the key and the value from the stack.
 
 }
 
@@ -3651,7 +3521,7 @@ If the value is a number,
 then @id{lua_tolstring} also
 @emph{changes the actual value in the stack to a string}.
 (This change confuses @Lid{lua_next}
-when @id{lua_tolstring} is applied to keys during a table traversal.)
+when @id{lua_tolstring} is applied to keys during a registry traversal.)
 
 If @id{len} is not @id{NULL},
 the function sets @T{*len} with the string length.
@@ -3696,7 +3566,7 @@ indicates whether the operation succeeded.
 
 Converts the value at the given index to a generic
 @N{C pointer} (@T{void*}).
-The value can be a userdata, a table, an object, an array, a string, or a function;
+The value can be a userdata, an object, an array, a string, or a function;
 otherwise, @id{lua_topointer} returns @id{NULL}.
 Different objects will give different pointers.
 There is no way to convert the pointer back to its original value.
@@ -3734,7 +3604,6 @@ defined in @id{lua.h}:
 @defid{LUA_TNUMBER},
 @defid{LUA_TBOOLEAN},
 @defid{LUA_TSTRING},
-@defid{LUA_TTABLE},
 @defid{LUA_TARRAY},
 @defid{LUA_TOBJECT},
 @defid{LUA_TFUNCTION},
@@ -3936,7 +3805,7 @@ a reasonable name for the given function.
 Because functions in Lua are first-class values,
 they do not have a fixed name:
 some functions can be the value of multiple global variables,
-while others can be stored only in a table field.
+while others can be stored only in an object field.
 The @T{lua_getinfo} function checks how the function was
 called to find a suitable name.
 If it cannot find a name,
@@ -4035,11 +3904,11 @@ fills in the fields @id{source}, @id{srclen}, @id{short_src},
 }
 
 @item{@Char{L}|
-pushes onto the stack a table whose indices are
-the lines of the function with some associated code.
+pushes an array containing each executable line number once, in bytecode order,
+or @nil for a C function.
 (Lines with no code include empty lines and comments.)
 If this option is given together with option @Char{f},
-its table is pushed after the function.
+its result is pushed after the function.
 This is the only option that can raise a memory error.
 }
 
@@ -4598,24 +4467,6 @@ if it is not @id{NULL}), and the value of @id{errno}.
 
 }
 
-@APIEntry{int luaL_getsubtable (lua_State *L, int idx, const char *fname);|
-@apii{0,1,v}
-
-Ensures that the value @T{t[fname]},
-where @id{t} is the value at stack index @id{idx},
-is a table,
-and pushes that table onto the stack.
-Returns true if it finds a previous table there
-and false if it creates a new table.
-
-Usage note: Beware the use of the return value of this function
-to conditionally initialize the new table.
-If the initialization raises an error,
-the table will not be properly initialized,
-but a subsequent execution of that code will detect that the
-subtable already exists and then skip the initialization.
-
-}
 
 @APIEntry{
 const char *luaL_gsub (lua_State *L,
@@ -4728,32 +4579,14 @@ if there is no Lua state available.
 @APIEntry{void luaL_newlib (lua_State *L, const luaL_Reg l[]);|
 @apii{0,1,m}
 
-Creates a new table and registers there
+Creates a new object and registers there
 the functions in the list @id{l}.
 
-It is implemented as the following macro:
-@verbatim{
-(luaL_newlibtable(L,l), luaL_setfuncs(L,l,0))
-}
 The array @id{l} must be the actual array,
 not a pointer to it.
 
 }
 
-@APIEntry{void luaL_newlibtable (lua_State *L, const luaL_Reg l[]);|
-@apii{0,1,m}
-
-Creates a new table with a size optimized
-to store all entries in the array @id{l}
-(but does not actually store them).
-It is intended to be used in conjunction with @Lid{luaL_setfuncs}
-@seeF{luaL_newlib}.
-
-It is implemented as a macro.
-The array @id{l} must be the actual array,
-not a pointer to it.
-
-}
 
 @APIEntry{lua_State *luaL_newstate (void);|
 @apii{0,0,-}
@@ -4906,28 +4739,20 @@ Equivalent to the sequence @Lid{luaL_addsize}, @Lid{luaL_pushresult}.
 @apii{1,0,m}
 
 Creates and returns a @def{reference},
-in the table at index @id{t},
+in the registry or array at index @id{t},
 for the object on the top of the stack (and pops the object).
 
-The reference system uses the integer keys of the table.
-A reference is a unique integer key;
-@Lid{luaL_ref} ensures the uniqueness of the keys it returns.
-The entry 1 is reserved for internal use.
-Before the first use of @Lid{luaL_ref},
-the integer keys of the table
-should form a proper sequence (no holes),
-and the value at entry 1 should be false:
-@nil if the sequence is empty,
-@false otherwise.
-You should not manually set integer keys in the table
-after the first use of @Lid{luaL_ref}.
+The reference system uses integer slots in the registry or in a caller-owned array.
+Slot 1 is reserved for the free list. Start with an empty array or with
+@false in its first slot. Do not modify these slots while using references.
 
-You can retrieve an object referred by the reference @id{r}
+You can retrieve a value with a positive reference @id{r}
 by calling @T{lua_rawgeti(L,t,r)} or @T{lua_geti(L,t,r)}.
 The function @Lid{luaL_unref} frees a reference.
 
 If the object on the top of the stack is @nil,
-@Lid{luaL_ref} returns the constant @defid{LUA_REFNIL}.
+@Lid{luaL_ref} returns the constant @defid{LUA_REFNIL} without storing a slot.
+This sentinel represents @nil directly; it is not an array index.
 The constant @defid{LUA_NOREF} is guaranteed to be different
 from any reference returned by @Lid{luaL_ref}.
 
@@ -4953,14 +4778,14 @@ in which both @id{name} and @id{func} are @id{NULL}.
 @apii{nup,0,m}
 
 Registers all functions in the array @id{l}
-@seeC{luaL_Reg} into the table on the top of the stack
+@seeC{luaL_Reg} into the object on the top of the stack
 (below optional upvalues, see next).
 
 When @id{nup} is not zero,
 all functions are created with @id{nup} upvalues,
 initialized with copies of the @id{nup} values
 previously pushed on the stack
-on top of the library table.
+on top of the library object.
 These values are popped from the stack after the registration.
 
 A function with a @id{NULL} value represents a placeholder,
@@ -5029,7 +4854,7 @@ or a reference previously returned by @Lid{luaL_ref}
 and not already released.
 If @id{ref} is either @Lid{LUA_NOREF} or @Lid{LUA_REFNIL}
 this function does nothing.
-Otherwise, the entry is removed from the table,
+Otherwise, the reference slot is freed,
 so that the referred object can be collected and
 the reference @id{ref} can be used again by @Lid{luaL_ref}.
 
@@ -5108,7 +4933,7 @@ Currently, Lua has the following standard libraries:
 
 }
 Except for the basic library,
-each library provides all its functions as fields of a global table
+each library provides all its functions as fields of a global environment object
 or as methods of its objects.
 
 }
@@ -5266,43 +5091,23 @@ for i,v in ipairs(t) do @rep{body} end
 }
 will iterate over the key@En{}value pairs
 (@T{1,t[1]}), (@T{2,t[2]}), @ldots,
-up to the first absent index. A stored @nil does not stop iteration.
-For an array, iteration ends when the next index exceeds its current length.
+through the current length of the array @id{t}, including @nil elements.
 
 }
 
-@LibEntry{next (table [, index])|
+@LibEntry{next (object [, index])|
 
-Allows a program to traverse all fields of a table or object.
-The first argument is a table or object and the second argument
-is an index in this table.
-A call to @id{next} returns the next index of the table
-and its associated value.
-When called with @nil as its second argument,
-@id{next} returns an initial index
-and its associated value.
-When called with the last index,
-or with @nil in an empty table,
-@id{next} returns @nil.
-If the second argument is absent, then it is interpreted as @nil.
-In particular,
-you can use @T{next(t)} to check whether a table is empty.
-
-The order in which the indices are enumerated is not specified,
-@emph{even for numeric indices}.
-(To traverse a table in numerical order,
-use a numerical @Rw{for}.)
-
-You should not assign any value to a non-existent field in a table
-during its traversal.
-You may however modify existing fields.
-While traversing an object, you may delete existing fields with @Lid{object.delete}.
+Traverses the string-keyed fields of an object in unspecified order.
+Pass @nil (or omit the index) for the first field; pass the previous
+key for the next field. Returns the key and value, or @nil if finished.
+During traversal you can update or delete existing fields, but must
+not add new ones.
 
 }
 
 @LibEntry{pairs (t)|
 
-Returns the @Lid{next} function, the table or object @id{t}, plus two @nil values,
+Returns the @Lid{next} function, the object @id{t}, plus two @nil values,
 so that the construction
 @verbatim{
 for k,v in pairs(t) do @rep{body} end
@@ -5348,26 +5153,26 @@ Returns a boolean.
 
 }
 
-@LibEntry{rawget (table, index)|
-Gets the real value of @T{table[index]}.
-@id{table} must be a table or an object. Objects require a string index.
+@LibEntry{rawget (object, index)|
+Gets the real value of @T{object[index]}.
+@id{object} must be an object. Objects require a string index.
 
 }
 
 @LibEntry{rawlen (v)|
 Returns the length of the object @id{v},
-which must be a table, an array, or a string.
+which must be an array or a string.
 Returns an integer.
 
 }
 
-@LibEntry{rawset (table, index, value)|
-Sets the real value of @T{table[index]} to @id{value}.
-@id{table} must be a table or an object,
+@LibEntry{rawset (object, index, value)|
+Sets the real value of @T{object[index]} to @id{value}.
+@id{object} must be an object,
 @id{index} a valid key for that type,
 and @id{value} any Lua value.
 
-This function returns @id{table}.
+This function returns @id{object}.
 
 }
 
@@ -5424,7 +5229,6 @@ The possible results of this function are
 @St{number},
 @St{string},
 @St{boolean},
-@St{table},
 @St{array},
 @St{object},
 @St{function},
@@ -5478,7 +5282,7 @@ Indices are allowed to be negative and are interpreted as indexing backwards,
 from the end of the string.
 Thus, the last character is at position @num{-1}, and so on.
 
-The string library provides all its functions inside the table
+The string library provides all its functions inside the object
 @defid{string}.
 
 The string library assumes one-byte character encodings.
@@ -5581,7 +5385,7 @@ the corresponding string argument should not contain @x{embedded zeros}.
 
 The specifier @id{p} formats the pointer
 returned by @Lid{lua_topointer}.
-That gives a unique string identifier for arrays, tables, userdata,
+That gives a unique string identifier for arrays, objects, userdata,
 strings, and functions.
 For other values (numbers, nil, booleans),
 this specifier results in a string representing
@@ -5610,7 +5414,7 @@ for w in string.gmatch(s, "%a+") do
 end
 }
 The next example collects all pairs @T{key=value} from the
-given string into a table:
+given string into an object:
 @verbatim{
 local t = {}
 local s = "from=world, to=Lua"
@@ -5629,7 +5433,7 @@ Returns a copy of @id{s}
 in which all (or the first @id{n}, if given)
 occurrences of the @id{pattern} @see{pm} have been
 replaced by a replacement string specified by @id{repl},
-which can be a string, a table, an object, or a function.
+which can be a string, an object, or a function.
 @id{gsub} also returns, as its second value,
 the total number of matches that occurred.
 The name @id{gsub} comes from @emph{Global SUBstitution}.
@@ -5642,8 +5446,8 @@ stands for the value of the @rep{d}-th captured substring;
 the sequence @T{%0} stands for the whole match;
 the sequence @T{%%} stands for a @N{single @T{%}}.
 
-If @id{repl} is a table, then the table is queried for every match,
-using the first capture as the key.
+If @id{repl} is an object, its field is looked up for every match.
+The first capture must be a string.
 
 If @id{repl} is a function, then this function is called every time a
 match occurs, with all captured substrings passed as arguments,
@@ -5653,7 +5457,7 @@ In any case,
 if the pattern specifies no captures,
 then it behaves as if the whole pattern was inside a capture.
 
-If the value returned by the table query or by the function call
+If the value returned by the object lookup or by the function call
 is a string or a number,
 then it is used as the replacement string;
 otherwise, if it is @Rw{false} or @nil,
@@ -6102,7 +5906,7 @@ and ignored by @Lid{string.unpack}.
 @sect2{utf8| @title{UTF-8 Support}
 
 This library provides basic support for @x{UTF-8} encoding.
-It provides all its functions inside the table @defid{utf8}.
+It provides all its functions inside the object @defid{utf8}.
 This library does not provide any support for @x{Unicode} other
 than the handling of the encoding.
 Any operation that needs the meaning of a character,
@@ -6309,7 +6113,7 @@ Returns true if it was present, false otherwise.
 @sect2{mathlib| @title{Mathematical Functions}
 
 This library provides basic mathematical functions.
-It provides all its functions and constants inside the table @defid{math}.
+It provides all its functions and constants inside the object @defid{math}.
 Functions with the annotation @St{integer/float} give
 integer results for integer arguments
 and float results for non-integer arguments.
@@ -6559,13 +6363,13 @@ they are compared as @x{unsigned integers}.
 
 @sect2{oslib| @title{Date and Time}
 
-The @defid{os} table provides three functions:
+The @defid{os} object provides three functions:
 @Lid{os.date}, @Lid{os.difftime}, and @Lid{os.time}.
 
 
 @LibEntry{os.date ([format [, time]])|
 
-Returns a string or a table containing date and time,
+Returns a string or an object containing date and time,
 formatted according to the given string @id{format}.
 
 If the @id{time} argument is present,
@@ -6611,11 +6415,11 @@ this value is exactly @id{t2}@M{-}@id{t1}.
 
 }
 
-@LibEntry{os.time ([table])|
+@LibEntry{os.time ([object])|
 
 Returns the current local time when called without arguments,
-or a time representing the local date and time specified by the given table.
-This table must have fields @id{year}, @id{month}, and @id{day},
+or a time representing the local date and time specified by the given object.
+This object must have fields @id{year}, @id{month}, and @id{day},
 and may have fields
 @id{hour} (default is 12),
 @id{min} (default is 0),
@@ -6639,7 +6443,7 @@ In other systems, the meaning is not specified,
 and the number returned by @id{time} can be used only as an argument to
 @Lid{os.date} and @Lid{os.difftime}.
 
-When called with a table,
+When called with an object,
 @id{os.time} also normalizes all the fields
 documented in the @Lid{os.date} function,
 so that they represent the same time as before the call
@@ -6651,7 +6455,7 @@ but with values inside their valid ranges.
 
 @sect2{debuglib| @title{The Debug Library}
 
-The @defid{debug} table provides stack tracebacks.
+The @defid{debug} object provides stack tracebacks.
 
 @LibEntry{debug.traceback ([message [, level]])|
 

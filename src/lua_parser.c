@@ -22,6 +22,7 @@
 #include "lua_func.h"
 #include "lua_gc.h"
 #include "lua_mem.h"
+#include "lua_object.h"
 #include "lua_value.h"
 #include "lua_opcodes.h"
 #include "lua_parser.h"
@@ -874,9 +875,9 @@ static void singlevaraux (FuncState *fs, TString *n, expdesc *var, int base) {
 static void buildvar (ParseState *ps, TString *varname, expdesc *var) {
   singlevaraux(ps->fs, varname, var, 1);
   if (var->k == VVOID) {
-    TValue value;
-    Table *globals = lua_state_globals(ps->L);
-    if (tagisempty(lua_table_getstr(globals, varname, &value)))
+    TValue key, value;
+    setsvalue(ps->L, &key, varname);
+    if (tagisempty(lua_object_get(ps->L, lua_state_globals(ps->L), &key, &value)))
       semerror(ps, "unknown global '%s'", getstr(varname));
     var->k = VGLOBAL;
     var->u.strval = varname;

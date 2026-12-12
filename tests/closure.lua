@@ -5,12 +5,12 @@ return function (host)
 print "testing closures"
 
 ;(function ()  // bug in 5.4.7
-  local _ENV = host.newtable()
+  local _ENV = {}
   _ENV.assert = assert
-  _ENV[true] = 10
-  local function aux () return _ENV[1 < 2] end
+  _ENV.yes = 10
+  local function aux () return _ENV[1 < 2 and 'yes' or 'no'] end
   assert(aux() == 10)
-  _ENV[true] = nil
+  _ENV.yes = nil
 end)()
 
 

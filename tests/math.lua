@@ -2,7 +2,6 @@
 // See Copyright Notice in file lua.h
 
 return function (host)
-local fields = host.fields
 local load = host.compile
 
 print("testing numbers and math lib")
@@ -98,8 +97,8 @@ end)()
 ;(function ()
   local x = -1
   local mz = 0/x   // minus zero
-  local t = fields([0, 10, 1, 20, 2, 30, 3, 40, 4, 50])
-  assert(t[mz] == t[0] and t[-0] == t[0])
+  local t = [10]
+  assert(t[1 + mz] == t[1] and t[1 + -0] == t[1])
 end)()
 
 ;(function ()   // tests for 'modf'
@@ -403,7 +402,7 @@ assert(not tonumber(""))
 assert(not tonumber("  "))
 assert(not tonumber("-"))
 assert(not tonumber("  -0x "))
-assert(not tonumber(host.newtable()))
+assert(not tonumber({}))
 assert(tonumber'+0.01' == 1/100 and tonumber'+.01' == 0.01 and
        tonumber'.01' == 0.01    and tonumber'-1.' == -1 and
        tonumber'+1.' == 1)
@@ -736,7 +735,7 @@ do   // testing floor & ceil
     assert(math.ceil(2^p) == 2^p)
     assert(math.ceil(2^p - 0.5) == 2^p)
   end
-  checkerror("number expected", pcall(math.floor, host.newtable()))
+  checkerror("number expected", pcall(math.floor, {}))
   checkerror("number expected", pcall(math.ceil, print))
   assert(eqT(math.tointeger(minint), minint))
   assert(eqT(math.tointeger(minint .. ""), minint))
@@ -754,7 +753,7 @@ do   // testing floor & ceil
   assert(not math.tointeger(-math.huge))
   assert(math.tointeger("34.0") == 34)
   assert(not math.tointeger("34.3"))
-  assert(not math.tointeger(host.newtable()))
+  assert(not math.tointeger({}))
   assert(not math.tointeger(0/0))    // NaN
 end
 
@@ -805,10 +804,6 @@ end
   local z = 0.0
   assert(mz == z)
   assert(1/mz < 0 and 0 < 1/z)
-  local a = fields([mz, 1])
-  assert(a[z] == 1 and a[mz] == 1)
-  a[z] = 2
-  assert(a[z] == 2 and a[mz] == 2)
   local inf = math.huge * 2 + 1
   local mz = -1/inf
   local z = 1/inf
@@ -823,12 +818,9 @@ end
   assert(not (0 < NaN) and not (NaN < 0))
   local NaN1 = 0/0
   assert(NaN ~= NaN1 and not (NaN <= NaN1) and not (NaN1 <= NaN))
-  local a = host.newtable()
+  local a = {}
   assert(not pcall(rawset, a, NaN, 1))
-  assert(a[NaN] == nil)
-  a[1] = 1
-  assert(not pcall(rawset, a, NaN, 1))
-  assert(a[NaN] == nil)
+  assert(not pcall(rawget, a, NaN))
   // strings with same binary representation as 0.0 (might create problems
   // for constant manipulation in the pre-compiler)
   local a1, a2, a3, a4, a5 = 0, 0, "\0\0\0\0\0\0\0\0", 0, "\0\0\0\0\0\0\0\0"
@@ -901,8 +893,8 @@ end)()
 ;(function ()   // test random for floats
   local randbits = math.min(floatbits, 64)   // at most 64 random bits
   local mult = 2^randbits      // to make random float into an integral
-  local counts = host.newtable()    // counts for bits
-  for i = 1, randbits do counts[i] = 0 end
+  local counts = []    // counts for bits
+  for i = 1, randbits do array.push(counts, 0) end
   local up = -math.huge
   local low = math.huge
   local rounds = 100 * randbits   // 100 times for each bit
@@ -932,8 +924,8 @@ end)()
 ;(function ()   // test random for full integers
   local up = 0
   local low = 0
-  local counts = host.newtable()    // counts for bits
-  for i = 1, intbits do counts[i] = 0 end
+  local counts = []    // counts for bits
+  for i = 1, intbits do array.push(counts, 0) end
   local rounds = 100 * intbits   // 100 times for each bit
   local totalrounds = 0
   local lim = maxint >> 10
@@ -974,13 +966,13 @@ end)()
 
 ;(function ()
   local function aux (x1, x2)     // test random for small intervals
-    local mark = host.newtable(); local count = 0   // to check that all values appeared
+    local mark = {}; local count = 0   // to check that all values appeared
     local t
     repeat
       t = random(x1, x2)
       assert(x1 <= t and t <= x2)
-      if not mark[t] then  // new value
-        mark[t] = true
+      if not mark[tostring(t)] then  // new value
+        mark[tostring(t)] = true
         count = count + 1
       end
     until count == x2 - x1 + 1   // all values appeared
@@ -1006,17 +998,17 @@ end)()
     local max = minint
     local min = maxint
     local n = 100
-    local mark = host.newtable(); local count = 0   // to count how many different values
+    local mark = {}; local count = 0   // to count how many different values
     local diff = (p2 - p1) >> 4
     local t
     repeat
       for _ = 1, n do
         t = random(p1, p2)
-        if not mark[t] then  // new value
+        if not mark[tostring(t)] then  // new value
           assert(p1 <= t and t <= p2)
           max = math.max(max, t)
           min = math.min(min, t)
-          mark[t] = true
+          mark[tostring(t)] = true
           count = count + 1
         end
       end

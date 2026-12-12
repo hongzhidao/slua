@@ -68,12 +68,18 @@ static void resize (lua_State *L, Object *o, unsigned count) {
 }
 
 
-void lua_object_create (lua_State *L, StkId dest, unsigned nfields) {
+Object *lua_object_new (lua_State *L) {
   GCObject *gc = lua_gc_newobj(L, LUA_VOBJECT, sizeof(Object));
   Object *o = gco2object(gc);
   o->count = o->used = o->capacity = 0;
   o->fields = NULL;
-  setgcovalue(L, s2v(dest), gc);
+  return o;
+}
+
+
+void lua_object_create (lua_State *L, StkId dest, unsigned nfields) {
+  Object *o = lua_object_new(L);
+  setgcovalue(L, s2v(dest), obj2gco(o));
   if (nfields) resize(L, o, nfields);
 }
 

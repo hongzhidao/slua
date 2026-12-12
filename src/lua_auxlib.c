@@ -36,26 +36,24 @@
 
 
 /*
-** Search for 'objidx' in table at index -1. ('objidx' must be an
+** Search for 'objidx' in the object at index -1. ('objidx' must be an
 ** absolute index.) Return 1 + string at top if it found a good name.
 */
 static int findfield (lua_State *L, int objidx, int level) {
-  if (level == 0 || !(lua_istable(L, -1) || lua_isobject(L, -1)))
+  if (level == 0 || !lua_isobject(L, -1))
     return 0;  /* not found */
   lua_pushnil(L);  /* start 'next' loop */
-  while (lua_next(L, -2)) {  /* for each pair in table */
-    if (lua_type(L, -2) == LUA_TSTRING) {  /* ignore non-string keys */
-      if (lua_rawequal(L, objidx, -1)) {  /* found object? */
-        lua_pop(L, 1);  /* remove value (but keep name) */
-        return 1;
-      }
-      else if (!lua_rawequal(L, -1, -3) && findfield(L, objidx, level - 1)) {
-        /* stack: lib_name, lib_table, field_name (top) */
-        lua_pushliteral(L, ".");  /* place '.' between the two names */
-        lua_replace(L, -3);  /* (in the slot occupied by table) */
-        lua_concat(L, 3);  /* lib_name.field_name */
-        return 1;
-      }
+  while (lua_next(L, -2)) {
+    if (lua_rawequal(L, objidx, -1)) {
+      lua_pop(L, 1);  /* remove value (but keep name) */
+      return 1;
+    }
+    else if (!lua_rawequal(L, -1, -3) && findfield(L, objidx, level - 1)) {
+      /* stack: library name, library object, field name */
+      lua_pushliteral(L, ".");
+      lua_replace(L, -3);
+      lua_concat(L, 3);
+      return 1;
     }
     lua_pop(L, 1);  /* remove value */
   }
@@ -69,7 +67,7 @@ static int findfield (lua_State *L, int objidx, int level) {
 static int pushglobalfuncname (lua_State *L, lua_Debug *ar) {
   int top = lua_gettop(L);
   lua_getinfo(L, "f", ar);  /* push function */
-  lua_pushglobaltable(L);
+  lua_pushglobals(L);
   luaL_checkstack(L, 6, "not enough stack");  /* slots for 'findfield' */
   if (findfield(L, top + 1, 2)) {
     lua_copy(L, -1, top + 1);  /* copy name to proper place */
@@ -77,7 +75,7 @@ static int pushglobalfuncname (lua_State *L, lua_Debug *ar) {
     return 1;
   }
   else {
-    lua_settop(L, top);  /* remove function and global table */
+    lua_settop(L, top);  /* remove function and globals */
     return 0;
   }
 }
@@ -531,6 +529,10 @@ LUALIB_API int luaL_ref (lua_State *L, int t) {
     return LUA_REFNIL;  /* 'nil' has a unique fixed reference */
   }
   t = lua_absindex(L, t);
+  if (lua_isarray(L, t) && lua_rawlen(L, t) == 0) {
+    lua_pushinteger(L, 0);  /* first slot is the free-list head */
+    lua_arraypush(L, t);
+  }
   if (lua_rawgeti(L, t, 1) == LUA_TNUMBER)  /* already initialized? */
     ref = (int)lua_tointeger(L, -1);  /* ref = t[1] */
   else {  /* first access */
@@ -544,8 +546,15 @@ LUALIB_API int luaL_ref (lua_State *L, int t) {
     lua_rawgeti(L, t, ref);  /* remove it from list */
     lua_rawseti(L, t, 1);  /* (t[1] = t[ref]) */
   }
-  else  /* no free elements */
-    ref = (int)lua_rawlen(L, t) + 1;  /* get a new reference */
+  else {  /* no free elements */
+    lua_Unsigned len = lua_rawlen(L, t);
+    if (len >= INT_MAX) return luaL_error(L, "too many references");
+    ref = (int)len + 1;
+    if (lua_isarray(L, t)) {
+      lua_arraypush(L, t);
+      return ref;
+    }
+  }
   lua_rawseti(L, t, ref);
   return ref;
 }
@@ -708,13 +717,13 @@ LUALIB_API const char *luaL_tolstring (lua_State *L, int idx, size_t *len) {
 
 
 /*
-** set functions from list 'l' into table at top - 'nup'; each
+** Set functions from list 'l' into the object at top - 'nup'; each
 ** function gets the 'nup' elements at the top as upvalues.
-** Returns with only the table at the stack.
+** The upvalues are popped after registration.
 */
 LUALIB_API void luaL_setfuncs (lua_State *L, const luaL_Reg *l, int nup) {
   luaL_checkstack(L, nup, "too many upvalues");
-  for (; l->name != NULL; l++) {  /* fill the table with given functions */
+  for (; l->name != NULL; l++) {
     if (l->func == NULL)  /* placeholder? */
       lua_pushboolean(L, 0);
     else {
@@ -729,24 +738,6 @@ LUALIB_API void luaL_setfuncs (lua_State *L, const luaL_Reg *l, int nup) {
 }
 
 
-/*
-** ensure that stack[idx][fname] has a table and push that table
-** into the stack
-*/
-LUALIB_API int luaL_getsubtable (lua_State *L, int idx, const char *fname) {
-  if (lua_getfield(L, idx, fname) == LUA_TTABLE)
-    return 1;  /* table already there */
-  else {
-    lua_pop(L, 1);  /* remove previous result */
-    idx = lua_absindex(L, idx);
-    lua_newtable(L);
-    lua_pushvalue(L, -1);  /* copy to be left at top */
-    lua_setfield(L, idx, fname);  /* assign new table to field */
-    return 0;  /* false, because did not find table there */
-  }
-}
-
-
 int luaL_checkcapacity (lua_State *L, int arg) {
   lua_Integer capacity;
   luaL_checktype(L, arg, LUA_TNUMBER);
@@ -757,7 +748,7 @@ int luaL_checkcapacity (lua_State *L, int arg) {
 
 
 /* For library initialization: leave the key for lua_rawset only if the
-** table at the top does not already have a binding for it. */
+** object at the top does not already have a binding for it. */
 int luaL_pushabsentkey (lua_State *L, const char *name) {
   int missing;
   lua_pushstring(L, name);

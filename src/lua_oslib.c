@@ -125,7 +125,7 @@ static void setboolfield (lua_State *L, const char *key, int value) {
 
 
 /*
-** Set all fields from structure 'tm' in the table on top of the stack
+** Set all fields from structure 'tm' in the object on top of the stack
 */
 static void setallfields (lua_State *L, struct tm *stm) {
   setfield(L, "year", stm->tm_year, 1900);
@@ -156,7 +156,7 @@ static int getfield (lua_State *L, const char *key, int d, int delta) {
     if (l_unlikely(t != LUA_TNIL))  /* some other value? */
       return luaL_error(L, "field '%s' is not an integer", key);
     else if (l_unlikely(d < 0))  /* absent field; no default? */
-      return luaL_error(L, "field '%s' missing in date table", key);
+      return luaL_error(L, "field '%s' missing in date object", key);
     res = d;
   }
   else {
@@ -259,8 +259,8 @@ static int os_time (lua_State *L) {
   else {
     time_t t;
     struct tm ts;
-    luaL_argexpected(L, lua_isobject(L, 1) || lua_istable(L, 1), 1, "object or table");
-    lua_settop(L, 1);  /* make sure table is at the top */
+    luaL_checktype(L, 1, LUA_TOBJECT);
+    lua_settop(L, 1);  /* make sure object is at the top */
     ts.tm_year = getfield(L, "year", -1, 1900);
     ts.tm_mon = getfield(L, "month", -1, 1);
     ts.tm_mday = getfield(L, "day", -1, 0);

@@ -2,8 +2,6 @@
 return function (host)
 local a = [10, nil, 30, nil,]
 local alias = a
-local map = host.newtable(0, 1)
-map[a] = true
 local seen = 0
 local function read (key) return a[key] end
 local function write (key) a[key] = true end
@@ -15,7 +13,7 @@ local function none () end
 local build, result, oldmode, ok, err
 
 assert(type(a) == "array" and type({}) == "object")
-assert(map[alias] and a == alias and a ~= [10, nil, 30, nil])
+assert(a == alias and a ~= [10, nil, 30, nil])
 assert(#a == 4 and rawlen(a) == 4 and #[] == 0)
 for i, v in ipairs(a) do
   seen = seen + 1
@@ -38,7 +36,7 @@ assert(#[(values())] == 1 and #[none()] == 0)
 assert(#[1, none()] == 1 and #[values(), values()] == 4)
 assert([values(), values()][4] == 9)
 assert([[1], [2, 3]][2][2] == 3)
-map = { nested: [a], empty: [], same: [a][1] == a, sum: [7][1] + 2 * 5 }
+local map = { nested: [a], empty: [], same: [a][1] == a, sum: [7][1] + 2 * 5 }
 assert(map.nested[1] == a and #map.empty == 0 and map.same and map.sum == 17)
 assert(not host.compile("return {[1,2] = 3}"))
 assert(not host.compile("return [a=1]"))

@@ -79,7 +79,7 @@ local function check (f, expected)
     // print(expected[i], opcode)
     assert(expected[i] == opcode)
   end
-  assert(c[#expected+2] == nil)
+  assert(#c <= #expected + 1)
 end
 
 
@@ -412,8 +412,8 @@ check(function (a, b)
   assert(f3() == expected)
   checkK(f3, expected)
   // string is not needed by other functions
-  assert(T.listk(f1)[1] == nil)
-  assert(T.listk(f2)[1] == nil)
+  assert(#T.listk(f1) == 0)
+  assert(#T.listk(f2) == 0)
 end)()
 
 

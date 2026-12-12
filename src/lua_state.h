@@ -398,7 +398,7 @@ union GCUnion {
 
 
 LUAI_FUNC lu_mem lua_state_statesize (lua_State *L);
-LUAI_FUNC Table *lua_state_globals (lua_State *L);
+LUAI_FUNC Object *lua_state_globals (lua_State *L);
 LUAI_FUNC CallInfo *lua_state_extendCI (lua_State *L);
 LUAI_FUNC int lua_state_reallocstack (lua_State *L, int newsize, int raiseerror);
 LUAI_FUNC int lua_state_growstack (lua_State *L, int n, int raiseerror);

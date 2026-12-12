@@ -78,25 +78,16 @@ assert(T.checkpanic("newuserdata 20000") == MEMERRMSG)
 T.totalmem(0)          // restore high limit
 
 
-;(function ()  print("testing emergency collection when resizing a table")
-  collectgarbage('stop')
-
-  local t = host.newtable(128)
-  t[1], t[2], t[128] = true, true, {kept: true}
-
-  // Allow allocation of the new hash, but force the subsequent
-  // replacement-array allocation to fail and trigger emergency GC.
-  local hashbytes = 2 * T.sizes().Node   // size for the new hash
-  T.totalmem(T.totalmem() + hashbytes)
-  t[129] = true   // rehash
-  T.totalmem(0)
-
-  assert(rawget(t, 128).kept)    // still reachable after emergency GC
-
-  collectgarbage('restart')
-  print('+')
+;(function ()  // Failure to grow must preserve the old array and its children.
+  local t = array.create(128)
+  for i = 1, 128 do array.push(t, {value: i}) end
+  T.alloccount(0)
+  local ok = pcall(array.push, t, true)
+  T.alloccount()
+  assert(not ok and #t == 128 and t[128].value == 128)
+  array.push(t, true)
+  assert(t[129])
 end)()
-
 
 // {==================================================================
 // Testing memory limits
@@ -181,8 +172,8 @@ testamem("state creation", function ()
   return st
 end)
 
-testamem("empty-table creation", function ()
-  return host.newtable()
+testamem("empty-object creation", function ()
+  return {}
 end)
 
 testamem("string creation", function ()
@@ -233,10 +224,10 @@ end)
 
 AA = false
 
-testamem("table creation", function ()
-  local a, lim = host.newtable(), 10
-  for i=1,lim do a[i] = i; a[i..'a'] = host.newtable() end
-  return (type(a[lim..'a']) == 'table' and a[lim] == lim)
+testamem("object creation", function ()
+  local a, lim = {}, 10
+  for i=1,lim do a[tostring(i)] = i; a[i..'a'] = {} end
+  return (type(a[lim..'a']) == 'object' and a[tostring(lim)] == lim)
 end)
 
 testamem("constructors", function ()

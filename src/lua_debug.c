@@ -122,6 +122,7 @@ static const char *upvalname (const Proto *p, int uv) {
 
 const char *lua_debug_findlocal (lua_State *L, CallInfo *ci, int n, StkId *pos) {
   StkId base = ci->func.p + 1;
+  StkId slot;
   const char *name = NULL;
   if (n <= 0) return NULL;
   if (isLua(ci))
@@ -135,8 +136,10 @@ const char *lua_debug_findlocal (lua_State *L, CallInfo *ci, int n, StkId *pos) 
     else
       return NULL;  /* no name */
   }
-  if (pos)
-    *pos = base + (n - 1);
+  slot = base + (n - 1);
+  /* Some C temporaries are private GC roots, not Lua locals. */
+  if (ttype(s2v(slot)) >= LUA_NUMTYPES) return NULL;
+  if (pos) *pos = slot;
   return name;
 }
 
@@ -215,18 +218,29 @@ static void collectvalidlines (lua_State *L, Closure *f) {
   else {
     const Proto *p = f->l.p;
     int currentline = p->linedefined;
-    Table *t = lua_table_new(L);  /* new table to store active lines */
-    sethvalue2s(L, L->top.p, t);  /* push it on stack */
+    /* The '>' form of lua_getinfo may have just popped this closure. */
+    setclLvalue(L, s2v(L->top.p), &f->l);
     api_incr_top(L);
+    if (!lua_checkstack(L, 3)) lua_debug_runerror(L, "stack overflow");
+    lua_createarray(L, 0);
     if (p->lineinfo != NULL) {  /* proto with debug information? */
       int i;
       TValue v;
-      setbtvalue(&v);  /* boolean 'true' to be the value of all indices */
+      Table *seen = lua_table_new(L);
+      sethvalue2s(L, L->top.p, seen);
+      api_incr_top(L);
       for (i = 0; i < p->sizelineinfo; i++) {  /* for each instruction */
         currentline = nextline(p, currentline, i);  /* get its line */
-        lua_table_setint(L, t, currentline, &v);  /* table[line] = true */
+        if (tagisempty(lua_table_getint(seen, currentline, &v))) {
+          setbtvalue(&v);
+          lua_table_setint(L, seen, currentline, &v);
+          lua_pushinteger(L, currentline);
+          lua_arraypush(L, -3);
+        }
       }
+      lua_pop(L, 1);  /* seen */
     }
+    lua_replace(L, -2);  /* leave the array in place of the closure */
   }
 }
 

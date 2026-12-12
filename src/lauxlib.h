@@ -119,7 +119,6 @@ LUALIB_API const char *(luaL_gsub) (lua_State *L, const char *s,
 
 LUALIB_API void (luaL_setfuncs) (lua_State *L, const luaL_Reg *l, int nup);
 
-LUALIB_API int (luaL_getsubtable) (lua_State *L, int idx, const char *fname);
 
 LUALIB_API void (luaL_traceback) (lua_State *L, const char *msg, int level);
 
@@ -130,11 +129,9 @@ LUALIB_API void (luaL_traceback) (lua_State *L, const char *msg, int level);
 */
 
 
-#define luaL_newlibtable(L,l)	\
-  lua_createtable(L, 0, sizeof(l)/sizeof((l)[0]) - 1)
-
 #define luaL_newlib(L,l)  \
-  (luaL_checkversion(L), luaL_newlibtable(L,l), luaL_setfuncs(L,l,0))
+  (luaL_checkversion(L), lua_createobject(L, sizeof(l)/sizeof((l)[0]) - 1), \
+   luaL_setfuncs(L,l,0))
 
 #define luaL_argcheck(L, cond,arg,extramsg)	\
 	((void)(luai_likely(cond) || luaL_argerror(L, (arg), (extramsg))))

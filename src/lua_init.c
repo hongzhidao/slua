@@ -38,7 +38,7 @@ LUALIB_API void luaL_openlibs (lua_State *L) {
   luaL_checkstack(L, 8, NULL);
   lua_pushcfunction(L, luaopen_base);
   lua_call(L, 0, 0);
-  lua_pushglobaltable(L);
+  lua_pushglobals(L);
   for (lib = stdlibs; lib->name != NULL; lib++) {
     if (luaL_pushabsentkey(L, lib->name)) {
       lua_pushcfunction(L, lib->func);

@@ -2,7 +2,6 @@
 // See Copyright Notice in file lua.h
 
 return function (host)
-local fields = host.fields
 print('testing local variables and environments')
 
 local debug = debug
@@ -124,26 +123,11 @@ print'+'
 
 
 local function checktableallocation ()
-  // testing clearing of dead elements from tables
-  collectgarbage("stop")   // stop GC
-  local a = fields([host.newtable(), 4, 3, 0, 'alo', 1, 'a1234567890123456789012345678901234567890', 10])
-
-  local t = T.querytab(a)
-
-  for k,_ in pairs(a) do host.tabledelete(a, k) end
-  collectgarbage()   // restore GC and collect dead fields in 'a'
-  local k
-  for i=0,t-1 do
-    k = T.querytab(a, i)
-    assert(k == nil or type(k) == 'number' or k == 'alo')
-  end
-
-  // testing allocation errors during table insertions
-  local a = host.newtable()
+  local a = {}
   local function additems ()
     a.x = true; a.y = true; a.z = true
-    a[1] = true
-    a[2] = true
+    a.w = true
+    a.v = true
   end
   local st, msg, count
   for i = 1, math.huge do

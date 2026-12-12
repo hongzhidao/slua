@@ -104,9 +104,9 @@ else
     print(format(
       "\n    ---- total memory: %s (%.0fK), max use: %s,  blocks: %d\n",
       F(total), count, F(maxmem), numblocks))
-    print(format("\t(strings:  %d, tables: %d, functions: %d, "..
+    print(format("\t(strings:  %d, objects: %d, arrays: %d, functions: %d, "..
                  "\n\tudata: %d)",
-                 T.totalmem"string", T.totalmem"table", T.totalmem"function",
+                 T.totalmem"string", T.totalmem"object", T.totalmem"array", T.totalmem"function",
                  T.totalmem"userdata"))
   end
 

@@ -95,47 +95,6 @@ static int testlocale (lua_State *L) {
   return 1;
 }
 
-/* Construct a legacy table from alternating keys and values, including nil. */
-static int fields (lua_State *L) {
-  lua_Integer i, n;
-  luaL_checktype(L, 1, LUA_TARRAY);
-  n = luaL_len(L, 1);
-  luaL_argcheck(L, n % 2 == 0, 1, "key/value pairs expected");
-  lua_newtable(L);
-  for (i = 1; i < n; i += 2) {
-    lua_geti(L, 1, i);
-    lua_geti(L, 1, i + 1);
-    lua_settable(L, -3);
-  }
-  return 1;
-}
-
-/* The C API still supports mixed-key tables for hosts and VM internals. */
-static int newtable (lua_State *L) {
-  lua_Integer narr = luaL_optinteger(L, 1, 0);
-  lua_Integer nrec = luaL_optinteger(L, 2, 0);
-  luaL_argcheck(L, narr >= 0 && narr <= INT_MAX, 1, "capacity out of range");
-  luaL_argcheck(L, nrec >= 0 && nrec <= INT_MAX, 2, "capacity out of range");
-  lua_createtable(L, (int)narr, (int)nrec);
-  return 1;
-}
-
-static int tablehas (lua_State *L) {
-  luaL_checktype(L, 1, LUA_TTABLE);
-  luaL_checkany(L, 2);
-  lua_settop(L, 2);
-  lua_pushboolean(L, lua_rawhas(L, 1));
-  return 1;
-}
-
-static int tabledelete (lua_State *L) {
-  luaL_checktype(L, 1, LUA_TTABLE);
-  luaL_checkany(L, 2);
-  lua_settop(L, 2);
-  lua_pushboolean(L, lua_rawdelete(L, 1));
-  return 1;
-}
-
 static int runsuite (lua_State *L) {
   /* Names shared between independently compiled test chunks. */
   static const char *const names[] = {
@@ -148,8 +107,6 @@ static int runsuite (lua_State *L) {
   const char *const *name;
   char **argv = (char **)lua_touserdata(L, 1);
   static const luaL_Reg fixtures[] = {
-    {"fields", fields},
-    {"newtable", newtable}, {"tablehas", tablehas}, {"tabledelete", tabledelete},
     {"compile", compile}, {"compilefile", compilefile},
     {"readfile", readfile}, {"writefile", writefile},
     {"run", runcommand}, {"clock", cpuclock}, {"setlocale", testlocale},
@@ -159,7 +116,7 @@ static int runsuite (lua_State *L) {
 #if defined(luai_openextralibs)
   luai_openextralibs(L);
 #endif
-  lua_pushglobaltable(L);
+  lua_pushglobals(L);
   for (name = names; *name != NULL; name++) {
     lua_pushstring(L, *name);
     if (!lua_rawhas(L, -2)) {

@@ -18,7 +18,6 @@
 #include "lua.h"
 
 #include "lauxlib.h"
-#include "lua_api.h"
 
 
 static int lua_base_print (lua_State *L) {
@@ -134,20 +133,14 @@ static int lua_base_rawequal (lua_State *L) {
 
 static int lua_base_rawlen (lua_State *L) {
   int t = lua_type(L, 1);
-  luaL_argexpected(L, t == LUA_TTABLE || t == LUA_TSTRING || t == LUA_TARRAY,
-                   1, "table, string or array");
+  luaL_argexpected(L, t == LUA_TSTRING || t == LUA_TARRAY, 1, "string or array");
   lua_pushinteger(L, l_castU2S(lua_rawlen(L, 1)));
   return 1;
 }
 
 
-static void checkmap (lua_State *L) {
-  luaL_argexpected(L, lua_isobject(L, 1) || lua_istable(L, 1), 1, "object or table");
-}
-
-
 static int lua_base_rawget (lua_State *L) {
-  checkmap(L);
+  luaL_checktype(L, 1, LUA_TOBJECT);
   luaL_checkany(L, 2);
   lua_settop(L, 2);
   lua_rawget(L, 1);
@@ -155,7 +148,7 @@ static int lua_base_rawget (lua_State *L) {
 }
 
 static int lua_base_rawset (lua_State *L) {
-  checkmap(L);
+  luaL_checktype(L, 1, LUA_TOBJECT);
   luaL_checkany(L, 2);
   luaL_checkany(L, 3);
   lua_settop(L, 3);
@@ -247,7 +240,7 @@ static int lua_base_type (lua_State *L) {
 
 
 static int lua_base_next (lua_State *L) {
-  checkmap(L);
+  luaL_checktype(L, 1, LUA_TOBJECT);
   lua_settop(L, 2);  /* create a 2nd argument if there isn't one */
   if (lua_next(L, 1))
     return 2;
@@ -259,7 +252,7 @@ static int lua_base_next (lua_State *L) {
 
 
 static int lua_base_pairs (lua_State *L) {
-  checkmap(L);
+  luaL_checktype(L, 1, LUA_TOBJECT);
   lua_pushcfunction(L, lua_base_next);
   lua_pushvalue(L, 1);
   lua_pushnil(L);
@@ -271,14 +264,6 @@ static int lua_base_pairs (lua_State *L) {
 /*
 ** Traversal function for 'ipairs'
 */
-static int ipairsaux (lua_State *L) {
-  lua_Integer i = luaL_checkinteger(L, 2);
-  i = luaL_intop(+, i, 1);
-  lua_pushinteger(L, i);
-  return tagisempty(lua_stack_getitag(L, 1, i)) ? 1 : 2;
-}
-
-
 static int arrayipairs (lua_State *L) {
   lua_Integer i = luaL_checkinteger(L, 2);
   luaL_checktype(L, 1, LUA_TARRAY);
@@ -289,13 +274,9 @@ static int arrayipairs (lua_State *L) {
 }
 
 
-/*
-** 'ipairs' function. Returns 'ipairsaux', given "table", 0.
-** (The given "table" may not be a table.)
-*/
 static int lua_base_ipairs (lua_State *L) {
-  luaL_checkany(L, 1);
-  lua_pushcfunction(L, lua_isarray(L, 1) ? arrayipairs : ipairsaux);
+  luaL_checktype(L, 1, LUA_TARRAY);
+  lua_pushcfunction(L, arrayipairs);
   lua_pushvalue(L, 1);  /* state */
   lua_pushinteger(L, 0);  /* initial value */
   return 3;
@@ -408,7 +389,7 @@ static const luaL_Reg base_funcs[] = {
 
 int luaopen_base (lua_State *L) {
   const luaL_Reg *reg;
-  lua_pushglobaltable(L);
+  lua_pushglobals(L);
   for (reg = base_funcs; reg->name != NULL; reg++) {
     if (luaL_pushabsentkey(L, reg->name)) {
       lua_pushcfunction(L, reg->func);

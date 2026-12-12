@@ -21,7 +21,6 @@
 #include "lua_gc.h"
 #include "lua_opcodes.h"
 #include "lua_state.h"
-#include "lua_table.h"
 #include "lua_value.h"
 #include "lua_vm.h"
 
@@ -964,18 +963,14 @@ void lua_vm_execute (lua_State *L, CallInfo *ci) {
         vmbreak;
       }
       vmcase(OP_GETGLOBAL) {
-        TValue *ra = vRA(i);
         int index = globalindex(i, &pc);
-        TString *name = tsvalue(&k[index]);
-        if (tagisempty(lua_table_getstr(lua_state_globals(L), name, ra)))
-          setnilvalue(ra);
+        Protect(lua_object_get(L, lua_state_globals(L), &k[index], vRA(i)));
         vmbreak;
       }
       vmcase(OP_SETGLOBAL) {
-        Table *globals = lua_state_globals(L);
         TValue *ra = vRA(i);
         int index = globalindex(i, &pc);
-        Protect(lua_table_set(L, globals, &k[index], ra));
+        Protect(lua_object_set(L, lua_state_globals(L), &k[index], ra));
         vmbreak;
       }
       vmcase(OP_EXTRAARG) {

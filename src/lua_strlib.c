@@ -760,7 +760,7 @@ static void add_s (MatchState *ms, luaL_Buffer *b, const char *s,
 /*
 ** Add the replacement value to the string buffer 'b'.
 ** Return true if the original string was changed. (Function calls and
-** table indexing resulting in nil or false do not change the subject.)
+** object indexing resulting in nil or false do not change the subject.)
 */
 static int add_value (MatchState *ms, luaL_Buffer *b, const char *s,
                                       const char *e, int tr) {
@@ -773,9 +773,9 @@ static int add_value (MatchState *ms, luaL_Buffer *b, const char *s,
       lua_call(L, n, 1);  /* call it */
       break;
     }
-    case LUA_TOBJECT: case LUA_TTABLE: {
+    case LUA_TOBJECT: {
       push_onecapture(ms, 0, s, e);  /* first capture is the index */
-      lua_gettable(L, 3);
+      lua_rawget(L, 3);
       break;
     }
     default: {  /* LUA_TNUMBER or LUA_TSTRING */
@@ -789,7 +789,7 @@ static int add_value (MatchState *ms, luaL_Buffer *b, const char *s,
     return 0;  /* no changes */
   }
   else if (l_unlikely(!lua_isstring(L, -1)))
-    return luaL_error(L, "invalid replacement value (a %s)",
+    return luaL_error(L, "invalid replacement value (%s)",
                          luaL_typename(L, -1));
   else {
     luaL_addvalue(b);  /* add result to accumulator */
@@ -812,8 +812,8 @@ static int str_gsub (lua_State *L) {
   MatchState ms;
   luaL_Buffer b;
   luaL_argexpected(L, tr == LUA_TNUMBER || tr == LUA_TSTRING ||
-                   tr == LUA_TFUNCTION || tr == LUA_TTABLE || tr == LUA_TOBJECT, 3,
-                      "string/function/table/object");
+                   tr == LUA_TFUNCTION || tr == LUA_TOBJECT, 3,
+                      "string/function/object");
   luaL_buffinit(L, &b);
   if (anchor) {
     p++; lp--;  /* skip anchor character */

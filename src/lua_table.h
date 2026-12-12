@@ -101,9 +101,4 @@ LUAI_FUNC int lua_table_next (lua_State *L, Table *t, StkId key);
 LUAI_FUNC lua_Unsigned lua_table_getn (lua_State *L, Table *t);
 
 
-#if defined(LUA_DEBUG)
-LUAI_FUNC Node *lua_table_mainposition (const Table *t, const TValue *key);
-#endif
-
-
 #endif

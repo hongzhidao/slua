@@ -37,8 +37,8 @@ static const char udatatypename[] = "userdata";
 LUAI_DDEF const char *const lua_value_typenames_[LUA_TOTALTYPES] = {
   "no value",
   "nil", "boolean", udatatypename, "number",
-  "string", "table", "function", udatatypename, "array", "object",
-  "state", "upvalue", "proto" /* internal GC objects */
+  "string", "object", "function", udatatypename, "array",
+  "state", "upvalue", "proto", "internal table" /* internal GC objects */
 };
 
 

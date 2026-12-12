@@ -1213,15 +1213,3 @@ lua_Unsigned lua_table_getn (lua_State *L, Table *t) {
   else  /* 'asize + 1' is also non empty */
     return hash_search(L, t, asize);
 }
-
-
-
-#if defined(LUA_DEBUG)
-
-/* export this function for the test library */
-
-Node *lua_table_mainposition (const Table *t, const TValue *key) {
-  return mainpositionTV(t, key);
-}
-
-#endif
