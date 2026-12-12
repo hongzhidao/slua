@@ -109,7 +109,7 @@ checkmessage("a = {} < 1", "attempt to compare")
 checkmessage("a = {} <= 1", "attempt to compare")
 
 checkmessage("aaa=1; bbbb=2; aaa=math.sin(3)+bbbb(3)", "global 'bbbb'")
-checkmessage("aaa={}; (function () local aaa=1 end)(); aaa:bbbb(3)", "method 'bbbb'")
+checkmessage("aaa={}; (function () local aaa=1 end)(); aaa.bbbb(3)", "field 'bbbb'")
 checkmessage("local a={}; a.bbbb(3)", "field 'bbbb'")
 assert(not string.find(doit"aaa=[13]; local bbbb=1; aaa[bbbb](3)", "'bbbb'"))
 checkmessage("aaa=[13]; local bbbb=1; aaa[bbbb](3)", "number")
@@ -126,18 +126,18 @@ aaa, bbbb = false, false
 checkmessage("local a; a(13)", "local 'a'")
 // tail calls
 checkmessage("local a={}; return a.bbbb(3)", "field 'bbbb'")
-checkmessage("aaa={}; (function () local aaa=1 end)();; return aaa:bbbb(3)", "method 'bbbb'")
+checkmessage("aaa={}; (function () local aaa=1 end)();; return aaa.bbbb(3)", "field 'bbbb'")
 
 checkmessage("aaa = #print", "length of a function value")
 checkmessage("aaa = #3", "length of a number value")
 
 aaa = false
 
-checkmessage("aaa.bbb:ddd(9)", "global 'aaa'")
-checkmessage("local aaa={bbb:1}; aaa.bbb:ddd(9)", "field 'bbb'")
-checkmessage("local aaa={bbb:{}}; aaa.bbb:ddd(9)", "method 'ddd'")
+checkmessage("aaa.bbb.ddd(9)", "global 'aaa'")
+checkmessage("local aaa={bbb:1}; aaa.bbb.ddd(9)", "field 'bbb'")
+checkmessage("local aaa={bbb:{}}; aaa.bbb.ddd(9)", "field 'ddd'")
 checkmessage("local a,b,c; (function () a = b+1.1 end)()", "upvalue 'b'")
-assert(not doit"local aaa={bbb:{ddd:next}}; aaa.bbb:ddd(nil)")
+assert(not doit"local aaa={bbb:{ddd:next}}; aaa.bbb.ddd(aaa.bbb, nil)")
 
 // upvalues being indexed do not go to the stack
 checkmessage("local a,b,cc; (function () a = cc[1] end)()", "upvalue 'cc'")
@@ -215,8 +215,7 @@ t = nil
 checkmessage(s.."; aaa = bbb + 1", "global 'bbb'")
 checkmessage("local _ENV={};"..s.."; aaa = bbb + 1", "global 'bbb'")
 checkmessage(s.."; local t = {}; aaa = t.bbb + 1", "field 'bbb'")
-// cannot use 'self' opcode
-checkmessage(s.."; local t = {}; t:bbb()", "field 'bbb'")
+checkmessage(s.."; local t = {}; t.bbb()", "field 'bbb'")
 
 checkmessage("""aaa=9
 repeat until 3==3
@@ -263,9 +262,9 @@ main()
 print'+'
 
 aaa = {join: array.concat, sub: string.sub}
-checkmessage("aaa:sub()", "bad self")
+checkmessage("aaa.sub(aaa)", "#1")
 checkmessage("string.sub('a', {})", "#2")
-checkmessage("aaa:join({})", "bad self")
+checkmessage("aaa.join(aaa, {})", "#1")
 
 checkmessage("array.sort([1,2,3], array.sort)", "'array.sort'")
 checkmessage("string.gsub('s', 's', rawset)", "'rawset'")

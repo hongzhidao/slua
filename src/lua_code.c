@@ -1183,33 +1183,6 @@ static int isSCnumber (expdesc *e, int *pi) {
 }
 
 
-/*
-** Emit SELF instruction or equivalent: the code will convert
-** expression 'e' into 'e.key(e,'.
-*/
-void lua_code_self (FuncState *fs, expdesc *e, expdesc *key) {
-  int ereg, base;
-  lua_code_exp2anyreg(fs, e);
-  ereg = e->u.info;  /* register where 'e' (the receiver) was placed */
-  freeexp(fs, e);
-  base = e->u.info = fs->freereg;  /* base register for op_self */
-  e->k = VNONRELOC;  /* self expression has a fixed register */
-  lua_code_reserveregs(fs, 2);  /* method and 'self' produced by op_self */
-  lua_assert(key->k == VKSTR);
-  /* is method name a short string in a valid K index? */
-  if (strisshr(key->u.strval) && lua_code_exp2K(fs, key)) {
-    /* can use 'self' opcode */
-    lua_code_codeABCk(fs, OP_SELF, base, ereg, key->u.info, 0);
-  }
-  else {  /* cannot use 'self' opcode; use move+gettable */
-    lua_code_exp2anyreg(fs, key);  /* put method name in a register */
-    lua_code_codeABC(fs, OP_MOVE, base + 1, ereg, 0);  /* copy self to base+1 */
-    lua_code_codeABC(fs, OP_GETTABLE, base, ereg, key->u.info);  /* get method */
-  }
-  freeexp(fs, key);
-}
-
-
 /* auxiliary function to define indexing expressions */
 static void fillidxk (expdesc *t, int idx, expkind k) {
   t->u.ind.idx = cast_byte(idx);

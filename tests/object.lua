@@ -31,8 +31,8 @@ for _, s in ipairs(['{a=1}', '{["x"]=1}', '{42}', '{a:1;b:2}', '{true:1}']) do
   assert(not host.compile('return '..s))
 end
 assert({"true": 7}['true'] == 7)
-function o:add (n) return self.name + n end
-assert(o:add(3) == 5)
+function o.add (self, n) return self.name + n end
+assert(o.add(o, 3) == 5)
 rawset(o, long, o); assert(rawget(o, string.rep('long!', 30)) == o)
 
 mode = collectgarbage('generational')

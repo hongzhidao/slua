@@ -241,8 +241,6 @@ OP_NEWOBJECT,/*	A Bx	R[A] := object with space for Bx fields		*/
 OP_NEWARRAY,/*	A B	R[A] := array of B-1 values starting at R[A]	*/
 OP_ARRAYAPPEND,/* A B	append B-1 values starting at R[A+1] to R[A]	*/
 
-OP_SELF,/*	A B C	R[A+1] := R[B]; R[A] := R[B][K[C]:shortstring]	*/
-
 OP_ADDI,/*	A B sC	R[A] := R[B] + sC				*/
 
 OP_ADDK,/*	A B C	R[A] := R[B] + K[C]:number			*/

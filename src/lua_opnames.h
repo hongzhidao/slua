@@ -37,7 +37,6 @@ static const char *const opnames[] = {
   "NEWOBJECT",
   "NEWARRAY",
   "ARRAYAPPEND",
-  "SELF",
   "ADDI",
   "ADDK",
   "SUBK",

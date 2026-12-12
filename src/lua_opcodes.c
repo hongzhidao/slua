@@ -45,7 +45,6 @@ LUAI_DDEF const lu_byte lua_opcodes_opmodes[NUM_OPCODES] = {
  ,opmode(0, 0, 0, 1, iABx)		/* OP_NEWOBJECT */
  ,opmode(0, 1, 0, 1, iABC)		/* OP_NEWARRAY */
  ,opmode(0, 1, 0, 0, iABC)		/* OP_ARRAYAPPEND */
- ,opmode(0, 0, 0, 1, iABC)		/* OP_SELF */
  ,opmode(0, 0, 0, 1, iABC)		/* OP_ADDI */
  ,opmode(0, 0, 0, 1, iABC)		/* OP_ADDK */
  ,opmode(0, 0, 0, 1, iABC)		/* OP_SUBK */

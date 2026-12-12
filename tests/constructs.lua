@@ -387,7 +387,8 @@ GLOB1 = nil
 
 // testing some syntax errors (chosen through 'gcov')
 checkload("for x do", "expected")
-checkload("x:call", "expected")
+checkload("local x = {}; return x:call()", "':'")
+checkload("local x = {}; function x:call() end", "':'")
 
 print'OK'
 end

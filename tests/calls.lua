@@ -17,15 +17,15 @@ assert(type(nil) == 'nil'
    and type(type) == 'function')
 
 assert(type(assert) == type(print))
-local function f (x) return a:x (x) end
+local function f (x) return a.x(a, x) end
 assert(type(f) == 'function')
 assert(not pcall(type))
 
-// Former metamethod names are ordinary fields; explicit method calls still work.
+// Former metamethod names are ordinary fields.
 ;(function ()
   local t = {n: 7, __index: {missing: 1}, __len: function () return 1 end}
-  function t:__call() return self.n end
-  assert(t:__call() == 7 and t.missing == nil and not pcall(function () return #t end))
+  function t.__call(self) return self.n end
+  assert(t.__call(t) == 7 and t.missing == nil and not pcall(function () return #t end))
   assert(not pcall(t))
 end)()
 
@@ -49,20 +49,20 @@ assert(previousfact() == false and fact() == 1)
 // testing declarations
 local a = {i: 10}
 local self = 20
-function a:x (x) return x+self.i end
+function a.x (self, x) return x+self.i end
 function a.y (x) return x+self end
 
-assert(a:x(1)+10 == a.y(1))
+assert(a.x(a, 1)+10 == a.y(1))
 
 a.t = {i:-100}
 a["t"].x = function (self, a,b) return self.i+a+b end
 
-assert(a.t:x(2,3) == -95)
+assert(a.t.x(a.t, 2, 3) == -95)
 
 ;(function ()
   local a = {x:0}
-  function a:add (x) self.x, a.y = self.x+x, 20; return self end
-  assert(a:add(10):add(20):add(30).x == 60 and a.y == 20)
+  function a.add (x) a.x, a.y = a.x+x, 20; return a end
+  assert(a.add(10).add(20).add(30).x == 60 and a.y == 20)
 end)()
 
 local a = {b:{c:{}}}
@@ -70,10 +70,10 @@ local a = {b:{c:{}}}
 ;(function ()
   local t = a
   function t.b.c.f1 (x) return x+1 end
-  function t.b.c:f2 (x,y) self[x] = y end
+  function t.b.c.f2 (self,x,y) self[x] = y end
 end)()
 assert(a.b.c.f1(4) == 5)
-a.b.c:f2('k', 12); assert(a.b.c.k == 12)
+a.b.c.f2(a.b.c, 'k', 12); assert(a.b.c.k == 12)
 
 print('+')
 
@@ -130,8 +130,8 @@ print"testing tail calls"
 deep = function (n) if n>0 then return deep(n-1) else return 101 end end
 assert(deep(30000) == 101)
 a = {}
-function a:deep (n) if n>0 then return self:deep(n-1) else return 101 end end
-assert(a:deep(30000) == 101)
+function a.deep (self, n) if n>0 then return self.deep(self, n-1) else return 101 end end
+assert(a.deep(a, 30000) == 101)
 
 ;(function ()   // fixed parameters in tail calls
   local function foo (x, y, z) return x, y, z end
@@ -318,13 +318,13 @@ end
   assert(f() == sum)
 end)()
 
-// test for long method names
+// test for long field names
 ;(function ()
   local t = {x: 1}
-  function t:_012345678901234567890123456789012345678901234567890123456789 ()
+  function t._012345678901234567890123456789012345678901234567890123456789 (self)
     return self.x
   end
-  assert(t:_012345678901234567890123456789012345678901234567890123456789() == 1)
+  assert(t._012345678901234567890123456789012345678901234567890123456789(t) == 1)
 end)()
 
 

@@ -40,8 +40,8 @@ local function foo ()
   assert(24.5 + 0.6 == 25.1)
   local t = {foo: function (self, x) return x + self.x end, x: 10}
   t.t = t
-  assert(t:foo(1.5) == 11.5)
-  assert(t.t:foo(0.5) == 10.5)   // bug in 5.2 alpha
+  assert(t.foo(t, 1.5) == 11.5)
+  assert(t.t.foo(t.t, 0.5) == 10.5)
   assert(24.3 == 24.3)
   assert((function () return t.x end)() == 10)
 end
@@ -84,8 +84,8 @@ assert(b.a50008 == 25004 and b["a11"] == -5.5)
 assert(b.a33007 == -16503.5 and b.a50009 == -25004.5)
 assert(b["b"..30024] == -0xffffff)
 
-function b:xxx (a,b) return a+b end
-assert(b:xxx(10, 12) == 22)   // pushself with non-constant index
+function b.xxx (a,b) return a+b end
+assert(b.xxx(10, 12) == 22)   // field outside the short operand range
 b.xxx = 0
 
 local s = 0; local n=0

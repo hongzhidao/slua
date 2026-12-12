@@ -1353,15 +1353,6 @@ then this function is called
 with the given arguments.
 Calling a value of any other type raises an error.
 
-The form
-@Produc{
-@producname{functioncall}@producbody{prefixexp @bnfter{:} @bnfNter{Name} args}
-}
-can be used to emulate methods.
-A call @T{v:name(@rep{args})}
-is syntactic sugar for @T{v.name(v, @rep{args})},
-except that @id{v} is evaluated only once.
-
 Arguments have the following syntax:
 @Produc{
 @producname{args}@producbody{@bnfter{(} @bnfopt{explist} @bnfter{)}}
@@ -1414,7 +1405,7 @@ The following syntactic sugar simplifies function definitions:
 @producname{decl}@producbody{@bnfopt{@Rw{local}} @Rw{function} @bnfNter{Name} funcbody}
 @producname{stat}@producbody{@Rw{function} fieldname funcbody}
 @producname{fieldname}@producbody{@bnfNter{Name} @bnfrep{@bnfter{.} @bnfNter{Name}}
-                      (@bnfter{.} @Or @bnfter{:}) @bnfNter{Name}}
+                      @bnfter{.} @bnfNter{Name}}
 }
 The declarations
 @verbatim{
@@ -1430,7 +1421,7 @@ local f; f = function () @rep{body} end
 The function can therefore refer to itself recursively.
 To update an existing binding instead, write @T{f = function () @rep{body} end}.
 
-A definition with a dotted or colon-qualified name assigns to an object field
+A definition with a dotted name assigns to an object field
 and is allowed in any block. The statement
 @verbatim{
 function t.a.b.c.f () @rep{body} end
@@ -1438,18 +1429,6 @@ function t.a.b.c.f () @rep{body} end
 translates to
 @verbatim{
 t.a.b.c.f = function () @rep{body} end
-}
-
-The @emphx{colon} syntax
-is used to emulate @def{methods},
-adding an implicit extra parameter @idx{self} to the function.
-Thus, the statement
-@verbatim{
-function t.a.b.c:f (@rep{params}) @rep{body} end
-}
-is syntactic sugar for
-@verbatim{
-t.a.b.c.f = function (self, @rep{params}) @rep{body} end
 }
 
 A function definition is an executable expression,
@@ -6684,7 +6663,7 @@ and @bnfNter{LiteralString}, see @See{lexical}.)
                                    @bnfopt{explist} @bnfopt{@bnfter{;}}}
 
 @producname{fieldname}@producbody{@bnfNter{Name} @bnfrep{@bnfter{.} @bnfNter{Name}}
-                              (@bnfter{.} @Or @bnfter{:}) @bnfNter{Name}}
+                              @bnfter{.} @bnfNter{Name}}
 
 @producname{varlist}@producbody{var @bnfrep{@bnfter{,} var}}
 
@@ -6713,10 +6692,7 @@ and @bnfNter{LiteralString}, see @See{lexical}.)
 
 @producname{prefixexp}@producbody{var @Or functioncall @Or objectconstructor @Or arrayconstructor @Or @bnfter{(} exp @bnfter{)}}
 
-@producname{functioncall}@producbody{
-	prefixexp args
-@Or	prefixexp @bnfter{:} @bnfNter{Name} args
-}
+@producname{functioncall}@producbody{prefixexp args}
 
 @producname{args}@producbody{
 	@bnfter{(} @bnfopt{explist} @bnfter{)}

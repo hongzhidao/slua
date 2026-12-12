@@ -49,7 +49,6 @@ static const void *const disptab[NUM_OPCODES] = {
 &&L_OP_NEWOBJECT,
 &&L_OP_NEWARRAY,
 &&L_OP_ARRAYAPPEND,
-&&L_OP_SELF,
 &&L_OP_ADDI,
 &&L_OP_ADDK,
 &&L_OP_SUBK,

@@ -1080,11 +1080,11 @@ static void statlist (ParseState *ps) {
 
 
 static void fieldsel (ParseState *ps, expdesc *v) {
-  /* fieldsel -> ['.' | ':'] NAME */
+  /* fieldsel -> '.' NAME */
   FuncState *fs = ps->fs;
   expdesc key;
   lua_code_exp2anyregup(fs, v);
-  nexttoken(ps);  /* skip the dot or colon */
+  nexttoken(ps);  /* skip the dot */
   codename(ps, &key);
   lua_code_indexed(fs, v, &key);
 }
@@ -1204,7 +1204,7 @@ static void parlist (ParseState *ps) {
 }
 
 
-static void body (ParseState *ps, expdesc *e, int ismethod, int line) {
+static void body (ParseState *ps, expdesc *e, int line) {
   /* body ->  '(' parlist ')' block END */
   FuncState new_fs;
   BlockCnt bl;
@@ -1212,10 +1212,6 @@ static void body (ParseState *ps, expdesc *e, int ismethod, int line) {
   new_fs.f->linedefined = line;
   open_func(ps, &new_fs, &bl);
   checknext(ps, '(');
-  if (ismethod) {
-    new_localvarliteral(ps, "self");  /* create 'self' parameter */
-    adjustlocalvars(ps, 1);
-  }
   parlist(ps);
   checknext(ps, ')');
   statlist(ps);
@@ -1328,7 +1324,7 @@ static void primaryexp (ParseState *ps, expdesc *v) {
 
 
 static void suffixedexp (ParseState *ps, expdesc *v) {
-  /* primaryexp { '.' NAME | '[' exp ']' | ':' NAME funcargs | funcargs } */
+  /* primaryexp { '.' NAME | '[' exp ']' | funcargs } */
   FuncState *fs = ps->fs;
   primaryexp(ps, v);
   for (;;) {
@@ -1342,14 +1338,6 @@ static void suffixedexp (ParseState *ps, expdesc *v) {
         lua_code_exp2anyregup(fs, v);
         yindex(ps, &key);
         lua_code_indexed(fs, v, &key);
-        break;
-      }
-      case ':': {  /* ':' NAME funcargs */
-        expdesc key;
-        nexttoken(ps);
-        codename(ps, &key);
-        lua_code_self(fs, v, &key);
-        funcargs(ps, v);
         break;
       }
       case '(': case TK_STRING: case '{' /*}*/: {  /* funcargs */
@@ -1395,7 +1383,7 @@ static void simpleexp (ParseState *ps, expdesc *v) {
     }
     case TK_FUNCTION: {
       nexttoken(ps);
-      body(ps, v, 0, ps->linenumber);
+      body(ps, v, ps->linenumber);
       return;
     }
     default: {
@@ -1875,7 +1863,7 @@ static void localfunc (ParseState *ps, TString *name, int line) {
   int fvar = fs->nactvar;  /* function's variable index */
   new_localvar(ps, name);
   adjustlocalvars(ps, 1);  /* enter its scope */
-  body(ps, &b, 0, line);  /* function created in next register */
+  body(ps, &b, line);  /* function created in next register */
   /* debug information will only see the variable after this point! */
   localdebuginfo(fs, fvar)->startpc = fs->pc;
 }
@@ -1902,25 +1890,20 @@ static void localstat (ParseState *ps) {
 
 
 static void funcstat (ParseState *ps, int line) {
-  /* funcstat -> FUNCTION NAME {'.' NAME} [':' NAME] body */
+  /* funcstat -> FUNCTION NAME {'.' NAME} body */
   expdesc v, b;
   TString *name;
-  int ismethod = 0;
   nexttoken(ps);  /* skip FUNCTION */
   name = str_checkname(ps);
-  if (ps->t.token != '.' && ps->t.token != ':') {
+  if (ps->t.token != '.') {
     checkdecl(ps, line);
     localfunc(ps, name, line);
     return;
   }
-  buildvar(ps, name, &v);  /* base of a field or method definition */
+  buildvar(ps, name, &v);  /* base of a field definition */
   while (ps->t.token == '.')
     fieldsel(ps, &v);
-  if (ps->t.token == ':') {
-    ismethod = 1;
-    fieldsel(ps, &v);
-  }
-  body(ps, &b, ismethod, line);
+  body(ps, &b, line);
   lua_code_storevar(ps->fs, &v, &b);
   lua_code_fixline(ps->fs, line);  /* definition "happens" in the first line */
 }

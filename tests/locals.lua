@@ -22,8 +22,8 @@ rejectdecl("for i = 1, 2 do local x end", 1)
 rejectdecl("for k in pairs({}) do local function f() end end", 1)
 
 local methods = {}
-do function methods:get() local n = 42; return n end end
-if true then function methods.f() return methods:get() end end
+do function methods.get() local n = 42; return n end end
+if true then function methods.f() return methods.get() end end
 assert(methods.f() == 42)
 
 // bug in 5.1:

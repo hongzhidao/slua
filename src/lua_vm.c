@@ -556,13 +556,6 @@ void lua_vm_execute (lua_State *L, CallInfo *ci) {
         checkGC(L, ra + 1);
         vmbreak;
       }
-      vmcase(OP_SELF) {
-        StkId ra = RA(i);
-        TValue *rb = vRB(i);
-        setobj2s(L, ra + 1, rb);
-        Protect(lua_value_getindex(L, rb, KC(i), s2v(ra)));
-        vmbreak;
-      }
       vmcase(OP_NEWARRAY) {
         StkId ra = RA(i);
         int n = GETARG_B(i) - 1;

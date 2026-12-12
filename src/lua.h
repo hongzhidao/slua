@@ -423,7 +423,7 @@ LUA_API void  (lua_upvaluejoin) (lua_State *L, int fidx1, int n1,
 
 struct lua_Debug {
   const char *name;	/* (n) */
-  const char *namewhat;	/* (n) 'global', 'local', 'field', 'method' */
+  const char *namewhat;	/* (n) 'global', 'local', 'field', etc. */
   const char *what;	/* (S) 'Lua', 'C', 'main', 'tail' */
   const char *source;	/* (S) */
   size_t srclen;	/* (S) */

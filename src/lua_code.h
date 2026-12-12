@@ -72,7 +72,6 @@ LUAI_FUNC int lua_code_exp2anyreg (FuncState *fs, expdesc *e);
 LUAI_FUNC void lua_code_exp2anyregup (FuncState *fs, expdesc *e);
 LUAI_FUNC void lua_code_exp2nextreg (FuncState *fs, expdesc *e);
 LUAI_FUNC void lua_code_exp2val (FuncState *fs, expdesc *e);
-LUAI_FUNC void lua_code_self (FuncState *fs, expdesc *e, expdesc *key);
 LUAI_FUNC void lua_code_indexed (FuncState *fs, expdesc *t, expdesc *k);
 LUAI_FUNC void lua_code_goiftrue (FuncState *fs, expdesc *e);
 LUAI_FUNC void lua_code_storevar (FuncState *fs, expdesc *var, expdesc *e);

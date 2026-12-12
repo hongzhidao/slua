@@ -491,11 +491,6 @@ static const char *getobjname (const Proto *p, int lastpc, int reg,
         *name = "integer index";
         return "field";
       }
-      case OP_SELF: {
-        int k = GETARG_C(i);  /* key index */
-        kname(p, k, name);
-        return "method";
-      }
       default: break;  /* go through to return NULL */
     }
   }
@@ -506,7 +501,7 @@ static const char *getobjname (const Proto *p, int lastpc, int reg,
 /*
 ** Try to find a name for a function based on the code that called it.
 ** (Only works when function was called by a Lua function.)
-** Returns the kind of name (e.g., "for iterator", "method") and sets
+** Returns the kind of name (e.g., "for iterator", "field") and sets
 ** '*name' to point to the name.
 */
 static const char *funcnamefromcode (const Proto *p, int pc, const char **name) {
