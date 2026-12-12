@@ -47,7 +47,7 @@ assert(doit("error()") == "<no error object>")
 
 
 // test common errors/errors that crashed in the past
-assert(doit("table.unpack({}, 1, n=2^30)"))
+assert(doit("array.unpack({}, 1, n=2^30)"))
 assert(doit("a=math.sin()"))
 assert(not doit("tostring(1)") and doit("tostring()"))
 assert(doit"tonumber()")
@@ -71,7 +71,7 @@ assert(assert(load("local goto = 42; return goto"))() == 42)
 
 local function checkCerrors ()
   print "testing memory error message"
-  local storage = table.create(0)
+  local storage = host.newtable()
   for i = 1, 10000 do storage[i] = true end   // preallocate array
   collectgarbage()
   T.totalmem(T.totalmem() + 10000)
@@ -196,7 +196,7 @@ checkmessage("for i = 1, 10, print do end", "function")
 
 ;(function ()  // luaL_tolstring with a negative index
   if not T then return end
-  local x = table.create(0)
+  local x = host.newtable()
   local n, s = T.testC("pushint 10; Ltolstring -2; return 2", x)
   assert(n == 10 and s == tostring(x))
 end)()
@@ -206,11 +206,11 @@ checkmessage("(math.sin or print){}", "math.sin")
 checkmessage("(collectgarbage or print){}", "collectgarbage")
 
 // tests for field accesses after RK limit
-local t = table.create(0)
+local t = []
 for i = 1, 1000 do
-  t[i] = "aaa = " .. i .. ".25"
+  array.push(t, "aaa = " .. i .. ".25")
 end
-local s = table.concat(t, "; ")
+local s = array.concat(t, "; ")
 t = nil
 checkmessage(s.."; aaa = bbb + 1", "global 'bbb'")
 checkmessage("local _ENV={};"..s.."; aaa = bbb + 1", "global 'bbb'")
@@ -262,13 +262,12 @@ main()
 """, "global 'NoSuchName'")
 print'+'
 
-aaa = table.create(0, 2)
-aaa.join, aaa.sub = table.concat, string.sub
+aaa = {join: array.concat, sub: string.sub}
 checkmessage("aaa:sub()", "bad self")
 checkmessage("string.sub('a', {})", "#2")
-checkmessage("aaa:join({})", "#1")
+checkmessage("aaa:join({})", "bad self")
 
-checkmessage("table.sort(table.pack(1,2,3), table.sort)", "'table.sort'")
+checkmessage("array.sort([1,2,3], array.sort)", "'array.sort'")
 checkmessage("string.gsub('s', 's', rawset)", "'rawset'")
 
 aaa = false
@@ -436,11 +435,11 @@ local function checkstackerrors ()
   end
   local _, stackmsg = xpcall(g, debug.traceback, 1)
   print('+')
-  local stack = table.create(0)
+  local stack = []
   local curr
   for line in string.gmatch(stackmsg, "[^\n]*") do
     curr = string.match(line, ":(%d+):")
-    if curr then table.insert(stack, tonumber(curr)) end
+    if curr then array.insert(stack, tonumber(curr)) end
   end
   local i=1
   while stack[i] ~= l1 do
@@ -477,7 +476,9 @@ local function checkstackerrors ()
   assert(msg == 15)
 
   local f = function ()
-    for i = 999900, 1000000, 1 do table.unpack(table.create(0), 1, i) end
+    local a = array.create(1000000)
+    for i = 1, 1000000 do array.push(a, nil) end
+    array.unpack(a)
   end
   checkerr("too many results", pcall(f))
 
@@ -508,7 +509,7 @@ end)()
 
 ;(function ()
   // non string messages
-  local t = table.create(0)
+  local t = host.newtable()
   local res, msg = pcall(function () error(t) end)
   assert(not res and msg == t)
 
@@ -543,7 +544,7 @@ end)()
 // xpcall with arguments
 local a, b, c = xpcall(string.find, error, "alo", "al")
 assert(a and b == 1 and c == 2)
-a, b, c = xpcall(string.find, function (x) return table.create(0) end, true, "al")
+a, b, c = xpcall(string.find, function (x) return host.newtable() end, true, "al")
 assert(not a and type(b) == "table" and c == nil)
 
 

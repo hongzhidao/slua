@@ -2,7 +2,6 @@
 // See Copyright Notice in file lua.h
 
 return function (host)
-local fields = host.fields
 local setlocale, load = host.setlocale, host.compile
 
 // ISO Latin encoding
@@ -133,7 +132,7 @@ for i=0,30 do assert(string.len(string.rep('a', i)) == i) end
 
 assert(type(tostring(nil)) == 'string')
 assert(type(tostring(12)) == 'string')
-assert(string.find(tostring(table.create(0)), 'table:'))
+assert(string.find(tostring(host.newtable()), 'table:'))
 assert(string.find(tostring(print), 'function:'))
 assert(#tostring('\0') == 1)
 assert(tostring(true) == "true")
@@ -173,7 +172,7 @@ end
   assert(string.format("%p", 4) == null)
   assert(string.format("%p", true) == null)
   assert(string.format("%p", nil) == null)
-  assert(string.format("%p", table.create(0)) ~= null)
+  assert(string.format("%p", host.newtable()) ~= null)
   assert(string.format("%p", print) ~= null)
   local u
   if T then
@@ -183,13 +182,13 @@ end
   assert(string.format("%p", print) == string.format("%p", print))
   assert(string.format("%p", print) ~= string.format("%p", assert))
 
-  assert(#string.format("%90p", table.create(0)) == 90)
-  assert(#string.format("%-60p", table.create(0)) == 60)
+  assert(#string.format("%90p", host.newtable()) == 90)
+  assert(#string.format("%-60p", host.newtable()) == 60)
   assert(string.format("%10p", false) == string.rep(" ", 10 - #null) .. null)
   assert(string.format("%-12p", 1.5) == null .. string.rep(" ", 12 - #null))
 
   ;(function ()
-    local t1 = table.create(0); local t2 = table.create(0)
+    local t1 = host.newtable(); local t2 = host.newtable()
     assert(topointer(t1) ~= topointer(t2))
   end)()
 
@@ -243,7 +242,7 @@ assert(string.format('"-%20s.20s"', string.rep("%", 2000)) ==
   checkQ(math.huge)
   checkQ(-math.huge)
   assert(string.format("%q", 0/0) == "(0/0)")   // NaN
-  checkerror("no literal", pcall(string.format, "%q", table.create(0)))
+  checkerror("no literal", pcall(string.format, "%q", host.newtable()))
 end)()
 
 assert(string.format("\0%s\0", "\0\0\1") == "\0\0\0\1\0")
@@ -253,7 +252,7 @@ checkerror("contains zeros", pcall(string.format, "%10s", "\0"))
 assert(string.format("%s %s", nil, true) == "nil true")
 assert(string.format("%s %.4s", false, true) == "false true")
 assert(string.format("%.3s %.3s", false, true) == "fal tru")
-assert(string.format("%.6s", table.create(0)) == "table:")
+assert(string.format("%.6s", host.newtable()) == "table:")
 
 assert(string.format("%x", 0.0) == "0")
 assert(string.format("%02x", 0.0) == "00")
@@ -391,39 +390,35 @@ check("%F", "invalid conversion")   // useless and not in C89
 assert(load("return 1\n//comment without ending EOL")() == 1)
 
 
-checkerror("table expected", pcall(table.concat, 3))
-checkerror("at index " .. maxi, pcall(table.concat, table.create(0), " ", maxi, maxi))
+checkerror("array expected", pcall(array.concat, 3))
+checkerror("out of bounds", pcall(array.concat, [], " ", maxi, maxi))
 // '%' escapes following minus signal
-checkerror("at index %" .. mini, pcall(table.concat, table.create(0), " ", mini, mini))
-assert(table.concat(table.create(0)) == "")
-assert(table.concat(table.create(0), 'x') == "")
-assert(table.concat(table.pack('\0', '\0\1', '\0\1\2'), '.\0.') == "\0.\0.\0\1.\0.\0\1\2")
-local a = table.create(0); for i=1,300 do a[i] = "xuxu" end
-assert(table.concat(a, "123").."123" == string.rep("xuxu123", 300))
-assert(table.concat(a, "b", 20, 20) == "xuxu")
-assert(table.concat(a, "", 20, 21) == "xuxuxuxu")
-assert(table.concat(a, "x", 22, 21) == "")
-assert(table.concat(a, "3", 299) == "xuxu3xuxu")
-assert(table.concat(table.create(0), "x", maxi, maxi - 1) == "")
-assert(table.concat(table.create(0), "x", mini + 1, mini) == "")
-assert(table.concat(table.create(0), "x", maxi, mini) == "")
-assert(table.concat(fields([maxi, "alo"]), "x", maxi, maxi) == "alo")
-assert(table.concat(fields([maxi, "alo", maxi - 1, "y"]), "-", maxi - 1, maxi)
-       == "y-alo")
+checkerror("out of bounds", pcall(array.concat, [], " ", mini, mini))
+assert(array.concat([]) == "")
+assert(array.concat([], 'x') == "")
+assert(array.concat(['\0', '\0\1', '\0\1\2'], '.\0.') == "\0.\0.\0\1.\0.\0\1\2")
+local a = []; for i=1,300 do array.push(a, "xuxu") end
+assert(array.concat(a, "123").."123" == string.rep("xuxu123", 300))
+assert(array.concat(a, "b", 20, 20) == "xuxu")
+assert(array.concat(a, "", 20, 21) == "xuxuxuxu")
+assert(array.concat(a, "x", 22, 21) == "")
+assert(array.concat(a, "3", 299) == "xuxu3xuxu")
+assert(array.concat([], "x", maxi, maxi - 1) == "")
+assert(array.concat([], "x", mini + 1, mini) == "")
+assert(array.concat([], "x", maxi, mini) == "")
+assert(not pcall(array.concat, ["a", "b", []]))
 
-assert(not pcall(table.concat, table.pack("a", "b", table.create(0))))
-
-a = table.pack("a","b","c")
-assert(table.concat(a, ",", 1, 0) == "")
-assert(table.concat(a, ",", 1, 1) == "a")
-assert(table.concat(a, ",", 1, 2) == "a,b")
-assert(table.concat(a, ",", 2) == "b,c")
-assert(table.concat(a, ",", 3) == "c")
-assert(table.concat(a, ",", 4) == "")
+a = ["a","b","c"]
+assert(array.concat(a, ",", 1, 0) == "")
+assert(array.concat(a, ",", 1, 1) == "a")
+assert(array.concat(a, ",", 1, 2) == "a,b")
+assert(array.concat(a, ",", 2) == "b,c")
+assert(array.concat(a, ",", 3) == "c")
+assert(array.concat(a, ",", 4) == "")
 
 local function checklocales ()
 
-  local locales = table.pack( "ptb", "pt_BR.iso88591", "ISO-8859-1" )
+  local locales = [ "ptb", "pt_BR.iso88591", "ISO-8859-1" ]
   local function trylocale (w)
     for i = 1, #locales do
       if setlocale(locales[i], w) then
@@ -464,7 +459,7 @@ local function checkpushfstring ()
   local blen = 200    // internal buffer length in 'lua_value_pushfstring'
 
   local function callpfs (op, fmt, n)
-    local x = table.pack(T.testC("pushfstring" .. op .. "; return *", fmt, n))
+    local x = [T.testC("pushfstring" .. op .. "; return *", fmt, n)]
     // stack has code, 'fmt', 'n', and result from operation
     assert(#x == 4)  // make sure nothing else was left in the stack
     return x[4]
@@ -508,10 +503,10 @@ local function checkpushfstring ()
   testpfs("I", str, 255)
 
   str = string.rep("a", blen - 1) .. "%p" .. string.rep("cd", blen)
-  testpfs("P", str, table.create(0))
+  testpfs("P", str, host.newtable())
 
   str = string.rep("%%", 3 * blen) .. "%p" .. string.rep("%%", 2 * blen)
-  testpfs("P", str, table.create(0))
+  testpfs("P", str, host.newtable())
 end
 
 if not T then
@@ -537,8 +532,8 @@ local function checkexternalstrings ()
   assert(e .. e == "" and #e == 0)
 
   // An external string is a strong field name, just like an interned one.
-  local t = table.create(0)
-  t[T.externstr("field")] = table.create(0)
+  local t = host.newtable()
+  t[T.externstr("field")] = host.newtable()
   collectgarbage()
   assert(t.field ~= nil)
 end

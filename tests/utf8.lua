@@ -27,10 +27,10 @@ local justone = "^" .. utf8.charpattern .. "$"
 // 't' is the list of codepoints of 's'
 local function checksyntax (s, t)
   // creates a string "return '\u{t[1]}...\u{t[n]}'"
-  local ts = table.pack("return '")
-  for i = 1, #t do ts[i + 1] = string.format("\\u{%x}", t[i]) end
-  ts[#t + 2] = "'"
-  ts = table.concat(ts)
+  local ts = ["return '"]
+  for i = 1, #t do array.push(ts, string.format("\\u{%x}", t[i])) end
+  array.push(ts, "'")
+  ts = array.concat(ts)
   // its execution should result in 's'
   assert(assert(load(ts))() == s)
 end
@@ -43,14 +43,14 @@ assert(not utf8.offset("alo", -4))
 local function check (s, t, nonstrict)
   local l = utf8.len(s, 1, -1, nonstrict)
   assert(#t == l and len(s) == l)
-  assert(utf8.char(table.unpack(t)) == s)   // 't' and 's' are equivalent
+  assert(utf8.char(array.unpack(t)) == s)   // 't' and 's' are equivalent
 
   assert(utf8.offset(s, 0) == 1)
 
   checksyntax(s, t)
 
   // creates new table with all codepoints of 's'
-  local t1 = table.pack(utf8.codepoint(s, 1, -1, nonstrict))
+  local t1 = [utf8.codepoint(s, 1, -1, nonstrict)]
   assert(#t == #t1)
   for i = 1, #t do assert(t[i] == t1[i]) end   // 't' is equal to 't1'
 
@@ -171,19 +171,19 @@ end)()
 
 
 local s = "hello World"
-local t = table.pack(string.byte(s, 1, -1))
+local t = [string.byte(s, 1, -1)]
 for i = 1, utf8.len(s) do assert(t[i] == string.byte(s, i)) end
 check(s, t)
 
-check("汉字/漢字", table.pack(27721, 23383, 47, 28450, 23383))
+check("汉字/漢字", [27721, 23383, 47, 28450, 23383])
 
 ;(function ()
   local s = "áéí\128"
-  local t = table.pack(utf8.codepoint(s,1,#s - 1))
+  local t = [utf8.codepoint(s,1,#s - 1)]
   assert(#t == 3 and t[1] == 225 and t[2] == 233 and t[3] == 237)
   checkerror("invalid UTF%-8 code", pcall(utf8.codepoint, s, 1, #s))
   checkerror("out of bounds", pcall(utf8.codepoint, s, #s + 1))
-  t = table.pack(utf8.codepoint(s, 4, 3))
+  t = [utf8.codepoint(s, 4, 3)]
   assert(#t == 0)
   checkerror("out of bounds", pcall(utf8.codepoint, s, -(#s + 1), 1))
   checkerror("out of bounds", pcall(utf8.codepoint, s, 1, #s + 1))
@@ -231,7 +231,7 @@ invalid("\xFF")  // invalid byte
 
 
 // empty string
-check("", table.create(0))
+check("", [])
 
 // minimum and maximum values for each sequence size
 s = "\0 \x7F\z
@@ -239,7 +239,7 @@ s = "\0 \x7F\z
      \xE0\xA0\x80 \xEF\xBF\xBF\z
      \xF0\x90\x80\x80  \xF4\x8F\xBF\xBF"
 s = string.gsub(s, " ", "")
-check(s, table.pack(0,0x7F, 0x80,0x7FF, 0x800,0xFFFF, 0x10000,0x10FFFF))
+check(s, [0,0x7F, 0x80,0x7FF, 0x800,0xFFFF, 0x10000,0x10FFFF])
 
 
 // again, without strictness
@@ -247,25 +247,25 @@ s = "\xF0\x90\x80\x80 \xF7\xBF\xBF\xBF\z
      \xF8\x88\x80\x80\x80 \xFB\xBF\xBF\xBF\xBF\z
      \xFC\x84\x80\x80\x80\x80 \xFD\xBF\xBF\xBF\xBF\xBF"
 s = string.gsub(s, " ", "")
-check(s, table.pack(0x10000,0x1FFFFF, 0x200000,0x3FFFFFF, 0x4000000,0x7FFFFFFF), true)
+check(s, [0x10000,0x1FFFFF, 0x200000,0x3FFFFFF, 0x4000000,0x7FFFFFFF], true)
 
 ;(function ()
   // original UTF-8 values
   local s = "\u{4000000}\u{7FFFFFFF}"
   assert(s == "\xFC\x84\x80\x80\x80\x80\xFD\xBF\xBF\xBF\xBF\xBF")
-  check(s, table.pack(0x4000000, 0x7FFFFFFF), true)
+  check(s, [0x4000000, 0x7FFFFFFF], true)
 
   s = "\u{200000}\u{3FFFFFF}"
   assert(#s == 10)
-  check(s, table.pack(0x200000, 0x3FFFFFF), true)
+  check(s, [0x200000, 0x3FFFFFF], true)
 
   s = "\u{10000}\u{1fffff}"
   assert(#s == 8)
-  check(s, table.pack(0x10000, 0x1FFFFF), true)
+  check(s, [0x10000, 0x1FFFFF], true)
 end)()
 
 local x = "日本語a-4\0éó"
-check(x, table.pack(26085, 26412, 35486, 97, 45, 52, 0, 233, 243))
+check(x, [26085, 26412, 35486, 97, 45, 52, 0, 233, 243])
 
 
 // more than 5 continuation bytes
@@ -274,10 +274,10 @@ assert(not utf8.len("\xff\x8f\x8f\x8f\x8f\x8f\x8f\x8f"))
 
 // Supplementary Characters
 check("𣲷𠜎𠱓𡁻𠵼ab𠺢",
-      table.pack(0x23CB7, 0x2070E, 0x20C53, 0x2107B, 0x20D7C, 0x61, 0x62, 0x20EA2))
+      [0x23CB7, 0x2070E, 0x20C53, 0x2107B, 0x20D7C, 0x61, 0x62, 0x20EA2])
 
 check("𨳊𩶘𦧺𨳒𥄫𤓓\xF4\x8F\xBF\xBF",
-      table.pack(0x28CCA, 0x29D98, 0x269FA, 0x28CD2, 0x2512B, 0x244D3, 0x10ffff))
+      [0x28CCA, 0x29D98, 0x269FA, 0x28CD2, 0x2512B, 0x244D3, 0x10ffff])
 
 
 local i = 0

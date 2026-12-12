@@ -19,7 +19,6 @@ print("testing memory-allocation errors")
 
 local debug = debug
 
-local pack = table.pack
 
 // standard error message for memory errors
 local MEMERRMSG = "not enough memory"
@@ -43,7 +42,7 @@ end)()
   local s = string.rep("a", lim)
 
   // concat this table needs two buffer resizes (one for each 's')
-  local a = table.pack(s, s)
+  local a = [s, s]
 
   collectgarbage(); collectgarbage()
 
@@ -52,19 +51,19 @@ end)()
 
   // error in the first buffer allocation
   T. totalmem(m + extra)
-  assert(not pcall(table.concat, a))
+  assert(not pcall(array.concat, a))
   // first buffer was not even allocated
   assert(T.totalmem() - m <= extra)
 
   // error in the second buffer allocation
   T. totalmem(m + lim + extra)
-  assert(not pcall(table.concat, a))
+  assert(not pcall(array.concat, a))
   // first buffer was released during stack unwind
   assert(T.totalmem() - m <= extra)
 
   // buffer storage is reused for the final string
   T.totalmem(m + 2*lim + extra)
-  assert(#table.concat(a) == 2*lim)
+  assert(#array.concat(a) == 2*lim)
 
   T.totalmem(0)     // remove memory limit
   collectgarbage("restart")
@@ -82,7 +81,7 @@ T.totalmem(0)          // restore high limit
 ;(function ()  print("testing emergency collection when resizing a table")
   collectgarbage('stop')
 
-  local t = table.create(128)
+  local t = host.newtable(128)
   t[1], t[2], t[128] = true, true, {kept: true}
 
   // Allow allocation of the new hash, but force the subsequent
@@ -105,7 +104,7 @@ end)()
 
 checkerr("block too big", pcall(T.newuserdata, math.maxinteger))
 collectgarbage()
-local f = load"local a=table.create(0); for i=1,100000 do a[i]=i end"
+local f = load"local a=[]; for i=1,100000 do array.push(a,i) end"
 T.alloccount(10)
 checkerr(MEMERRMSG, pcall(f))
 T.alloccount()          // remove limit
@@ -183,7 +182,7 @@ testamem("state creation", function ()
 end)
 
 testamem("empty-table creation", function ()
-  return table.create(0)
+  return host.newtable()
 end)
 
 testamem("string creation", function ()
@@ -235,8 +234,8 @@ end)
 AA = false
 
 testamem("table creation", function ()
-  local a, lim = table.create(0), 10
-  for i=1,lim do a[i] = i; a[i..'a'] = table.create(0) end
+  local a, lim = host.newtable(), 10
+  for i=1,lim do a[i] = i; a[i..'a'] = host.newtable() end
   return (type(a[lim..'a']) == 'table' and a[lim] == lim)
 end)
 
@@ -256,9 +255,9 @@ end)
 
 ;(function ()   // auxiliary buffer
   local lim = 100
-  local a = table.create(0); for i = 1, lim do a[i] = "01234567890123456789" end
+  local a = []; for i = 1, lim do array.push(a, "01234567890123456789") end
   testamem("auxiliary buffer", function ()
-    return (#table.concat(a, ",") == 20*lim + lim - 1)
+    return (#array.concat(a, ",") == 20*lim + lim - 1)
   end)
 end)()
 

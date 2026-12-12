@@ -1,8 +1,9 @@
 // $Id: tests/attrib.lua $
 // See Copyright Notice in file lua.h
 
+return function (host)
 local function checkexternalkeys ()
-  local t = table.create(0)
+  local t = host.newtable()
   local str, str1, tt, str2
   for _, len in ipairs([0, 10, 39, 40, 41, 1000]) do
     str = string.rep("a", len)
@@ -28,7 +29,7 @@ local res, res2 = 27
 
 local a, b = 1, 2+3
 assert(a==1 and b==5)
-a=table.create(0)
+a=host.newtable()
 local function f() return 10, 11, 12 end
 a.x, b, a[1] = 1, 2, f()
 assert(a.x==1 and b==2 and a[1]==10)
@@ -36,8 +37,8 @@ a[f()], b, a[f()+3] = f(), a, 'x'
 assert(a[10] == 10 and b == a and a[13] == 'x')
 
 ;(function ()
-  local f = function (n) local x = table.create(0); for i=1,n do x[i]=i end;
-                         return table.unpack(x) end;
+  local f = function (n) local x = []; for i=1,n do array.push(x, i) end;
+                         return array.unpack(x) end;
   local a,b,c
   a,b = 0, f(1)
   assert(a == 0 and b == 1)
@@ -78,21 +79,21 @@ assert(not not (6 or nil) == true)
 assert(not not (nil and 56) == false)
 assert(not not (nil and true) == false)
 assert(not 10 == false)
-assert(not table.create(0) == false)
+assert(not {} == false)
 assert(not 0.5 == false)
 assert(not "x" == false)
 
-assert(table.create(0) ~= table.create(0))
+assert({} ~= {})
 print('+')
 
-a = table.create(0)
+a = host.newtable()
 a[true] = 20
 a[false] = 10
 assert(a[1<2] == 20 and a[1>2] == 10)
 
 function f(a) return a end
 
-local a = table.create(0)
+local a = host.newtable()
 for i=3000,-3000,-1 do a[i + 0.0] = i; end
 a[10e30] = "alo"; a[true] = 10; a[false] = 20
 assert(a[10e30] == 'alo' and a[not 1] == 20 and a[10<20] == 10)
@@ -102,13 +103,14 @@ a[f] = print
 a[a] = a
 assert(a[a][a][a][a][print] == assert)
 a[print](a[a[f]] == a[print])
-assert(not pcall(function () local a = table.create(0); a[nil] = 10 end))
-assert(not pcall(function () local a = table.create(0); a[nil] = 10 end))
+assert(not pcall(function () local a = host.newtable(); a[nil] = 10 end))
+assert(not pcall(function () local a = host.newtable(); a[nil] = 10 end))
 assert(a[nil] == nil)
 a = nil
 
 local a, b, c
-a = table.pack(10,9,8,7,6,5,4,3,2)
+a = host.newtable(9, 4)
+for i=1,9 do a[i]=11-i end
 a[-3], a[f], a.a, a.b = 'a', print, 'a', 'ab'
 a, a.x, a.y = a, a[-3]
 assert(a[1]==10 and a[-3]==a.a and a[f]==print and a.x=='a' and not a.y)
@@ -158,11 +160,11 @@ a = nil
 // test conflicts in multiple assignment
 ;(function ()
   local a,i,j,b
-  a = table.pack('a', 'b'); i=1; j=2; b=a
+  a = ['a', 'b', nil]; i=1; j=2; b=a
   i, a[i], a, j, a[j], a[i+j] = j, i, i, b, j, i
   assert(i == 2 and b[1] == 1 and a == 1 and j == b and b[2] == 2 and
          b[3] == 1)
-  a = table.create(0)
+  a = {}
   local function foo ()    // assigining to upvalues
     b, a.x, a = a, 10, 20
   end
@@ -173,14 +175,14 @@ end)()
 // repeat test with upvalues
 ;(function ()
   local a,i,j,b
-  a = table.pack('a', 'b'); i=1; j=2; b=a
+  a = ['a', 'b', nil]; i=1; j=2; b=a
   local function foo ()
     i, a[i], a, j, a[j], a[i+j] = j, i, i, b, j, i
   end
   foo()
   assert(i == 2 and b[1] == 1 and a == 1 and j == b and b[2] == 2 and
          b[3] == 1)
-  local t = table.create(0);
+  local t = host.newtable();
   (function (a) t[a], a = 10, 20  end)(1);
   assert(t[1] == 10)
 end)()
@@ -202,3 +204,5 @@ print('OK')
 
 return res
 
+
+end

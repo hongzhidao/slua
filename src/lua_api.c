@@ -797,6 +797,40 @@ LUA_API void lua_arraypop (lua_State *L, int idx) {
 }
 
 
+void lua_stack_movearray (lua_State *L, int src, int first, int dst,
+                          int target, int count) {
+  Array *a = arrvalue(index2value(L, src));
+  Array *b = arrvalue(index2value(L, dst));
+  int i;
+  lua_assert(count >= 0 && first >= 0 && first <= a->len - count);
+  lua_assert(target >= 0 && target <= b->len - count);
+  if (count == 0) return;
+  memmove(&b->items[target], &a->items[first], cast_sizet(count) * sizeof(TValue));
+  /* Within one array all references have already passed its write barrier. */
+  if (a != b) {
+    for (i = 0; i < count && isblack(b); i++)
+      lua_gc_barrierback(L, obj2gco(b), &b->items[target + i]);
+  }
+}
+
+
+void lua_stack_insertarray (lua_State *L, int idx, int at) {
+  Array *a = arrvalue(index2value(L, idx));
+  int tail = a->len - at;
+  api_checkpop(L, 1);
+  lua_assert(at >= 0 && tail >= 0);
+  /* Append handles growth and the new reference's barrier. No allocation
+  ** or callback between growing the array and placing the element. */
+  lua_array_append(L, a, L->top.p - 1, 1);
+  if (tail != 0) {
+    memmove(&a->items[at + 1], &a->items[at], cast_sizet(tail) * sizeof(TValue));
+    setobj(L, &a->items[at], s2v(L->top.p - 1));
+  }
+  L->top.p--;
+  lua_gc_checkGC(L);
+}
+
+
 
 LUA_API int lua_getiuservalue (lua_State *L, int idx, int n) {
   TValue *o;

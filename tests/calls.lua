@@ -13,7 +13,7 @@ assert(type(true) == 'boolean' and type(false) == 'boolean')
 assert(type(nil) == 'nil'
    and type(-3) == 'number'
    and type'x' == 'string'
-   and type{} == 'object' and type(table.create(0)) == 'table'
+   and type{} == 'object' and type(host.newtable()) == 'table'
    and type(type) == 'function')
 
 assert(type(assert) == type(print))
@@ -65,7 +65,7 @@ assert(a.t:x(2,3) == -95)
   assert(a:add(10):add(20):add(30).x == 60 and a.y == 20)
 end)()
 
-local a = {b:{c:table.create(0)}}
+local a = {b:{c:{}}}
 
 ;(function ()
   local t = a
@@ -129,7 +129,7 @@ print"testing tail calls"
 
 deep = function (n) if n>0 then return deep(n-1) else return 101 end end
 assert(deep(30000) == 101)
-a = table.create(0)
+a = {}
 function a:deep (n) if n>0 then return self:deep(n-1) else return 101 end end
 assert(a:deep(30000) == 101)
 
@@ -219,7 +219,6 @@ local function equaltab (t1, t2)
   end
 end
 
-local pack = table.pack
 
 local function f() return 1,2,30,4 end
 local function ret2 (a,b) return a,b end
@@ -227,13 +226,13 @@ local function ret2 (a,b) return a,b end
 local a,b,c,d = unlpack([1,2,3])
 assert(a==1 and b==2 and c==3 and d==nil)
 a = [1,2,3,4,false,10,'alo',false,assert]
-equaltab(pack(unlpack(a)), a)
-equaltab(pack(unlpack(a), -1), [1,-1])
+equaltab([unlpack(a)], a)
+equaltab([unlpack(a), -1], [1,-1])
 a,b,c,d = ret2(f()), ret2(f())
 assert(a==1 and b==1 and c==2 and d==nil)
-a,b,c,d = unlpack(pack(ret2(f()), ret2(f())))
+a,b,c,d = unlpack([ret2(f()), ret2(f())])
 assert(a==1 and b==1 and c==2 and d==nil)
-a,b,c,d = unlpack(pack(ret2(f()), (ret2(f()))))
+a,b,c,d = unlpack([ret2(f()), (ret2(f()))])
 assert(a==1 and b==1 and c==nil and d==nil)
 
 a = ret2([ unlpack([1,2,3]), unlpack([3,2,1]), unlpack(["a", "b"])])
@@ -242,14 +241,14 @@ assert(a[1] == 1 and a[2] == 3 and a[3] == "a" and a[4] == "b")
 
 // Selecting from multiple results, including an empty result list.
 assert(select('#', select(1)) == 0)
-local selected = pack(select(-2, 3, 5, 7))
-assert(selected.n == 2 and selected[1] == 5 and selected[2] == 7)
+local selected = [select(-2, 3, 5, 7)]
+assert(#selected == 2 and selected[1] == 5 and selected[2] == 7)
 
 // testing calls with 'incorrect' arguments
-rawget(table.create(0), "x", 1)
-rawset(table.create(0), "x", 1, 2)
+rawget(host.newtable(), "x", 1)
+rawset(host.newtable(), "x", 1, 2)
 assert(math.sin(1,2) == math.sin(1))
-table.sort(table.pack(10,9,8,4,19,23,0,0), function (a,b) return a<b end, "extra arg")
+array.sort([10,9,8,4,19,23,0,0], function (a,b) return a<b end, "extra arg")
 
 
 // test for generic load
@@ -306,15 +305,15 @@ end
 // test for a compiled function with many upvalues
 ;(function ()
   local nup = 200    // maximum number of local variables
-  local prog = table.pack("local a1")
-  for i = 2, nup do prog[#prog + 1] = ", a" .. i end
-  prog[#prog + 1] = " = 1"
-  for i = 2, nup do prog[#prog + 1] = ", " .. i end
+  local prog = ["local a1"]
+  for i = 2, nup do array.push(prog, ", a" .. i) end
+  array.push(prog, " = 1")
+  for i = 2, nup do array.push(prog, ", " .. i) end
   local sum = 1
-  prog[#prog + 1] = "; return function () return a1"
-  for i = 2, nup do prog[#prog + 1] = " + a" .. i; sum = sum + i end
-  prog[#prog + 1] = " end"
-  prog = table.concat(prog)
+  array.push(prog, "; return function () return a1")
+  for i = 2, nup do array.push(prog, " + a" .. i); sum = sum + i end
+  array.push(prog, " end")
+  prog = array.concat(prog)
   local f = assert(load(prog))()
   assert(f() == sum)
 end)()

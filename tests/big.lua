@@ -11,9 +11,9 @@ end
 print "testing large tables"
 
 local lim = 2^18 + 1000
-local items = table.create(lim + 1)
-for i = 0, lim do items[i + 1] = i end
-local prog = "return function(env) local y = [" .. table.concat(items, ",") ..
+local items = array.create(lim + 1)
+for i = 0, lim do array.push(items, i) end
+local prog = "return function(env) local y = [" .. array.concat(items, ",") ..
              "]; X = y; env.X = X; " ..
              string.format("assert(env.X[%d] == %d); return 0 end", lim - 1, lim - 2)
 

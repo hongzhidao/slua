@@ -47,7 +47,7 @@ end
 
 
 local function toomanystr ()
-  local a = table.create(0)
+  local a = host.newtable()
   local st, msg = pcall(function ()
     for i = 1, math.huge do
       if i % (0x100000) == 0 then
@@ -65,7 +65,7 @@ end
 
 
 local function toomanyidx ()
-  local a = table.create(0)
+  local a = host.newtable()
   local st, msg = pcall(function ()
     for i = 1, math.huge do
       if i % (0x100000) == 0 then

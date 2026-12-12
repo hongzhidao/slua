@@ -100,7 +100,8 @@ if T then checkoverflow() end
 
 // A large open argument list must fit even when the Lua callee discards it.
 local function first (x) return x end
-local many = table.pack(42)
-assert(first(table.unpack(many, 1, 10000)) == 42)
+local many = [42]
+for i = 2, 10000 do array.push(many, nil) end
+assert(first(array.unpack(many, 1, 10000)) == 42)
 
 print'OK'

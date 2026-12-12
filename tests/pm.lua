@@ -201,7 +201,7 @@ assert(string.gsub("um (dois) tres (quatro)", "(%(%w+%))", string.upper) ==
             "um (DOIS) tres (QUATRO)")
 
 ;(function ()
-  local t = table.create(0)
+  local t = host.newtable()
   string.gsub("a=roberto,roberto=a", "(%w+)=(%w%w*)", function (n,v) t[n] = v end)
   assert(t.a=="roberto" and t.roberto=="a")
 end)()
@@ -220,7 +220,7 @@ local x = string.gsub("$x=string.gsub('alo', '.', string.upper)$ assim vai para 
 assert(x == ' assim vai para ALO')
 
 
-local t = table.create(0)
+local t = host.newtable()
 local s = 'a alo jose  joao'
 local r = string.gsub(s, '()(%w+)()', function (a,w,b)
              assert(string.len(w) == b-a);
@@ -252,7 +252,7 @@ assert(string.gsub("first second word", "%w+",
 assert(t[1] == "first" and t[2] == "second" and t[3] == nil)
 
 checkerror("invalid replacement value %(a table%)",
-            pcall(string.gsub, "alo", ".", {a: table.create(0)}))
+            pcall(string.gsub, "alo", ".", {a: host.newtable()}))
 checkerror("invalid capture index %%2", pcall(string.gsub, "alo", ".", "%2"))
 checkerror("invalid capture index %%0", pcall(string.gsub, "alo", "(%0)", "a"))
 checkerror("invalid capture index %%1", pcall(string.gsub, "alo", "(%1)", "a"))
@@ -282,12 +282,12 @@ assert(rev(rev(x)) == x)
 
 
 // gsub with tables
-assert(string.gsub("alo alo", ".", table.create(0)) == "alo alo")
+assert(string.gsub("alo alo", ".", host.newtable()) == "alo alo")
 assert(string.gsub("alo alo", "(.)", {a:"AA", l:""}) == "AAo AAo")
 assert(string.gsub("alo alo", "(.).", {a:"AA", l:"K"}) == "AAo AAo")
 assert(string.gsub("alo alo", "((.)(.?))", {al:"AA", o:false}) == "AAo AAo")
 
-assert(string.gsub("alo alo", "().", table.pack('x','yy','zzz')) == "xyyzzz alo")
+assert(string.gsub("alo alo", "().", fields([1,'x',2,'yy',3,'zzz'])) == "xyyzzz alo")
 
 // tests for gmatch
 local a = 0
@@ -300,13 +300,13 @@ for w in string.gmatch("first second word", "%w+") do
 end
 assert(t[1] == "first" and t[2] == "second" and t[3] == "word")
 
-t = table.pack(3, 6, 9)
+t = [3, 6, 9]
 for i in string.gmatch ("xuxx uu ppar r", "()(.)%2") do
-  assert(i == table.remove(t, 1))
+  assert(i == array.remove(t, 1))
 end
 assert(#t == 0)
 
-t = table.create(0)
+t = host.newtable()
 for i,j in string.gmatch("13 14 10 = 11, 15= 16, 22=23", "(%d+)%s*=%s*(%d+)") do
   t[tonumber(i)] = tonumber(j)
 end
@@ -376,9 +376,9 @@ assert(i == 2 and e == 5)
 local k = string.match(" alo aalo allo", "%f[%S](.-%f[%s].-%f[%S])")
 assert(k == 'alo ')
 
-local a = table.pack(1, 5, 9, 14, 17)
+local a = [1, 5, 9, 14, 17]
 for k in string.gmatch("alo alo th02 is 1hat", "()%f[%w%d]") do
-  assert(table.remove(a, 1) == k)
+  assert(array.remove(a, 1) == k)
 end
 assert(#a == 0)
 

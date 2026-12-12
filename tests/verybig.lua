@@ -121,27 +121,27 @@ local function sig (x)
   return (x % 2 == 0) and '' or '-'
 end
 
-local parts = table.create(0)
+local parts = []
 local function append (part)
-  parts[#parts + 1] = part
+  array.push(parts, part)
 end
 
 local F = [
 function ()   // $1$
   for i=10,50009 do
-    append(table.concat(table.pack('a', i, ': ', sig(i), 5+((i-10)/2), ',\n')))
+    append(array.concat(['a', i, ': ', sig(i), 5+((i-10)/2), ',\n']))
   end
 end,
 
 function ()   // $2$
   for i=30026,50009 do
-    append(table.concat(table.pack('b', i, ': ', sig(i), 15013+((i-30026)/2), ',\n')))
+    append(array.concat(['b', i, ': ', sig(i), 15013+((i-30026)/2), ',\n']))
   end
 end,
 
 function ()   // $3$
   for i=10,50009 do
-    append(table.concat(table.pack('"a', i, '", ', sig(i), 5+((i-10)/2), ',\n')))
+    append(array.concat(['"a', i, '", ', sig(i), 5+((i-10)/2), ',\n']))
   end
 end,
 ]
@@ -151,7 +151,7 @@ for s in string.gmatch(prog, "$([^$]+)") do
   n = tonumber(s)
   if not n then append(s) else F[n]() end
 end
-local result = assert(load(table.concat(parts)))()
+local result = assert(load(array.concat(parts)))()
 print'OK'
 return result
 end

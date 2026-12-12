@@ -27,6 +27,10 @@ LUAI_FUNC void lua_buffer_freefrom (lua_State *L, StkId level);
 
 /* Like lua_geti, but preserve the distinction between nil and a miss. */
 LUAI_FUNC lu_byte lua_stack_getitag (lua_State *L, int idx, lua_Integer n);
+/* Copy validated ranges (zero-based offsets) between arrays on the stack. */
+LUAI_FUNC void lua_stack_movearray (lua_State *L, int src, int first,
+                                    int dst, int target, int count);
+LUAI_FUNC void lua_stack_insertarray (lua_State *L, int idx, int at);
 
 #if defined(LUA_USE_APICHECK)
 #include <assert.h>

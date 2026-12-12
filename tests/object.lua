@@ -20,6 +20,11 @@ for k, v in pairs(o) do
   count = count + 1
 end
 assert(count == 5 and next({}) == nil)
+local reserved = object.create(32)
+assert(type(reserved) == 'object' and next(reserved) == nil)
+assert(object.has(o, 'with space') and object.delete(o, 'with space'))
+assert(not object.has(o, 'with space') and not object.delete(o, 'with space'))
+assert(not pcall(object.has, [], 'x') and not pcall(object.delete, {}, 1))
 badkey(1); badkey(nil); badkey(false); badkey([]); badkey({})
 for _, s in ipairs(['{a=1}', '{["x"]=1}', '{42}', '{a:1;b:2}', '{true:1}']) do
   assert(not host.compile('return '..s))
@@ -37,13 +42,15 @@ for i = 1, 500 do assert(o['key'..i].i == i) end
 if T then
   rawset(o, T.externstr('name'), 99)
   assert(o.name == 99 and rawget(o, T.externstr(long)) == o)
-  while true do
-    key, value = next(o, key)
-    if not key then break end
-    assert(T.testC('rawdelete 2; return 1', o, key))
-    collectgarbage('step')
-  end
-  assert(next(o) == nil)
+end
+while true do
+  key, value = next(o, key)
+  if not key then break end
+  assert(object.has(o, key) and object.delete(o, key))
+  collectgarbage('step')
+end
+assert(next(o) == nil)
+if T then
   o = {a: 1, b: 2, c: 3}  // the next insertion requires growth
   T.alloccount(0)
   ok, err = pcall(rawset, o, 'd', 4)

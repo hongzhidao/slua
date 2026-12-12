@@ -1,6 +1,7 @@
 /* Run the suite with host-side file access for its test fixtures. */
 #include <errno.h>
 #include <locale.h>
+#include <limits.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <time.h>
@@ -109,6 +110,32 @@ static int fields (lua_State *L) {
   return 1;
 }
 
+/* The C API still supports mixed-key tables for hosts and VM internals. */
+static int newtable (lua_State *L) {
+  lua_Integer narr = luaL_optinteger(L, 1, 0);
+  lua_Integer nrec = luaL_optinteger(L, 2, 0);
+  luaL_argcheck(L, narr >= 0 && narr <= INT_MAX, 1, "capacity out of range");
+  luaL_argcheck(L, nrec >= 0 && nrec <= INT_MAX, 2, "capacity out of range");
+  lua_createtable(L, (int)narr, (int)nrec);
+  return 1;
+}
+
+static int tablehas (lua_State *L) {
+  luaL_checktype(L, 1, LUA_TTABLE);
+  luaL_checkany(L, 2);
+  lua_settop(L, 2);
+  lua_pushboolean(L, lua_rawhas(L, 1));
+  return 1;
+}
+
+static int tabledelete (lua_State *L) {
+  luaL_checktype(L, 1, LUA_TTABLE);
+  luaL_checkany(L, 2);
+  lua_settop(L, 2);
+  lua_pushboolean(L, lua_rawdelete(L, 1));
+  return 1;
+}
+
 static int runsuite (lua_State *L) {
   /* Names shared between independently compiled test chunks. */
   static const char *const names[] = {
@@ -122,6 +149,7 @@ static int runsuite (lua_State *L) {
   char **argv = (char **)lua_touserdata(L, 1);
   static const luaL_Reg fixtures[] = {
     {"fields", fields},
+    {"newtable", newtable}, {"tablehas", tablehas}, {"tabledelete", tabledelete},
     {"compile", compile}, {"compilefile", compilefile},
     {"readfile", readfile}, {"writefile", writefile},
     {"run", runcommand}, {"clock", cpuclock}, {"setlocale", testlocale},

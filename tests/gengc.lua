@@ -1,6 +1,7 @@
 // $Id: tests/gengc.lua $
 // See Copyright Notice in file lua.h
 
+return function (host)
 print('testing generational garbage collection')
 
 assert(collectgarbage("isrunning"))
@@ -12,7 +13,7 @@ local oldmode = collectgarbage("generational")
 
 // ensure that table barrier evolves correctly
 ;(function ()
-  local U = table.create(0)
+  local U = host.newtable()
   // full collection makes 'U' old
   collectgarbage()
   assert(not T or T.gcage(U) == "old")
@@ -56,7 +57,7 @@ end)()
 
 // Young values inserted into an old table survive minor collections.
 ;(function ()
-  local t = table.create(0)
+  local t = host.newtable()
   collectgarbage()
   assert(not T or T.gcage(t) == 'old')
   t.value = [10]
@@ -131,7 +132,7 @@ assert(collectgarbage'isrunning')
   local M = collectgarbage"count" * 1024
 
   // create a large table
-  local t = table.create(0)
+  local t = host.newtable()
   for i = 1, lim do t[i] = true end
   assert(collectgarbage"count" * 1024 > M + lim * string.packsize"j")
 
@@ -141,7 +142,7 @@ assert(collectgarbage'isrunning')
   assert(not T or T.gcquery() == "genmajor")
 
   // shrink the table
-  for i = 1, lim do table.delete(t, i) end
+  for i = 1, lim do host.tabledelete(t, i) end
   t[2 * lim] = true
   assert(collectgarbage"count" < M * 5/4)
 
@@ -188,3 +189,5 @@ collectgarbage(oldmode)
 
 print('OK')
 
+
+end

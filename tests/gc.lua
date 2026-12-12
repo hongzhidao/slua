@@ -54,9 +54,9 @@ end)()
 
   local function dosteps (siz)
     collectgarbage()
-    local a = table.create(0)
+    local a = host.newtable()
     local b
-    for i=1,100 do a[i] = [table.create(0)]; b = table.create(0) end
+    for i=1,100 do a[i] = [host.newtable()]; b = host.newtable() end
     local x = gcinfo()
     local i = 0
     repeat   // do steps until it completes a collection cycle
@@ -86,7 +86,7 @@ local roots = {"while": 234}
 
   local a
   for i = 1, limit do
-    a = table.create(0); a = nil
+    a = host.newtable(); a = nil
   end
 
   local a = "a"
@@ -99,7 +99,7 @@ local roots = {"while": 234}
 
 
 
-  a = table.create(0)
+  a = host.newtable()
 
   function a:test ()
     for i = 1, limit do
@@ -164,13 +164,13 @@ local function checkpace ()
   collectgarbage"stop"
   local a
   repeat
-    a = table.create(0)
+    a = host.newtable()
   until gcinfo() > 3 * x
   collectgarbage"restart"
   assert(collectgarbage("isrunning"))
   local a
   repeat
-    a = table.create(0)
+    a = host.newtable()
   until gcinfo() <= x * 2
 end
 if not _port then checkpace() end
@@ -178,14 +178,14 @@ if not _port then checkpace() end
 
 print("clearing tables")
 local lim = 15
-local a = table.create(0)
+local a = host.newtable()
 // fill a with `collectable' indices
-for i=1,lim do a[table.create(0)] = i end
-b = table.create(0)
+for i=1,lim do a[host.newtable()] = i end
+b = host.newtable()
 for k,v in pairs(a) do b[k]=v end
 // remove all indices and collect them
 for n in pairs(b) do
-  table.delete(a, n)
+  host.tabledelete(a, n)
   assert(type(n) == 'table' and next(n) == nil)
   collectgarbage()
 end
@@ -205,7 +205,7 @@ for i=1,lim do assert(a[i] == i) end
 end)()
 
 ;(function ()   // A deleted hash entry must not retain its string key.
-  local a = table.create(0)
+  local a = host.newtable()
   // Concatenation makes a VM-owned key (string.rep may use external storage).
   a["a" .. string.rep("a", 2^22 - 1)] = 25   // long string key -> number value
   collectgarbage()
@@ -213,7 +213,7 @@ end)()
   assert(k == string.rep("a", 2^22) and v == 25)
   collectgarbage()  // release temporary strings before measuring the live key
   local withkey = collectgarbage("count")
-  assert(table.delete(a, k))
+  assert(host.tabledelete(a, k))
   k = nil
   collectgarbage()
   assert(next(a) == nil)
@@ -225,7 +225,7 @@ end)()
 
 local function checklonglist ()
   print("long list")
-  local a = table.create(0)
+  local a = host.newtable()
   for i = 1,200000 do
     a = {next: a}
   end
@@ -240,7 +240,7 @@ if not _soft then checklonglist() end
   collectgarbage("step")   // steps should not unblock the collector
   local x = gcinfo()
   repeat
-    for i=1,1000 do a = table.create(0) end   // no collection during the loop
+    for i=1,1000 do a = host.newtable() end   // no collection during the loop
   until gcinfo() > 2 * x
   collectgarbage"restart"
   a = false
@@ -252,10 +252,10 @@ local function checkuserdatawrite ()
   local u = T.newuserdata(0, 1)   // create a userdata
   collectgarbage()
   collectgarbage"stop"
-  local a = table.create(0)     // avoid 'u' as first element in 'allgc'
+  local a = host.newtable()     // avoid 'u' as first element in 'allgc'
   T.gcstate"enteratomic"
   T.gcstate"sweepallgc"
-  local x = table.create(0)
+  local x = host.newtable()
   assert(T.gccolor(u) == "black")   // userdata is "old" (black)
   assert(T.gccolor(x) == "white")   // table is "new" (white)
   T.setuservalue(u, x)          // trigger barrier
@@ -274,7 +274,7 @@ local function checkemergency ()
   collectgarbage()
   T.totalmem(T.totalmem() + 200)
   local a
-  for i=1,200 do a = table.create(0) end
+  for i=1,200 do a = host.newtable() end
   T.totalmem(0)
   collectgarbage()
   local t = T.totalmem("object")

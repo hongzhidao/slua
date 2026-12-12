@@ -22,7 +22,7 @@ rejectdecl("repeat local x until true", 1)
 rejectdecl("for i = 1, 2 do local x end", 1)
 rejectdecl("for k in pairs({}) do local function f() end end", 1)
 
-local methods = table.create(0)
+local methods = {}
 do function methods:get() local n = 42; return n end end
 if true then function methods.f() return methods:get() end end
 assert(methods.f() == 42)
@@ -95,7 +95,7 @@ assert(type(f) == 'function')
   assert(print == original)
 end)()
 
-local c = table.create(0); local f = assert(load("return function(t) t.a = 3 end"))()
+local c = {}; local f = assert(load("return function(t) t.a = 3 end"))()
 assert(c.a == nil)
 f(c)
 assert(c.a == 3)
@@ -126,11 +126,11 @@ print'+'
 local function checktableallocation ()
   // testing clearing of dead elements from tables
   collectgarbage("stop")   // stop GC
-  local a = fields([table.create(0), 4, 3, 0, 'alo', 1, 'a1234567890123456789012345678901234567890', 10])
+  local a = fields([host.newtable(), 4, 3, 0, 'alo', 1, 'a1234567890123456789012345678901234567890', 10])
 
   local t = T.querytab(a)
 
-  for k,_ in pairs(a) do table.delete(a, k) end
+  for k,_ in pairs(a) do host.tabledelete(a, k) end
   collectgarbage()   // restore GC and collect dead fields in 'a'
   local k
   for i=0,t-1 do
@@ -139,7 +139,7 @@ local function checktableallocation ()
   end
 
   // testing allocation errors during table insertions
-  local a = table.create(0)
+  local a = host.newtable()
   local function additems ()
     a.x = true; a.y = true; a.z = true
     a[1] = true

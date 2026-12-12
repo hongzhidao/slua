@@ -403,7 +403,7 @@ assert(not tonumber(""))
 assert(not tonumber("  "))
 assert(not tonumber("-"))
 assert(not tonumber("  -0x "))
-assert(not tonumber(table.create(0)))
+assert(not tonumber(host.newtable()))
 assert(tonumber'+0.01' == 1/100 and tonumber'+.01' == 0.01 and
        tonumber'.01' == 0.01    and tonumber'-1.' == -1 and
        tonumber'+1.' == 1)
@@ -457,8 +457,8 @@ end
 // testing 'tonumber' for invalid formats
 
 local function checkinvalid (s, base)
-  local results = table.pack(tonumber(s, base))
-  assert(results.n == 1 and results[1] == nil)
+  local results = [tonumber(s, base)]
+  assert(#results == 1 and results[1] == nil)
 end
 
 checkinvalid('fFfa', 15)
@@ -736,7 +736,7 @@ do   // testing floor & ceil
     assert(math.ceil(2^p) == 2^p)
     assert(math.ceil(2^p - 0.5) == 2^p)
   end
-  checkerror("number expected", pcall(math.floor, table.create(0)))
+  checkerror("number expected", pcall(math.floor, host.newtable()))
   checkerror("number expected", pcall(math.ceil, print))
   assert(eqT(math.tointeger(minint), minint))
   assert(eqT(math.tointeger(minint .. ""), minint))
@@ -754,7 +754,7 @@ do   // testing floor & ceil
   assert(not math.tointeger(-math.huge))
   assert(math.tointeger("34.0") == 34)
   assert(not math.tointeger("34.3"))
-  assert(not math.tointeger(table.create(0)))
+  assert(not math.tointeger(host.newtable()))
   assert(not math.tointeger(0/0))    // NaN
 end
 
@@ -823,7 +823,7 @@ end
   assert(not (0 < NaN) and not (NaN < 0))
   local NaN1 = 0/0
   assert(NaN ~= NaN1 and not (NaN <= NaN1) and not (NaN1 <= NaN))
-  local a = table.create(0)
+  local a = host.newtable()
   assert(not pcall(rawset, a, NaN, 1))
   assert(a[NaN] == nil)
   a[1] = 1
@@ -901,7 +901,7 @@ end)()
 ;(function ()   // test random for floats
   local randbits = math.min(floatbits, 64)   // at most 64 random bits
   local mult = 2^randbits      // to make random float into an integral
-  local counts = table.create(0)    // counts for bits
+  local counts = host.newtable()    // counts for bits
   for i = 1, randbits do counts[i] = 0 end
   local up = -math.huge
   local low = math.huge
@@ -932,7 +932,7 @@ end)()
 ;(function ()   // test random for full integers
   local up = 0
   local low = 0
-  local counts = table.create(0)    // counts for bits
+  local counts = host.newtable()    // counts for bits
   for i = 1, intbits do counts[i] = 0 end
   local rounds = 100 * intbits   // 100 times for each bit
   local totalrounds = 0
@@ -974,7 +974,7 @@ end)()
 
 ;(function ()
   local function aux (x1, x2)     // test random for small intervals
-    local mark = table.create(0); local count = 0   // to check that all values appeared
+    local mark = host.newtable(); local count = 0   // to check that all values appeared
     local t
     repeat
       t = random(x1, x2)
@@ -1006,7 +1006,7 @@ end)()
     local max = minint
     local min = maxint
     local n = 100
-    local mark = table.create(0); local count = 0   // to count how many different values
+    local mark = host.newtable(); local count = 0   // to count how many different values
     local diff = (p2 - p1) >> 4
     local t
     repeat

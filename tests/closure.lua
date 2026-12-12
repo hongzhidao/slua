@@ -1,10 +1,11 @@
 // $Id: tests/closure.lua $
 // See Copyright Notice in file lua.h
 
+return function (host)
 print "testing closures"
 
 ;(function ()  // bug in 5.4.7
-  local _ENV = table.create(0)
+  local _ENV = host.newtable()
   _ENV.assert = assert
   _ENV[true] = 10
   local function aux () return _ENV[1 < 2] end
@@ -15,10 +16,10 @@ end)()
 
 local A,B = 0,{g:10}
 local function f(x)
-  local a = table.create(0)
+  local a = []
   local function counter(i)
     local y = 0
-    a[i] = function () B.g = B.g+1; y = y+x; return y+A end
+    array.push(a, function () B.g = B.g+1; y = y+x; return y+A end)
   end
   for i=1,1000 do counter(i) end
   local dummy = function () return a[A] end
@@ -45,9 +46,9 @@ assert(B.g == 19)
 
 
 // testing equality
-a = table.create(0)
+a = []
 
-for i = 1, 5 do  a[i] = function (x) return i + a[x] end  end
+for i = 1, 5 do array.push(a, function (x) return i + a[x] end) end
 assert(a[3] ~= a[4] and a[4] ~= a[5])
 
 ;(function ()
@@ -60,23 +61,23 @@ end)()
 
 
 // testing closures with 'for' control variable
-a = table.create(0)
+a = []
 for i=1,10 do
-  a[i] = function () return i end
+  array.push(a, function () return i end)
   if i == 3 then break end
 end
-assert(a[4] == nil)
+assert(#a == 3)
 assert(a[2]() == 2)
 assert(a[3]() == 3)
 
-a = table.create(0)
+a = []
 local t = ["a", "b"]
 local function entry(i, k)
   return {set: function(x) k=x end,
           get: function () return i, k end}
 end
 for i = 1, #t do
-  a[i] = entry(i, t[i])
+  array.push(a, entry(i, t[i]))
   if i == 2 then break end
 end
 a[1].set(10)
@@ -180,7 +181,7 @@ end)()
   
 // testing closures x repeat-until
 
-local a = table.create(0)
+local a = []
 local i = 1
 local function capture(x)
   return function () i = x+1; return x end
@@ -188,23 +189,23 @@ end
 local x
 repeat
   x = i
-  a[i] = capture(x)
+  array.push(a, capture(x))
 until i > 10 or a[i]() ~= x
 assert(i == 11 and a[1]() == 1 and a[3]() == 3 and i == 4)
 
 
 // testing closures created in 'then' and 'else' parts of 'if's
-a = table.create(0)
+a = []
 local function cell(y)
   return function (x) local t = y; y = x; return t end
 end
 for i = 1, 10 do
   if i % 3 == 0 then
-    a[i] = cell(0)
+    array.push(a, cell(0))
   elseif i % 3 == 1 then
-    a[i] = cell(1)
+    array.push(a, cell(1))
   else
-    a[i] = cell(2)
+    array.push(a, cell(2))
   end
 end
 
@@ -226,3 +227,5 @@ t()
 
 
 print'OK'
+
+end

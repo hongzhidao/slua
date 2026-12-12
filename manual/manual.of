@@ -155,6 +155,8 @@ Both @id{o.name} and @T{o["name"]} access the same field. Keys compare by
 string content. Reading an absent field gives @nil; assigning @nil stores
 the field and it remains visible to @Lid{pairs}. Reading or writing a
 non-string key raises an error, as does applying @Char{#} to an object.
+Use @Lid{object.has} to distinguish an absent field from a stored @nil,
+and @Lid{object.delete} to remove a field.
 See @See{objectconstructor} for the constructor syntax.
 
 The type @emph{table} implements @x{associative arrays},
@@ -166,14 +168,15 @@ undefined numerical results, such as @T{0/0}.)
 Tables can be @emph{heterogeneous};
 that is, they can contain values of all types, including @nil.
 Assigning @nil stores that value. Reading an absent key also gives @nil.
-Use @Lid{table.has} to test membership and @Lid{table.delete} to remove an entry.
+The host can test membership with @Lid{lua_rawhas} and remove entries with @Lid{lua_rawdelete}.
 
 Tables can be used to represent lists,
 symbol tables, sets, records, graphs, trees, etc.
 To represent @x{records}, Lua uses the field name as an index.
 The language supports this representation by
 providing @id{a.name} as syntactic sugar for @T{a["name"]}.
-Use @Lid{table.create} or @Lid{table.pack} to create a table.
+The C API creates tables with @Lid{lua_createtable}.
+In Lua code, use an array or object constructor instead.
 
 Like indices,
 the values of table fields can be of any type.
@@ -1321,14 +1324,7 @@ The length of an array is its number of elements, including any trailing @nil va
 
 The length operator applied on a table
 returns a @x{border} in that table.
-A @def{border} in a table @id{t} is any non-negative integer
-that satisfies the following condition:
-@verbatim{
-(border == 0 or table.has(t, border)) and
-(border == math.maxinteger or not table.has(t, border + 1))
-}
-In words,
-a border is any positive integer index present in the table
+A @def{border} is any positive integer index present in the table
 that is followed by an absent index,
 plus two limit cases:
 zero, when index 1 is absent;
@@ -1337,9 +1333,8 @@ Note that keys that are not positive integers
 do not interfere with borders.
 
 A table with exactly one border is called a @def{sequence}.
-For instance, the table @T{table.pack(10,20,30,40,50)} is a sequence,
-as it has only one border (5).
-The table @T{table.pack(10,20,30,nil,50)} is also a sequence of length 5.
+For instance, a table with the consecutive integer keys 1 through 5
+has length 5 even if one of its values is @nil.
 A table with integer keys 1, 2, 3, and 5 has two borders (3 and 5),
 and therefore it is not a sequence.
 (The absent index 4 is called a @emphx{hole}.)
@@ -5074,7 +5069,7 @@ Some of these functions provide essential services to the language
 others provide access to outside services (e.g., I/O);
 and others could be implemented in Lua itself,
 but that for different reasons
-deserve an implementation in C (e.g., @Lid{table.sort}).
+deserve an implementation in C (e.g., @Lid{array.sort}).
 
 All libraries are implemented through the official @N{C API}
 and are provided as separate @N{C modules}.
@@ -5101,7 +5096,7 @@ Currently, Lua has the following standard libraries:
 
 @item{@link{utf8|basic UTF-8 support};}
 
-@item{@link{tablib|table manipulation};}
+@item{@link{objlib|object fields};}
 
 @item{@link{arraylib|array manipulation};}
 
@@ -5301,7 +5296,7 @@ use a numerical @Rw{for}.)
 You should not assign any value to a non-existent field in a table
 during its traversal.
 You may however modify existing fields.
-You may also delete existing fields with @Lid{table.delete}.
+While traversing an object, you may delete existing fields with @Lid{object.delete}.
 
 }
 
@@ -6217,119 +6212,56 @@ This function assumes that @id{s} is a valid UTF-8 string.
 
 @sect2{arraylib| @title{Array Manipulation}
 
+These functions operate on dense arrays. Indices start at 1.
+
+@LibEntry{array.create (capacity)|
+Returns a new empty array with room for @id{capacity} elements.
+The capacity must be a non-negative integer. It does not change the length.
+}
+
 @LibEntry{array.push (a, value)|
-Appends @id{value} to array @id{a}, increasing its length by one.
-Returns no results.
+Appends @id{value} to @id{a}, increasing its length by one. Returns no results.
 }
 
 @LibEntry{array.pop (a)|
-Removes and returns the last element of array @id{a}, even when it is @nil.
+Removes and returns the last element of @id{a}, even when it is @nil.
 Raises an error if @id{a} is empty.
 }
 
+@LibEntry{array.insert (a, [pos,] value)|
+Inserts @id{value} at @id{pos} and shifts the following elements one place
+to the right. The position must be in the range 1 through @T{#a + 1};
+omitting it appends the value. Returns no results.
 }
 
-@sect2{tablib| @title{Table Manipulation}
-
-This library provides generic functions for table manipulation.
-It provides all its functions inside the table @defid{table}.
-
-Remember that, whenever an operation needs the length of a table,
-all caveats about the length operator apply @see{len-op}.
-The list operations ignore non-numeric keys
-in the tables given as arguments.
-
-
-@LibEntry{table.concat (list [, sep [, i [, j]]])|
-
-Given a list where all elements are strings or numbers,
-returns the string @T{list[i]..sep..list[i+1] @Cdots sep..list[j]}.
-The default value for @id{sep} is the empty string,
-the default for @id{i} is 1,
-and the default for @id{j} is @T{#list}.
-If @id{i} is greater than @id{j}, returns the empty string.
-
+@LibEntry{array.remove (a [, pos])|
+Removes and returns the element at @id{pos}, shifting the remaining elements
+one place to the left. The position defaults to the last element and must
+be in the range 1 through @T{#a}. Removing from an empty array raises an error.
 }
 
-@LibEntry{table.create (nseq [, nrec])|
-
-Creates a new empty table, preallocating memory.
-This preallocation may help performance and save memory
-when you know in advance how many elements the table will have.
-
-Parameter @id{nseq} is a hint for how many elements the table
-will have as a sequence.
-Optional parameter @id{nrec} is a hint for how many other elements
-the table will have; its default is zero.
-
+@LibEntry{array.move (source, first, last, target [, destination])|
+Copies the elements from @id{first} through @id{last} into @id{destination},
+starting at @id{target}, and returns the destination array. The destination
+defaults to @id{source}; the ranges may overlap. If @id{first} exceeds
+@id{last}, nothing is copied. Otherwise both ranges must be within the
+existing lengths; a range error leaves both arrays unchanged.
 }
 
-@LibEntry{table.has (t, key)|
-
-Returns true if @id{key} is present in @id{t}.
-
+@LibEntry{array.concat (a [, sep [, i [, j]]])|
+Joins the strings or numbers at indices @id{i} through @id{j} with separator
+@id{sep} (default: the empty string). The range defaults to 1 through @T{#a}.
+An empty range produces the empty string; a non-empty range must be in bounds.
 }
 
-@LibEntry{table.delete (t, key)|
-
-Removes @id{key} from @id{t} without shifting
-other entries. Returns true if the key was present, false otherwise.
-
+@LibEntry{array.unpack (a [, i [, j]])|
+Returns elements @id{i} through @id{j} as separate results, including trailing
+@nil values. The range defaults to 1 through @T{#a}. An empty range returns
+no results; a non-empty range must be in bounds. To collect results into an
+array, use an array constructor: @T{[f()]}.
 }
 
-@LibEntry{table.insert (list, [pos,] value)|
-
-Inserts element @id{value} at position @id{pos} in @id{list},
-shifting up the elements
-@T{list[pos],list[pos+1],@Cdots,list[#list]}.
-The default value for @id{pos} is @T{#list+1},
-so that a call @T{table.insert(t,x)} inserts @id{x} at the end
-of the list @id{t}.
-
-}
-
-@LibEntry{table.move (a1, f, e, t [,a2])|
-
-Moves elements from the table @id{a1} to the table @id{a2},
-performing the equivalent to the following
-multiple assignment:
-@T{a2[t],@Cdots = a1[f],@Cdots,a1[e]}.
-The default for @id{a2} is @id{a1}.
-The destination range can overlap with the source range.
-The number of elements to be moved must fit in a Lua integer.
-If @id{f} is larger than @id{e},
-nothing is moved.
-
-Returns the destination table @id{a2}.
-
-}
-
-@LibEntry{table.pack (@Cdots)|
-
-Returns a new table with all arguments stored into keys 1, 2, etc.
-and with a field @St{n} with the total number of arguments.
-Arguments equal to @nil occupy their own indices in the sequence.
-
-}
-
-@LibEntry{table.remove (list [, pos])|
-
-Removes from @id{list} the element at position @id{pos},
-returning the value of the removed element.
-When @id{pos} is an integer between 1 and @T{#list},
-it shifts down the elements
-@T{list[pos+1],list[pos+2],@Cdots,list[#list]}
-and erases element @T{list[#list]}.
-The index @id{pos} can also be 0 when @T{#list} is 0,
-or @T{#list + 1}.
-
-The default value for @id{pos} is @T{#list},
-so that a call @T{table.remove(l)} removes the last element
-of the list @id{l}.
-
-}
-
-@LibEntry{table.sort (list [, comp])|
+@LibEntry{array.sort (list [, comp])|
 
 Sorts the list elements in a given order, @emph{in-place},
 from @T{list[1]} to @T{list[#list]}.
@@ -6353,15 +6285,23 @@ may have their relative positions changed by the sort.
 
 }
 
-@LibEntry{table.unpack (list [, i [, j]])|
-
-Returns the elements from the given list.
-This function is equivalent to
-@verbatim{
-return list[i], list[i+1], @Cdots, list[j]
 }
-By default, @id{i} @N{is 1} and @id{j} is @T{#list}.
 
+@sect2{objlib| @title{Object Fields}
+
+@LibEntry{object.create (capacity)|
+Returns a new object with space reserved for @id{capacity} fields.
+The capacity must be a non-negative integer. No keys are inserted.
+}
+
+@LibEntry{object.has (o, key)|
+Returns true if object @id{o} contains the string key @id{key},
+including when its value is @nil. Otherwise returns false.
+}
+
+@LibEntry{object.delete (o, key)|
+Removes the string key @id{key} from object @id{o}.
+Returns true if it was present, false otherwise.
 }
 
 }

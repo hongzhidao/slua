@@ -747,6 +747,15 @@ LUALIB_API int luaL_getsubtable (lua_State *L, int idx, const char *fname) {
 }
 
 
+int luaL_checkcapacity (lua_State *L, int arg) {
+  lua_Integer capacity;
+  luaL_checktype(L, arg, LUA_TNUMBER);
+  capacity = luaL_checkinteger(L, arg);
+  luaL_argcheck(L, capacity >= 0 && capacity <= INT_MAX, arg, "capacity out of range");
+  return cast_int(capacity);
+}
+
+
 /* For library initialization: leave the key for lua_rawset only if the
 ** table at the top does not already have a binding for it. */
 int luaL_pushabsentkey (lua_State *L, const char *name) {

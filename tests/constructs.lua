@@ -111,12 +111,12 @@ end)()
 
 ;(function ()   // bug since 5.4.0
   // create code with a table using more than 256 constants
-  local code = table.pack("local x = [")
+  local code = ["local x = ["]
   for i = 1, 257 do
-    code[#code + 1] = i .. ".1,"
+    array.push(code, i .. ".1,")
   end
-  code[#code + 1] = "];"
-  code = table.concat(code)
+  array.push(code, "];")
+  code = array.concat(code)
 
   // add "ret" to the end of that code and checks that
   // it produces the expected value "val"
@@ -145,7 +145,7 @@ x = [f'alo', f'xixi', nil];
 assert(x[1] == 'alo' and x[2] == 'xixi' and x[3] == nil);
 x = [f'alo'..'xixi'];
 assert(x[1] == 'aloxixi')
-x = [f(table.create(0))]
+x = [f(host.newtable())]
 assert(x[2] == 'jojo' and type(x[1]) == 'table')
 
 
@@ -161,7 +161,7 @@ assert(f(3) == 'a' and f(12) == 'b' and f(26) == 'c' and f(100) == nil)
 for i=1,1000 do break; end;
 local n=100;
 local i=3;
-local t = table.create(0);
+local t = host.newtable();
 local a=nil
 while not a do
   a=0; for i=1,n do for i=i,1,-1 do a=a+1; t[i]=1; end; end;
@@ -339,12 +339,12 @@ local binops = [
   [" or ", function (a,b) if a then return a else return b end end],
 ]
 
-local cases = table.create(0)
+local cases = [basiccases]
 
 // creates all combinations of '(cases[i] op cases[n-i])' plus
 // 'not(cases[i] op cases[n-i])' (syntax + value)
 local function createcases (n)
-  local res = table.create(0)
+  local res = []
   local t
   for i = 1, n - 1 do
     for _, v1 in ipairs(cases[i]) do
@@ -354,8 +354,8 @@ local function createcases (n)
               "(" .. v1[1] .. op[1] .. v2[1] .. ")",
               op[2](v1[2], v2[2])
             ]
-            res[#res + 1] = t
-            res[#res + 1] = ["not" .. t[1], not t[2]]
+            array.push(res, t)
+            array.push(res, ["not" .. t[1], not t[2]])
         end
       end
     end
@@ -366,8 +366,7 @@ end
 // do not do too many combinations for soft tests
 local level = _soft and 3 or 4
 
-cases[1] = basiccases
-for i = 2, level do cases[i] = createcases(i) end
+for i = 2, level do array.push(cases, createcases(i)) end
 print("+")
 
 local i = 0

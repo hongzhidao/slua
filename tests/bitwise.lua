@@ -79,7 +79,7 @@ local function makebit32 ()     //{
 
 // no built-in 'bit32' library: implement it using bitwise operators
 
-local bit = table.create(0)
+local bit = {}
 
 function bit.bnot (a)
   return ~a & 0xFFFFFFFF
@@ -266,7 +266,7 @@ for _, b in ipairs(c) do
   end
 end
 
-assert(not pcall(bit32.band, table.create(0)))
+assert(not pcall(bit32.band, {}))
 assert(not pcall(bit32.bnot, "a"))
 assert(not pcall(bit32.lshift, 45))
 assert(not pcall(bit32.lshift, 45, print))

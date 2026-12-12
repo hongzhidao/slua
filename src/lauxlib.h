@@ -102,9 +102,10 @@ LUAI_FUNC int luaopen_debug (lua_State *L);
 LUAI_FUNC int luaopen_math (lua_State *L);
 LUAI_FUNC int luaopen_os (lua_State *L);
 LUAI_FUNC int luaopen_string (lua_State *L);
-LUAI_FUNC int luaopen_table (lua_State *L);
+LUAI_FUNC int luaopen_object (lua_State *L);
 LUAI_FUNC int luaopen_utf8 (lua_State *L);
 LUAI_FUNC int luaL_pushabsentkey (lua_State *L, const char *name);
+LUAI_FUNC int luaL_checkcapacity (lua_State *L, int arg);
 #endif
 
 LUALIB_API unsigned (luaL_makeseed) (lua_State *L);

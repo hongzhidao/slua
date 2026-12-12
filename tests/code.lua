@@ -436,7 +436,10 @@ end)()
   // create a list constructor with 50 elements
   local source = "local a; return [" .. string.rep("a, ", 50) .. "]"
   local func = assert(load(source))
-  local code = table.concat(T.listcode(func), "\n")
+  local ops = T.listcode(func)
+  local lines = []
+  for _, op in ipairs(ops) do array.push(lines, op) end
+  local code = array.concat(lines, "\n")
   local _, count = string.gsub(code, "NEWARRAY", "")
   // code uses only 1 NEWARRAY for the constructor
   assert(count == 1)

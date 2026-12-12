@@ -39,7 +39,7 @@ print("\n\tStarting Tests")
 end)()
 
 local f, msg
-for _, name in ipairs(["require", "package", "io"]) do
+for _, name in ipairs(["require", "package", "io", "table"]) do
   f, msg = host.compile("return " .. name)
   assert(not f and string.find(msg, "unknown global '" .. name .. "'", 1, true))
 end
@@ -55,18 +55,18 @@ local showmem
 ;(function ()   // (
 
 // track messages for tests not performed
-local msgs = table.create(0)
+local msgs = []
 Message = function (m)
   if not _nomsg then
     print(m)
-    msgs[#msgs+1] = string.sub(m, 3, -3)
+    array.push(msgs, string.sub(m, 3, -3))
   end
 end
 
 assert(host.setlocale"C")
 
 local T,print,format,assert,type,unpack,floor =
-      T,print,string.format,assert,type,table.unpack,math.floor
+      T,print,string.format,assert,type,array.unpack,math.floor
 
 // use K for 1000 and M for 1000000 (not 2^10 -- 2^20)
 local function F (m)
@@ -149,8 +149,8 @@ assert(loadfile('literals.lua'))()(host)
 dofile('tpack.lua')
 dofile('array.lua', host)
 dofile('object.lua', host)
-assert(dofile('attrib.lua') == 27)
-dofile('gengc.lua')
+assert(dofile('attrib.lua', host) == 27)
+dofile('gengc.lua', host)
 assert(dofile('locals.lua', host) == 5)
 dofile('constructs.lua', host)
 dofile('code.lua', host)
@@ -164,7 +164,7 @@ dofile('pm.lua', host)
 dofile('utf8.lua', host)
 dofile('api.lua', host)
 dofile('memerr.lua', host)
-dofile('closure.lua')
+dofile('closure.lua', host)
 dofile('errors.lua', host)
 dofile('math.lua', host)
 dofile('sort.lua', host)
@@ -173,7 +173,7 @@ assert(dofile('verybig.lua', host) == 10); collectgarbage()
 dofile('files.lua', host)
 
 if #msgs > 0 then
-  warn("#tests not performed:\n  ", table.concat(msgs, "\n  "), "\n")
+  warn("#tests not performed:\n  ", array.concat(msgs, "\n  "), "\n")
 end
 
 print("(there should be two warnings now)")

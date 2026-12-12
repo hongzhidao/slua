@@ -10,12 +10,11 @@ if not T then
   return
 end
 
-local pack = table.pack
 
 
 local function tcheck (t1, t2)
-  assert(t1.n == (t2.n or #t2) + 1)
-  for i = 2, t1.n do assert(t1[i] == t2[i - 1]) end
+  assert(#t1 == #t2 + 1)
+  for i = 2, #t1 do assert(t1[i] == t2[i - 1]) end
 end
 
 
@@ -77,58 +76,58 @@ assert(a==false and b==true and c==false)
 a,b,c = T.testC("gettop; return 2", 10, 20, 30, 40)
 assert(a == 40 and b == 5 and not c)
 
-local t = pack(T.testC("settop 5; return *", 2, 3))
-tcheck(t, pack(2, 3, nil, nil))
+local t = [T.testC("settop 5; return *", 2, 3)]
+tcheck(t, [2, 3, nil, nil])
 
-t = pack(T.testC("settop 0; settop 15; return 10", 3, 1, 23))
-assert(t.n == 10 and t[1] == nil and t[10] == nil)
+t = [T.testC("settop 0; settop 15; return 10", 3, 1, 23)]
+assert(#t == 10 and t[1] == nil and t[10] == nil)
 
-t = pack(T.testC("remove -2; return *", 2, 3, 4))
-tcheck(t, pack(2, 4))
+t = [T.testC("remove -2; return *", 2, 3, 4)]
+tcheck(t, [2, 4])
 
-t = pack(T.testC("insert -1; return *", 2, 3))
-tcheck(t, pack(2, 3))
+t = [T.testC("insert -1; return *", 2, 3)]
+tcheck(t, [2, 3])
 
-t = pack(T.testC("insert 3; return *", 2, 3, 4, 5))
-tcheck(t, pack(2, 5, 3, 4))
+t = [T.testC("insert 3; return *", 2, 3, 4, 5)]
+tcheck(t, [2, 5, 3, 4])
 
-t = pack(T.testC("replace 2; return *", 2, 3, 4, 5))
-tcheck(t, pack(5, 3, 4))
+t = [T.testC("replace 2; return *", 2, 3, 4, 5)]
+tcheck(t, [5, 3, 4])
 
-t = pack(T.testC("replace -2; return *", 2, 3, 4, 5))
-tcheck(t, pack(2, 3, 5))
+t = [T.testC("replace -2; return *", 2, 3, 4, 5)]
+tcheck(t, [2, 3, 5])
 
-t = pack(T.testC("remove 3; return *", 2, 3, 4, 5))
-tcheck(t, pack(2, 4, 5))
+t = [T.testC("remove 3; return *", 2, 3, 4, 5)]
+tcheck(t, [2, 4, 5])
 
-t = pack(T.testC("copy 3 4; return *", 2, 3, 4, 5))
-tcheck(t, pack(2, 3, 3, 5))
+t = [T.testC("copy 3 4; return *", 2, 3, 4, 5)]
+tcheck(t, [2, 3, 3, 5])
 
-t = pack(T.testC("copy -3 -1; return *", 2, 3, 4, 5))
-tcheck(t, pack(2, 3, 4, 3))
+t = [T.testC("copy -3 -1; return *", 2, 3, 4, 5)]
+tcheck(t, [2, 3, 4, 3])
 
 ;(function ()   // testing 'rotate'
-  local t = table.pack(10, 20, 30, 40, 50, 60)
+  local t = [10, 20, 30, 40, 50, 60]
   local s, t1
   for i = -6, 6 do
     s = string.format("rotate 2 %d; return 7", i)
-    t1 = pack(T.testC(s, 10, 20, 30, 40, 50, 60))
+    t1 = [T.testC(s, 10, 20, 30, 40, 50, 60)]
     tcheck(t1, t)
-    table.insert(t, 1, table.remove(t))
+    array.insert(t, 1, array.remove(t))
   end
 
-  t = pack(T.testC("rotate -2 1; return *", 10, 20, 30, 40))
-  tcheck(t, table.pack(10, 20, 40, 30))
-  t = pack(T.testC("rotate -2 -1; return *", 10, 20, 30, 40))
-  tcheck(t, table.pack(10, 20, 40, 30))
+  t = [T.testC("rotate -2 1; return *", 10, 20, 30, 40)]
+  tcheck(t, [10, 20, 40, 30])
+  t = [T.testC("rotate -2 -1; return *", 10, 20, 30, 40)]
+  tcheck(t, [10, 20, 40, 30])
 
   // some corner cases
-  t = pack(T.testC("rotate -1 0; return *", 10, 20, 30, 40))
-  tcheck(t, table.pack(10, 20, 30, 40))
-  t = pack(T.testC("rotate -1 1; return *", 10, 20, 30, 40))
-  tcheck(t, table.pack(10, 20, 30, 40))
-  t = pack(T.testC("rotate 5 -1; return *", 10, 20, 30, 40))
-  tcheck(t, table.pack(10, 20, 30, 40))
+  t = [T.testC("rotate -1 0; return *", 10, 20, 30, 40)]
+  tcheck(t, [10, 20, 30, 40])
+  t = [T.testC("rotate -1 1; return *", 10, 20, 30, 40)]
+  tcheck(t, [10, 20, 30, 40])
+  t = [T.testC("rotate 5 -1; return *", 10, 20, 30, 40)]
+  tcheck(t, [10, 20, 30, 40])
 end)()
 
 
@@ -159,25 +158,25 @@ T.testC("""
 
 end)()
 
-t = pack(T.testC("insert 3; pushvalue 3; remove 3; pushvalue 2; remove 2; \
+t = [T.testC("insert 3; pushvalue 3; remove 3; pushvalue 2; remove 2; \
                   insert 2; pushvalue 1; remove 1; insert 1; \
       insert -2; pushvalue -2; remove -3; return *",
-      2, 3, 4, 5, 10, 40, 90))
-tcheck(t, pack(2, 3, 4, 5, 10, 40, 90))
+      2, 3, 4, 5, 10, 40, 90)]
+tcheck(t, [2, 3, 4, 5, 10, 40, 90])
 
-t = pack(T.testC("concat 5; return *", "alo", 2, 3, "joao", 12))
-tcheck(t, pack("alo23joao12"))
+t = [T.testC("concat 5; return *", "alo", 2, 3, "joao", 12)]
+tcheck(t, ["alo23joao12"])
 
 // testing MULTRET
-t = pack(T.testC("call 2,-1; return *",
-     function (a,b) return 1,2,3,4,a,b end, "alo", "joao"))
-tcheck(t, pack(1, 2, 3, 4, "alo", "joao"))
+t = [T.testC("call 2,-1; return *",
+     function (a,b) return 1,2,3,4,a,b end, "alo", "joao")]
+tcheck(t, [1, 2, 3, 4, "alo", "joao"])
 
 ;(function ()  // test returning more results than fit in the caller stack
-  local a = table.create(0)
-  for i=1,1000 do a[i] = true end; a[999] = 10
+  local a = []
+  for i=1,1000 do array.push(a, true) end; a[999] = 10
   local b = T.testC("""pcall 1 -1 0; pop 1; tostring -1; return 1""",
-                    table.unpack, a)
+                    array.unpack, a)
   assert(b == "10")
 end)()
 
@@ -187,28 +186,28 @@ end)()
     if n > 0 then return n, foo(n - 1) end
   end
 
-  local t = table.pack(T.testC("call 1 10; return 10", foo, 20))
-  assert(t[1] == 20 and t[10] == 11 and t[11] == nil)
+  local t = [T.testC("call 1 10; return 10", foo, 20)]
+  assert(t[1] == 20 and t[10] == 11 and #t == 10)
 
-  local t = table.pack(T.testC("call 1 10; return 10", foo, 2))
-  assert(t[1] == 2 and t[2] == 1 and t[3] == nil and t.n == 10)
+  local t = [T.testC("call 1 10; return 10", foo, 2)]
+  assert(t[1] == 2 and t[2] == 1 and t[3] == nil and #t == 10)
 
-  local t = table.pack(T.testC("""
-    checkstack 300 "error"; call 1 250; return 250""", foo, 250))
-  assert(t[1] == 250 and t[250] == 1 and t[251] == nil)
+  local t = [T.testC("""
+    checkstack 300 "error"; call 1 250; return 250""", foo, 250)]
+  assert(t[1] == 250 and t[250] == 1 and #t == 250)
 end)()
 
 
 // testing globals
 AA = 14; BB = "a31"
-local a = table.pack(T.testC"""
+local a = [T.testC"""
   getglobal AA;
   getglobal BB;
   getglobal BB;
   setglobal AA;
   return *
-""")
-assert(a[2] == 14 and a[3] == "a31" and a[4] == nil and AA == "a31")
+"""]
+assert(a[2] == 14 and a[3] == "a31" and #a == 3 and AA == "a31")
 
 AA, BB = false, false
 
@@ -252,7 +251,7 @@ assert(not T.testC("compare LE 9 1, return 1"))
 assert(not T.testC("compare EQ 9 9, return 1"))
 
 // testing length
-local t = table.pack(1, nil)
+local t = [1, nil]
 a,b,c = T.testC("""
    len 2;
    Llen 2;
@@ -294,7 +293,7 @@ end
 assert(count(3) == 2)
 assert(count('alo') == 1)
 assert(count('32') == 2)
-assert(count(table.create(0)) == 1)
+assert(count(host.newtable()) == 1)
 assert(count(print) == 2)
 assert(count(function () end) == 1)
 assert(count(nil) == 1)
@@ -312,18 +311,18 @@ end
 local null = T.pushuserdata(0)
 local hfunc = string.gmatch("", "")    // a "heavy C function" (with upvalues)
 assert(select("#", T.upvalue(hfunc, 1)) == 2)
-assert(to("tostring", table.create(0)) == nil)
+assert(to("tostring", host.newtable()) == nil)
 assert(to("tostring", "alo") == "alo")
 assert(to("tostring", 12) == "12")
 assert(to("tostring", 12, 3) == nil)
-assert(to("objsize", table.create(0)) == 0)
-assert(to("objsize", table.pack(1,2,3)) == 3)
+assert(to("objsize", host.newtable()) == 0)
+assert(to("objsize", [1,2,3]) == 3)
 assert(to("objsize", "alo\0\0a") == 6)
 assert(to("objsize", T.newuserdata(0)) == 0)
 assert(to("objsize", T.newuserdata(101)) == 101)
 assert(to("objsize", 124) == 0)
 assert(to("objsize", true) == 0)
-assert(to("tonumber", table.create(0)) == 0)
+assert(to("tonumber", host.newtable()) == 0)
 assert(to("tonumber", "12") == 12)
 assert(to("tonumber", "s2") == 0)
 assert(to("tonumber", 1, 20) == 0)
@@ -417,25 +416,25 @@ end
 
 
 local lim = _soft and 500 or 12000
-local prog = table.pack("checkstack " .. (lim * 2 + 100) .. "msg", "newtable")
+local prog = ["checkstack " .. (lim * 2 + 100) .. "msg", "newtable"]
 for i = 1,lim do
-  prog[#prog + 1] = "pushnum " .. i
-  prog[#prog + 1] = "pushnum " .. i * 10
+  array.push(prog, "pushnum " .. i)
+  array.push(prog, "pushnum " .. i * 10)
 end
 
-prog[#prog + 1] = "getglobal math"
-prog[#prog + 1] = "insert " .. -(2*lim + 2)
+array.push(prog, "getglobal math")
+array.push(prog, "insert " .. -(2*lim + 2))
 
 for i = 1,lim do
-  prog[#prog + 1] = "settable " .. -(2*(lim - i + 1) + 1)
+  array.push(prog, "settable " .. -(2*(lim - i + 1) + 1))
 end
 
-prog[#prog + 1] = "return 2"
+array.push(prog, "return 2")
 
-prog = table.concat(prog, ";")
+prog = array.concat(prog, ";")
 local g, t = T.testC(prog)
 assert(g == math)
-for i = 1,lim do assert(t[i] == i*10); table.delete(t, i) end
+for i = 1,lim do assert(t[i] == i*10); host.tabledelete(t, i) end
 assert(next(t) == nil)
 prog, g, t = nil
 
@@ -462,12 +461,12 @@ assert(type(a) == 'string' and XX == 150)
 XX = false
 
 local function check3(p, arg)
-  assert(arg.n == 3)
+  assert(#arg == 3)
   assert(string.find(arg[3], p))
 end
-check3(":1:", table.pack(T.testC("loadstring 2 name t; return *", "x=")))
-check3("%.", table.pack(T.testC("loadfile 2; return *", ".")))
-check3("xxxx", table.pack(T.testC("loadfile 2; return *", "xxxx")))
+check3(":1:", [T.testC("loadstring 2 name t; return *", "x=")])
+check3("%.", [T.testC("loadfile 2; return *", ".")])
+check3("xxxx", [T.testC("loadfile 2; return *", "xxxx")])
 
 
 print"+"
@@ -476,7 +475,7 @@ print"+"
 // testing table access
 
 ;(function ()   // getp/setp
-  local a = table.create(0)
+  local a = host.newtable()
   local a1 = T.testC("rawsetp 2 1; return 1", a, 20)
   assert(a == a1)
   assert(a[T.pushuserdata(1)] == 20)
@@ -484,52 +483,52 @@ print"+"
   assert(a == a1 and res == 20)
   T.testC("rawsetp 2 1", a, nil)
   local key = T.pushuserdata(1)
-  assert(next(a) == key and table.has(a, key) and a[key] == nil)
-  assert(table.delete(a, key) and next(a) == nil)
+  assert(next(a) == key and host.tablehas(a, key) and a[key] == nil)
+  assert(host.tabledelete(a, key) and next(a) == nil)
 end)()
 
 
 ;(function ()  // using the table itself as index
-  local a = table.create(0)
+  local a = host.newtable()
   a[a] = 10
   local prog = "gettable -1; return *"
-  local res = table.pack(T.testC(prog, a))
+  local res = [T.testC(prog, a)]
   assert(#res == 2 and res[1] == prog and res[2] == 10)
 
   local prog = "settable -2; return *"
-  local res = table.pack(T.testC(prog, a, 20))
+  local res = [T.testC(prog, a, 20)]
   assert(a[a] == 20)
   assert(#res == 1 and res[1] == prog)
 
   // raw
   a[a] = 10
   local prog = "rawget -1; return *"
-  local res = table.pack(T.testC(prog, a))
+  local res = [T.testC(prog, a)]
   assert(#res == 2 and res[1] == prog and res[2] == 10)
 
   local prog = "rawset -2; return *"
-  local res = table.pack(T.testC(prog, a, 20))
+  local res = [T.testC(prog, a, 20)]
   assert(a[a] == 20)
   assert(#res == 1 and res[1] == prog)
 
   // using the table as the value to set
   local prog = "rawset -1; return *"
-  local res = table.pack(T.testC(prog, 30, a))
+  local res = [T.testC(prog, 30, a)]
   assert(a[30] == a)
   assert(#res == 1 and res[1] == prog)
 
   local prog = "settable -1; return *"
-  local res = table.pack(T.testC(prog, 40, a))
+  local res = [T.testC(prog, 40, a)]
   assert(a[40] == a)
   assert(#res == 1 and res[1] == prog)
 
   local prog = "rawseti -1 100; return *"
-  local res = table.pack(T.testC(prog, a))
+  local res = [T.testC(prog, a)]
   assert(a[100] == a)
   assert(#res == 1 and res[1] == prog)
 
   local prog = "seti -1 200; return *"
-  local res = table.pack(T.testC(prog, a))
+  local res = [T.testC(prog, a)]
   assert(a[200] == a)
   assert(#res == 1 and res[1] == prog)
 end)()
@@ -564,14 +563,14 @@ assert(a[a] == "x")
 end)()
 
 // testing next
-a = table.create(0)
-t = pack(T.testC("next; return *", a, nil))
-tcheck(t, pack(a))
+a = host.newtable()
+t = [T.testC("next; return *", a, nil)]
+tcheck(t, [a])
 a = {a:3}
-t = pack(T.testC("next; return *", a, nil))
-tcheck(t, pack(a, 'a', 3))
-t = pack(T.testC("next; pop 1; next; return *", a, nil))
-tcheck(t, pack(a))
+t = [T.testC("next; return *", a, nil)]
+tcheck(t, [a, 'a', 3])
+t = [T.testC("next; pop 1; next; return *", a, nil)]
+tcheck(t, [a])
 
 
 
@@ -623,9 +622,9 @@ end)()
 
 // testing get/setuservalue
 // bug in 5.1.2
-checkerr("got number", pcall(T.setuservalue, 3, table.create(0)))
-checkerr("got nil", pcall(T.setuservalue, nil, table.create(0)))
-checkerr("got light userdata", pcall(T.setuservalue, T.pushuserdata(1), table.create(0)))
+checkerr("got number", pcall(T.setuservalue, 3, host.newtable()))
+checkerr("got nil", pcall(T.setuservalue, nil, host.newtable()))
+checkerr("got light userdata", pcall(T.setuservalue, T.pushuserdata(1), host.newtable()))
 
 // testing multiple user values
 local b = T.newuserdata(0, 10)
@@ -640,7 +639,7 @@ end
   local v, p = T.getuservalue(b, 11)
   assert(v == nil and not p)
 end)()
-local t = table.pack(true, false, 4.56, print, table.create(0), b, "XYZ")
+local t = [true, false, 4.56, print, host.newtable(), b, "XYZ"]
 for k, v in ipairs(t) do
   T.setuservalue(b, v, k)
 end
@@ -689,14 +688,14 @@ b = nil
 // testing locks (refs)
 
 // reuse of references
-local i = T.ref(table.create(0))
+local i = T.ref(host.newtable())
 T.unref(i)
-assert(T.ref(table.create(0)) == i)
+assert(T.ref(host.newtable()) == i)
 
-local Arr = table.create(0)
+local Arr = host.newtable()
 local Lim = 100
 for i=1,Lim do   // lock many objects
-  Arr[i] = T.ref(table.create(0))
+  Arr[i] = T.ref(host.newtable())
 end
 
 assert(T.ref(nil) == -1 and T.getref(-1) == nil)
@@ -717,7 +716,7 @@ end
 
 
 for i=1,Lim do   // lock many objects
-  Arr[i] = T.ref(table.create(0))
+  Arr[i] = T.ref(host.newtable())
 end
 
 for i=1,Lim,2 do   // unlock half of them
@@ -730,7 +729,7 @@ assert(type(T.getref(Arr[2])) == 'table')
 assert(T.getref(-1) == nil)
 
 
-a = T.ref(table.create(0))
+a = T.ref(host.newtable())
 
 collectgarbage()
 
@@ -763,11 +762,11 @@ collectgarbage("stop")
 a, b, c = T.newuserdata(0), T.newuserdata(0), T.newuserdata(0)
 
 // Test references in an arbitrary table
-local reftable = table.create(0)
+local reftable = host.newtable()
 local d = T.ref(a, reftable);
 local e = T.ref(b, reftable);
 local f = T.ref(c, reftable);
-t = table.pack(T.getref(d, reftable), T.getref(e, reftable), T.getref(f, reftable))
+t = [T.getref(d, reftable), T.getref(e, reftable), T.getref(f, reftable)]
 assert(t[1] == a and t[2] == b and t[3] == c)
 
 t=nil; a=nil; c=nil;
@@ -803,13 +802,13 @@ end
 assert(T.testC("compare EQ 2 4; return 1", print, 1, print, 20))
 assert(T.testC("compare EQ 3 2; return 1", 'alo', "alo"))
 assert(T.testC("compare EQ 2 3; return 1", nil, nil))
-assert(not T.testC("compare EQ 2 3; return 1", table.create(0), table.create(0)))
+assert(not T.testC("compare EQ 2 3; return 1", host.newtable(), host.newtable()))
 assert(not T.testC("compare EQ 2 3; return 1"))
 assert(not T.testC("compare EQ 2 3; return 1", 3))
 
 // test for userdata vals
 ;(function ()
-  local a = table.create(0); local lim = 30
+  local a = host.newtable(); local lim = 30
   for i=0,lim do a[i] = T.pushuserdata(i) end
   for i=0,lim do assert(T.udataval(a[i]) == i) end
   for i=0,lim do assert(T.pushuserdata(i) == a[i]) end
@@ -829,7 +828,7 @@ T.testC(L1, "pushbool 0; setglobal X; pushbool 0; setglobal f")
 assert(T.doremote(L1, "X='a'; return 'a'") == 'a')
 
 
-assert(#pack(T.doremote(L1, "f = function () return 'alo', 3 end; f()")) == 0)
+assert(#[T.doremote(L1, "f = function () return 'alo', 3 end; f()")] == 0)
 
 a, b = T.doremote(L1, "return f()")
 assert(a == 'alo' and b == '3')
@@ -844,7 +843,7 @@ assert(a == nil and c == 3 and type(b) == "string")   // 3 == syntax error
 
 T.openlibs(L1)
 a, b, c = T.doremote(L1, """
-  assert(type(print) == "function" and type(table.insert) == "function")
+  assert(type(print) == "function" and type(array.insert) == "function")
   assert(type(debug.traceback) == "function" and type(math.sin) == "function")
   return string.sub('okinama', 1, 2)
 """)
@@ -891,8 +890,8 @@ end)()
   local L = T.newstate()
   T.openlibs(L)
   local res = (T.doremote(L, """
-    local a = table.create(1000)
-    for i = 1, 1000 do a[i] = 'i' .. i end    // grow string table
+    local a = array.create(1000)
+    for i = 1, 1000 do array.push(a, 'i' .. i) end    // grow string table
     local stsize, stuse = T.querystr()
     assert(stuse > 1000)
     local function foo (n)

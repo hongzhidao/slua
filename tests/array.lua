@@ -2,7 +2,7 @@
 return function (host)
 local a = [10, nil, 30, nil,]
 local alias = a
-local map = table.create(0, 1)
+local map = host.newtable(0, 1)
 map[a] = true
 local seen = 0
 local function read (key) return a[key] end
@@ -32,7 +32,7 @@ array.push(a, alias)
 assert(#alias == 5 and array.pop(a) == a and #a == 4)
 assert(array.pop(a) == nil and #a == 3)
 assert(not pcall(array.pop, []) and not pcall(array.push, a))
-assert(not pcall(table.delete, a, 1))
+assert(not pcall(object.delete, a, "name"))
 
 assert(#[(values())] == 1 and #[none()] == 0)
 assert(#[1, none()] == 1 and #[values(), values()] == 4)
