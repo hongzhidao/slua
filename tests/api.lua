@@ -28,6 +28,17 @@ print('testing C API')
 local a = T.testC("pushvalue R; return 1")
 assert(type(a) == "table")
 
+local seq = T.testC("newarray 8; return 1")
+assert(type(seq) == "array" and #seq == 0)
+array.push(seq, nil)
+array.push(seq, seq)
+assert(rawlen(seq) == 2 and seq[1] == nil and array.pop(seq) == seq)
+T.testC("settable -3", seq, 1, seq)
+assert(T.testC("gettable -2; return 1", seq, 1) == seq)
+seq[1] = nil
+assert(array.pop(seq) == nil and #seq == 0)
+assert(not pcall(array.pop, seq))
+
 
 // absindex
 assert(T.testC("settop 10; absindex -1; return 1") == 10)

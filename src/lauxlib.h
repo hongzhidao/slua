@@ -97,6 +97,7 @@ LUALIB_API void (luaL_openlibs) (lua_State *L);
 
 /* Built-in library initializers used by luaL_openlibs. */
 LUAI_FUNC int luaopen_base (lua_State *L);
+LUAI_FUNC int luaopen_array (lua_State *L);
 LUAI_FUNC int luaopen_debug (lua_State *L);
 LUAI_FUNC int luaopen_math (lua_State *L);
 LUAI_FUNC int luaopen_os (lua_State *L);

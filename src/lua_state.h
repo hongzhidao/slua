@@ -359,6 +359,7 @@ union GCUnion {
   struct Udata u;
   union Closure cl;
   struct Table h;
+  struct Array array;
   struct Proto p;
   struct lua_State state;
   struct UpVal upv;
@@ -381,6 +382,7 @@ union GCUnion {
 #define gco2ccl(o)	(&gco2(LUA_VCCL, Closure, o)->c)
 #define gco2cl(o)	gco2nv(LUA_TFUNCTION, Closure, o)
 #define gco2t(o)	gco2(LUA_VTABLE, Table, o)
+#define gco2array(o)	gco2(LUA_VARRAY, Array, o)
 #define gco2p(o)	gco2(LUA_VPROTO, Proto, o)
 #define gco2state(o)	gco2(LUA_TSTATE, lua_State, o)
 #define gco2upv(o)	gco2(LUA_VUPVAL, UpVal, o)

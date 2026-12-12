@@ -21,6 +21,7 @@
 
 #include "lua.h"
 
+#include "lua_array.h"
 #include "lua_ctype.h"
 #include "lua_debug.h"
 #include "lua_mem.h"
@@ -35,7 +36,7 @@ static const char udatatypename[] = "userdata";
 LUAI_DDEF const char *const lua_value_typenames_[LUA_TOTALTYPES] = {
   "no value",
   "nil", "boolean", udatatypename, "number",
-  "string", "table", "function", udatatypename,
+  "string", "table", "function", udatatypename, "array",
   "state", "upvalue", "proto" /* internal GC objects */
 };
 
@@ -964,6 +965,7 @@ int lua_value_equalobj (const TValue *t1, const TValue *t2) {
 lu_byte lua_value_getindex (lua_State *L, const TValue *t, const TValue *key,
                             TValue *result) {
   lu_byte tag;
+  if (ttisarray(t)) return lua_array_get(L, arrvalue(t), key, result);
   if (!ttistable(t)) lua_debug_typeerror(L, t, "index");
   tag = lua_table_get(hvalue(t), key, result);
   if (tagisempty(tag)) setnilvalue(result);
@@ -973,6 +975,10 @@ lu_byte lua_value_getindex (lua_State *L, const TValue *t, const TValue *key,
 
 void lua_value_setindex (lua_State *L, const TValue *t, const TValue *key,
                          TValue *value) {
+  if (ttisarray(t)) {
+    lua_array_set(L, arrvalue(t), key, value);
+    return;
+  }
   if (!ttistable(t)) lua_debug_typeerror(L, t, "index");
   lua_table_set(L, hvalue(t), key, value);
 }
@@ -983,6 +989,10 @@ void lua_value_setindex (lua_State *L, const TValue *t, const TValue *key,
 */
 void lua_value_objlen (lua_State *L, StkId ra, const TValue *rb) {
   switch (ttypetag(rb)) {
+    case LUA_VARRAY: {
+      setivalue(s2v(ra), arrvalue(rb)->len);
+      return;
+    }
     case LUA_VTABLE: {
       Table *h = hvalue(rb);
       setivalue(s2v(ra), l_castU2S(lua_table_getn(L, h)));

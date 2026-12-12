@@ -75,9 +75,9 @@ All values in Lua are first-class values.
 This means that all values can be stored in variables,
 passed as arguments to other functions, and returned as results.
 
-There are seven @x{basic types} in Lua:
+There are eight @x{basic types} in Lua:
 @def{nil}, @def{boolean}, @def{number}, @def{string},
-@def{function}, @def{userdata}, and @def{table}.
+@def{function}, @def{userdata}, @def{table}, and @def{array}.
 The type @emph{nil} has one single value, @nil,
 whose main property is to be different from any other value;
 it often represents the absence of a useful value.
@@ -141,6 +141,15 @@ only through the @N{C API}.
 This guarantees the integrity of data owned by
 the host program and @N{C libraries}.
 
+The type @emph{array} represents a dense, mutable sequence of values.
+An array of length @id{n} has exactly the indices 1 through @id{n}.
+An index must be an integer or a float equal to an integer in this range;
+reading or writing any other index raises an error.
+Every element can hold any value, including @nil.
+Assigning an element never changes the length.
+Use an array constructor @see{arrayconstructor} to create an array,
+and @Lid{array.push} and @Lid{array.pop} to change its length.
+
 The type @emph{table} implements @x{associative arrays},
 that is, @x{arrays} that can have as indices not only numbers,
 but any Lua value except @nil and @x{NaN}.
@@ -152,8 +161,7 @@ that is, they can contain values of all types, including @nil.
 Assigning @nil stores that value. Reading an absent key also gives @nil.
 Use @Lid{table.has} to test membership and @Lid{table.delete} to remove an entry.
 
-Tables are the sole data-structuring mechanism in Lua;
-they can be used to represent ordinary arrays, lists,
+Tables can be used to represent lists,
 symbol tables, sets, records, graphs, trees, etc.
 To represent @x{records}, Lua uses the field name as an index.
 The language supports this representation by
@@ -183,7 +191,7 @@ For instance, if you write @T{a[2.0] = true},
 the actual key inserted into the table will be the integer @T{2}.
 
 
-Tables, functions, and (full) userdata values are @emph{objects}:
+Arrays, tables, functions, and (full) userdata values are @emph{objects}:
 variables do not actually @emph{contain} these values,
 only @emph{references} to them.
 Assignment, parameter passing, and function returns
@@ -710,7 +718,7 @@ defined inside their scope @see{globalenv}.
 
 A local variable declared without an initial value holds @nil.
 
-Square brackets are used to index a table:
+Square brackets are used to index a table or an array:
 @Produc{
 @producname{var}@producbody{prefixexp @bnfter{[} exp @bnfter{]}}
 }
@@ -1059,7 +1067,7 @@ The basic expressions in Lua are the following:
 @producname{exp}@producbody{tableconstructor}
 @producname{exp}@producbody{exp binop exp}
 @producname{exp}@producbody{unop exp}
-@producname{prefixexp}@producbody{var @Or functioncall @Or
+@producname{prefixexp}@producbody{var @Or functioncall @Or arrayconstructor @Or
                                   @bnfter{(} exp @bnfter{)}}
 }
 
@@ -1067,7 +1075,7 @@ Numerals and literal strings are explained in @See{lexical};
 variables are explained in @See{variables};
 function definitions are explained in @See{func-def};
 function calls are explained in @See{functioncall};
-table constructors are explained in @See{tableconstructor}.
+array and table constructors are explained in @See{arrayconstructor} and @See{tableconstructor}.
 
 
 Binary operators comprise arithmetic operators @see{arith},
@@ -1218,11 +1226,11 @@ Otherwise, the values of the operands are compared.
 Strings are equal if they have the same byte content.
 Numbers are equal if they denote the same mathematical value.
 
-Tables and userdata
+Arrays, tables, and userdata
 are compared by reference:
 two objects are considered equal only if they are the same object.
 Every time you create a new object
-(a table or a userdata),
+(an array, a table, or a userdata),
 this new object is different from any previously existing object.
 A function is always equal to itself.
 Functions with any detectable difference
@@ -1304,6 +1312,8 @@ The length of a string is its number of bytes.
 (That is the usual meaning of string length when each
 character is one byte.)
 
+The length of an array is its number of elements, including any trailing @nil values.
+
 The length operator applied on a table
 returns a @x{border} in that table.
 A @def{border} in a table @id{t} is any non-negative integer
@@ -1373,6 +1383,20 @@ you can use parentheses to change the precedences of an expression.
 The concatenation (@Char{..}) and exponentiation (@Char{^})
 operators are right associative.
 All other binary operators are left associative.
+
+}
+
+@sect3{arrayconstructor| @title{Array Constructors}
+
+An array constructor creates a new array and fills it in order:
+@Produc{
+@producname{arrayconstructor}@producbody{@bnfter{[} @bnfopt{explist @bnfopt{@bnfter{,}}} @bnfter{]}}
+}
+For example, @T{[]} creates an empty array and @T{[10, nil]} creates
+an array of length two. A function call in the last position contributes
+all its results @see{multires}; parentheses around the call force one result.
+In a table constructor, @T{{[k]}} stores a one-element array at index 1,
+whereas @T{{[k] = v}} stores @id{v} at key @id{k}.
 
 }
 
@@ -1613,6 +1637,9 @@ for instance @T{return e1,e2,e3} @see{control}.}
 
 @item{A table constructor,
 for instance @T{{e1,e2,e3}} @see{tableconstructor}.}
+
+@item{An array constructor,
+for instance @T{[e1,e2,e3]} @see{arrayconstructor}.}
 
 @item{The arguments of a function call,
 for instance @T{foo(e1,e2,e3)} @see{functioncall}.}
@@ -2206,7 +2233,7 @@ that is, the size given when it was allocated or reallocated.
 When @id{ptr} is @id{NULL},
 @id{osize} encodes the kind of object that Lua is allocating.
 @id{osize} is any of
-@Lid{LUA_TSTRING}, @Lid{LUA_TTABLE}, @Lid{LUA_TFUNCTION},
+@Lid{LUA_TSTRING}, @Lid{LUA_TTABLE}, @Lid{LUA_TARRAY}, @Lid{LUA_TFUNCTION},
 or @Lid{LUA_TUSERDATA} when (and only when)
 Lua is creating a new object of that type.
 When @id{osize} is some other value,
@@ -2274,6 +2301,18 @@ The value of @id{op} must be one of the following constants:
 
 }
 
+}
+
+@APIEntry{void lua_arraypop (lua_State *L, int index);|
+@apii{0,1,e}
+Removes the last element of the array at @id{index} and pushes it onto the stack.
+Raises an error if the array is empty.
+}
+
+@APIEntry{void lua_arraypush (lua_State *L, int index);|
+@apii{1,0,e}
+Appends the value on top of the stack to the array at @id{index},
+then pops that value from the stack.
 }
 
 @APIEntry{lua_CFunction lua_atpanic (lua_State *L, lua_CFunction panicf);|
@@ -2469,6 +2508,14 @@ into the valid index @id{toidx},
 replacing the value at that position.
 Values at other positions are not affected.
 
+}
+
+@APIEntry{void lua_createarray (lua_State *L, int capacity);|
+@apii{0,1,e}
+Creates an empty array and pushes it onto the stack.
+The non-negative @id{capacity} reserves storage without creating elements.
+Use @Lid{lua_arraypush} to append elements and @Lid{lua_geti} and
+@Lid{lua_seti} to access existing elements.
 }
 
 @APIEntry{void lua_createtable (lua_State *L, int nseq, int nrec);|
@@ -2680,6 +2727,11 @@ Lua also defines the constants
 @defid{LUA_MININTEGER} and @defid{LUA_MAXINTEGER},
 with the minimum and the maximum values that fit in this type.
 
+}
+
+@APIEntry{int lua_isarray (lua_State *L, int index);|
+@apii{0,0,-}
+Returns 1 if the value at the given index is an array, and 0 otherwise.
 }
 
 @APIEntry{int lua_isboolean (lua_State *L, int index);|
@@ -3305,7 +3357,7 @@ Returns the type of the pushed value.
 
 Returns the raw @Q{length} of the value at the given index:
 for strings, this is the string length;
-for tables, this is the result of the length operator (@Char{#});
+for tables and arrays, this is the result of the length operator (@Char{#});
 for userdata, this is the size of the block of memory allocated
 for the userdata.
 For other values, this call @N{returns 0}.
@@ -3667,7 +3719,7 @@ indicates whether the operation succeeded.
 
 Converts the value at the given index to a generic
 @N{C pointer} (@T{void*}).
-The value can be a userdata, a table, a string, or a function;
+The value can be a userdata, a table, an array, a string, or a function;
 otherwise, @id{lua_topointer} returns @id{NULL}.
 Different objects will give different pointers.
 There is no way to convert the pointer back to its original value.
@@ -3706,6 +3758,7 @@ defined in @id{lua.h}:
 @defid{LUA_TBOOLEAN},
 @defid{LUA_TSTRING},
 @defid{LUA_TTABLE},
+@defid{LUA_TARRAY},
 @defid{LUA_TFUNCTION},
 @defid{LUA_TUSERDATA},
 and
@@ -5067,6 +5120,8 @@ Currently, Lua has the following standard libraries:
 
 @item{@link{tablib|table manipulation};}
 
+@item{@link{arraylib|array manipulation};}
+
 @item{@link{mathlib|mathematical functions} (sin, log, etc.);}
 
 @item{@link{oslib|date and time};}
@@ -5234,6 +5289,7 @@ for i,v in ipairs(t) do @rep{body} end
 will iterate over the key@En{}value pairs
 (@T{1,t[1]}), (@T{2,t[2]}), @ldots,
 up to the first absent index. A stored @nil does not stop iteration.
+For an array, iteration ends when the next index exceeds its current length.
 
 }
 
@@ -5323,7 +5379,7 @@ Gets the real value of @T{table[index]}.
 
 @LibEntry{rawlen (v)|
 Returns the length of the object @id{v},
-which must be a table or a string.
+which must be a table, an array, or a string.
 Returns an integer.
 
 }
@@ -5392,6 +5448,7 @@ The possible results of this function are
 @St{string},
 @St{boolean},
 @St{table},
+@St{array},
 @St{function},
 and @St{userdata}.
 
@@ -5546,7 +5603,7 @@ the corresponding string argument should not contain @x{embedded zeros}.
 
 The specifier @id{p} formats the pointer
 returned by @Lid{lua_topointer}.
-That gives a unique string identifier for tables, userdata,
+That gives a unique string identifier for arrays, tables, userdata,
 strings, and functions.
 For other values (numbers, nil, booleans),
 this specifier results in a string representing
@@ -6171,6 +6228,20 @@ of the encoding of the character that contains the
 
 This function assumes that @id{s} is a valid UTF-8 string.
 
+}
+
+}
+
+@sect2{arraylib| @title{Array Manipulation}
+
+@LibEntry{array.push (a, value)|
+Appends @id{value} to array @id{a}, increasing its length by one.
+Returns no results.
+}
+
+@LibEntry{array.pop (a)|
+Removes and returns the last element of array @id{a}, even when it is @nil.
+Raises an error if @id{a} is empty.
 }
 
 }
@@ -6915,7 +6986,7 @@ and @bnfNter{LiteralString}, see @See{lexical}.)
 @Or	unop exp
 }
 
-@producname{prefixexp}@producbody{var @Or functioncall @Or @bnfter{(} exp @bnfter{)}}
+@producname{prefixexp}@producbody{var @Or functioncall @Or arrayconstructor @Or @bnfter{(} exp @bnfter{)}}
 
 @producname{functioncall}@producbody{
 	prefixexp args
@@ -6931,6 +7002,8 @@ and @bnfNter{LiteralString}, see @See{lexical}.)
 @producname{functiondef}@producbody{@Rw{function} funcbody}
 
 @producname{funcbody}@producbody{@bnfter{(} @bnfopt{namelist} @bnfter{)} body @Rw{end}}
+
+@producname{arrayconstructor}@producbody{@bnfter{[} @bnfopt{explist @bnfopt{@bnfter{,}}} @bnfter{]}}
 
 @producname{tableconstructor}@producbody{@bnfter{@Open} @bnfopt{fieldlist} @bnfter{@Close}}
 

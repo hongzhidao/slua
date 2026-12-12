@@ -14,6 +14,7 @@
 
 #include "lua.h"
 
+#include "lua_array.h"
 #include "lua_debug.h"
 #include "lua_func.h"
 #include "lua_gc.h"
@@ -572,6 +573,35 @@ void lua_vm_execute (lua_State *L, CallInfo *ci) {
         TValue *rb = vRB(i);
         setobj2s(L, ra + 1, rb);
         Protect(lua_value_getindex(L, rb, KC(i), s2v(ra)));
+        vmbreak;
+      }
+      vmcase(OP_NEWARRAY) {
+        StkId ra = RA(i);
+        int n = GETARG_B(i) - 1;
+        StkId dest;
+        if (n < 0) n = cast_int(L->top.p - ra);
+        L->top.p = ra + n;
+        savepc(ci);
+        /* Anchor the new array above its source values until they are copied. */
+        lua_state_checkstack(L, 1);
+        updatebase(ci);
+        ra = RA(i);
+        dest = L->top.p++;
+        setnilvalue2s(dest);
+        lua_array_create(L, dest, n);
+        lua_array_append(L, arrvalue(s2v(dest)), ra, n);
+        setobjs2s(L, ra, dest);
+        checkGC(L, ra + 1);
+        vmbreak;
+      }
+      vmcase(OP_ARRAYAPPEND) {
+        StkId ra = RA(i);
+        int n = GETARG_B(i) - 1;
+        if (n < 0) n = cast_int(L->top.p - (ra + 1));
+        L->top.p = ra + 1 + n;
+        savepc(ci);
+        lua_array_append(L, arrvalue(s2v(ra)), ra + 1, n);
+        checkGC(L, ra + 1);
         vmbreak;
       }
       vmcase(OP_ADDI) {

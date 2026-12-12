@@ -277,7 +277,7 @@ x, y = false, false
 
 // Brackets are ordinary characters inside a long string.
 assert(dostring("return '''[=[x]=]'''") == "[=[x]=]")
-assert(not load("return [[x]]"))
+assert(dostring("return [['x']]")[1][1] == 'x')
 assert(not load("return [=[x]=]"))
 
 // generate all strings of four of these chars

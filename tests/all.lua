@@ -147,6 +147,7 @@ deep = false
 assert(loadfile('strings.lua'))()(host)
 assert(loadfile('literals.lua'))()(host)
 dofile('tpack.lua')
+dofile('array.lua', host)
 assert(dofile('attrib.lua') == 27)
 dofile('gengc.lua')
 assert(dofile('locals.lua', host) == 5)

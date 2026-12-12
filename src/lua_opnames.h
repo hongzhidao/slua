@@ -35,6 +35,8 @@ static const char *const opnames[] = {
   "SETI",
   "SETFIELD",
   "NEWTABLE",
+  "NEWARRAY",
+  "ARRAYAPPEND",
   "SELF",
   "ADDI",
   "ADDK",

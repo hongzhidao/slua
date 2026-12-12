@@ -1143,22 +1143,17 @@ typedef struct ConsControl {
 #endif
 
 
-static void recfield (ParseState *ps, ConsControl *cc) {
-  /* recfield -> (NAME | '['exp']') = exp */
+static void recfield (ParseState *ps, ConsControl *cc, expdesc *key, lu_byte reg) {
+  /* The key has been parsed; restore the original register level afterwards. */
   FuncState *fs = ps->fs;
-  lu_byte reg = ps->fs->freereg;
-  expdesc tab, key, val;
-  if (ps->t.token == TK_NAME)
-    codename(ps, &key);
-  else  /* ps->t.token == '[' */
-    yindex(ps, &key);
+  expdesc tab, val;
   cc->nh++;
   checknext(ps, '=');
   tab = *cc->t;
-  lua_code_indexed(fs, &tab, &key);
+  lua_code_indexed(fs, &tab, key);
   expr(ps, &val);
   lua_code_storevar(fs, &tab, &val);
-  fs->freereg = reg;  /* free registers */
+  fs->freereg = reg;
 }
 
 
@@ -1197,28 +1192,6 @@ static void listfield (ParseState *ps, ConsControl *cc) {
 }
 
 
-static void field (ParseState *ps, ConsControl *cc) {
-  /* field -> listfield | recfield */
-  switch(ps->t.token) {
-    case TK_NAME: {  /* may be 'listfield' or 'recfield' */
-      if (peektoken(ps) != '=')  /* expression? */
-        listfield(ps, cc);
-      else
-        recfield(ps, cc);
-      break;
-    }
-    case '[': {
-      recfield(ps, cc);
-      break;
-    }
-    default: {
-      listfield(ps, cc);
-      break;
-    }
-  }
-}
-
-
 /*
 ** Compute a limit for how many registers a constructor can use before
 ** emitting a 'SETLIST' instruction, based on how many registers are
@@ -1232,6 +1205,80 @@ static int maxtostore (FuncState *fs) {
     return 10;  /* one 'SETLIST' instruction for each 10 values */
   else  /* save registers for potential more nesting */
     return 1;
+}
+
+
+/* Collect values in registers before creating the array. This also lets a
+** table field starting with '[exp]' keep the original expression as a key
+** if followed by '='. No speculative code, register or second parse is needed.
+*/
+static int arrayconstructor (ParseState *ps, expdesc *v, int allowkey) {
+  FuncState *fs = ps->fs;
+  int base = fs->freereg;
+  int limit = maxtostore(fs);
+  int line = ps->linenumber;
+  OpCode op = OP_NEWARRAY;
+  int pending = 0;
+  nexttoken(ps);  /* skip '[' */
+  if (ps->t.token == ']') {
+    lua_code_reserveregs(fs, 1);
+    lua_code_codeABC(fs, op, base, 1, 0);  /* no source registers */
+  }
+  while (ps->t.token != ']') {
+    int more, last;
+    expr(ps, v);
+    if (allowkey && ps->t.token == ']' && peektoken(ps) == '=') {
+      lua_code_exp2val(fs, v);
+      nexttoken(ps);  /* leave '=' for recfield */
+      return 1;
+    }
+    allowkey = 0;
+    more = testnext(ps, ',');
+    last = !more || ps->t.token == ']';
+    if (last && v->k == VCALL) {
+      lua_code_setmultret(fs, v);
+      pending = LUA_MULTRET;
+    }
+    else {
+      lua_code_exp2nextreg(fs, v);
+      pending++;
+    }
+    if (last || pending == limit) {
+      lua_code_codeABC(fs, op, base, pending + 1, 0);
+      fs->freereg = cast_byte(base + 1);
+      op = OP_ARRAYAPPEND;
+      pending = 0;
+    }
+    if (last) break;
+  }
+  check_match(ps, ']', '[', line);
+  init_exp(v, VNONRELOC, base);
+  return 0;
+}
+
+
+static void suffixes (ParseState *ps, expdesc *v);
+static BinOpr binaryrest (ParseState *ps, expdesc *v, int limit);
+
+
+static void field (ParseState *ps, ConsControl *cc) {
+  lu_byte reg = ps->fs->freereg;
+  expdesc key;
+  if (ps->t.token == TK_NAME && peektoken(ps) == '=') {
+    codename(ps, &key);
+    recfield(ps, cc, &key, reg);
+  }
+  else if (ps->t.token == '[') {
+    if (arrayconstructor(ps, &key, 1))
+      recfield(ps, cc, &key, reg);
+    else {  /* continue the list expression after its array literal */
+      cc->v = key;
+      suffixes(ps, &cc->v);
+      binaryrest(ps, &cc->v, 0);
+      cc->tostore++;
+    }
+  }
+  else listfield(ps, cc);
 }
 
 
@@ -1377,8 +1424,12 @@ static void funcargs (ParseState *ps, expdesc *f) {
 
 
 static void primaryexp (ParseState *ps, expdesc *v) {
-  /* primaryexp -> NAME | '(' expr ')' */
+  /* primaryexp -> NAME | '(' expr ')' | arrayconstructor */
   switch (ps->t.token) {
+    case '[': {
+      arrayconstructor(ps, v, 0);
+      return;
+    }
     case '(': {
       int line = ps->linenumber;
       nexttoken(ps);
@@ -1398,11 +1449,9 @@ static void primaryexp (ParseState *ps, expdesc *v) {
 }
 
 
-static void suffixedexp (ParseState *ps, expdesc *v) {
-  /* suffixedexp ->
-       primaryexp { '.' NAME | '[' exp ']' | ':' NAME funcargs | funcargs } */
+static void suffixes (ParseState *ps, expdesc *v) {
+  /* { '.' NAME | '[' exp ']' | ':' NAME funcargs | funcargs } */
   FuncState *fs = ps->fs;
-  primaryexp(ps, v);
   for (;;) {
     switch (ps->t.token) {
       case '.': {  /* fieldsel */
@@ -1432,6 +1481,12 @@ static void suffixedexp (ParseState *ps, expdesc *v) {
       default: return;
     }
   }
+}
+
+
+static void suffixedexp (ParseState *ps, expdesc *v) {
+  primaryexp(ps, v);
+  suffixes(ps, v);
 }
 
 
@@ -1560,8 +1615,14 @@ static BinOpr subexpr (ParseState *ps, expdesc *v, int limit) {
     lua_code_prefix(ps->fs, uop, v, line);
   }
   else simpleexp(ps, v);
-  /* expand while operators have priorities higher than 'limit' */
-  op = getbinopr(ps->t.token);
+  op = binaryrest(ps, v, limit);
+  leavelevel(ps);
+  return op;
+}
+
+
+static BinOpr binaryrest (ParseState *ps, expdesc *v, int limit) {
+  BinOpr op = getbinopr(ps->t.token);
   while (op != OPR_NOBINOPR && priority[op].left > limit) {
     expdesc v2;
     BinOpr nextop;
@@ -1573,7 +1634,6 @@ static BinOpr subexpr (ParseState *ps, expdesc *v, int limit) {
     lua_code_posfix(ps->fs, op, v, &v2, line);
     op = nextop;
   }
-  leavelevel(ps);
   return op;  /* return first untreated operator */
 }
 

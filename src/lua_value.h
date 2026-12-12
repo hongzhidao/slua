@@ -657,6 +657,19 @@ typedef union Closure {
 
 /* }================================================================== */
 
+/* Dense arrays: only items[0..len) contain live values. */
+typedef struct Array {
+  CommonHeader;
+  int len;
+  int capacity;
+  TValue *items;
+  GCObject *gclist;
+} Array;
+
+#define LUA_VARRAY	makevariant(LUA_TARRAY, 0)
+#define ttisarray(o)	checktag((o), ctb(LUA_VARRAY))
+#define arrvalue(o)	check_exp(ttisarray(o), gco2array(val_(o).gc))
+
 
 /*
 ** {==================================================================

@@ -16,6 +16,7 @@
 #include "lua.h"
 
 #include "lua_api.h"
+#include "lua_array.h"
 #include "lua_debug.h"
 #include "lua_func.h"
 #include "lua_gc.h"
@@ -389,6 +390,7 @@ LUA_API lua_Unsigned lua_rawlen (lua_State *L, int idx) {
     case LUA_VLNGSTR: return cast(lua_Unsigned, tsvalue(o)->u.lnglen);
     case LUA_VUSERDATA: return cast(lua_Unsigned, uvalue(o)->len);
     case LUA_VTABLE: return lua_table_getn(L, hvalue(o));
+    case LUA_VARRAY: return cast(lua_Unsigned, arrvalue(o)->len);
     default: return 0;
   }
 }
@@ -746,6 +748,33 @@ LUA_API void lua_createtable (lua_State *L, int narray, int nrec) {
   if (narray > 0 || nrec > 0)
     lua_table_resize(L, t, cast_uint(narray), cast_uint(nrec));
   lua_gc_checkGC(L);
+}
+
+
+LUA_API void lua_createarray (lua_State *L, int capacity) {
+  api_check(L, capacity >= 0, "negative array capacity");
+  setnilvalue2s(L->top.p);
+  api_incr_top(L);
+  lua_array_create(L, L->top.p - 1, capacity);
+  lua_gc_checkGC(L);
+}
+
+
+LUA_API void lua_arraypush (lua_State *L, int idx) {
+  TValue *t = index2value(L, idx);
+  api_check(L, ttisarray(t), "array expected");
+  api_checkpop(L, 1);
+  lua_array_append(L, arrvalue(t), L->top.p - 1, 1);
+  L->top.p--;
+  lua_gc_checkGC(L);
+}
+
+
+LUA_API void lua_arraypop (lua_State *L, int idx) {
+  TValue *t = index2value(L, idx);
+  api_check(L, ttisarray(t), "array expected");
+  lua_array_pop(L, arrvalue(t), s2v(L->top.p));
+  api_incr_top(L);
 }
 
 

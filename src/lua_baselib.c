@@ -134,8 +134,8 @@ static int lua_base_rawequal (lua_State *L) {
 
 static int lua_base_rawlen (lua_State *L) {
   int t = lua_type(L, 1);
-  luaL_argexpected(L, t == LUA_TTABLE || t == LUA_TSTRING, 1,
-                      "table or string");
+  luaL_argexpected(L, t == LUA_TTABLE || t == LUA_TSTRING || t == LUA_TARRAY,
+                   1, "table, string or array");
   lua_pushinteger(L, l_castU2S(lua_rawlen(L, 1)));
   return 1;
 }
@@ -274,13 +274,23 @@ static int ipairsaux (lua_State *L) {
 }
 
 
+static int arrayipairs (lua_State *L) {
+  lua_Integer i = luaL_checkinteger(L, 2);
+  luaL_checktype(L, 1, LUA_TARRAY);
+  if (i >= l_castU2S(lua_rawlen(L, 1))) return 0;
+  lua_pushinteger(L, i + 1);
+  lua_geti(L, 1, i + 1);
+  return 2;
+}
+
+
 /*
 ** 'ipairs' function. Returns 'ipairsaux', given "table", 0.
 ** (The given "table" may not be a table.)
 */
 static int lua_base_ipairs (lua_State *L) {
   luaL_checkany(L, 1);
-  lua_pushcfunction(L, ipairsaux);  /* iteration function */
+  lua_pushcfunction(L, lua_isarray(L, 1) ? arrayipairs : ipairsaux);
   lua_pushvalue(L, 1);  /* state */
   lua_pushinteger(L, 0);  /* initial value */
   return 3;

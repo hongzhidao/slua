@@ -257,6 +257,8 @@ OP_SETI,/*	A B C	R[A][B] := RK(C)				*/
 OP_SETFIELD,/*	A B C	R[A][K[B]:shortstring] := RK(C)			*/
 
 OP_NEWTABLE,/*	A vB vC k	R[A] := {}				*/
+OP_NEWARRAY,/*	A B	R[A] := array of B-1 values starting at R[A]	*/
+OP_ARRAYAPPEND,/* A B	append B-1 values starting at R[A+1] to R[A]	*/
 
 OP_SELF,/*	A B C	R[A+1] := R[B]; R[A] := R[B][K[C]:shortstring]	*/
 
@@ -353,7 +355,9 @@ OP_EXTRAARG/*	Ax	extra (larger) argument for previous opcode	*/
 
   (*) In OP_CALL, if (B == 0) then B = top - A. If (C == 0), then
   'top' is set to last_result+1, so next open instruction (OP_CALL,
-  OP_RETURN*, OP_SETLIST) may use 'top'.
+   OP_RETURN*, OP_SETLIST, OP_NEWARRAY, OP_ARRAYAPPEND) may use 'top'.
+
+   (*) In OP_NEWARRAY and OP_ARRAYAPPEND, B == 0 uses values up to 'top'.
 
   (*) In OP_RETURN, if (B == 0) then return up to 'top'.
 

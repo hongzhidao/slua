@@ -363,6 +363,8 @@ void lua_printvalue (TValue *v) {
       printf("Lua function: %p", clLvalue(v)); break;
     case LUA_VTABLE:
       printf("table: %p", hvalue(v)); break;
+    case LUA_VARRAY:
+      printf("array: %p", arrvalue(v)); break;
     default:
       lua_assert(0);
   }
@@ -519,6 +521,15 @@ static void checkrefs (lua_State *L, GCObject *o) {
       checktable(L, gco2t(o));
       break;
     }
+    case LUA_VARRAY: {
+      Array *a = gco2array(o);
+      int i;
+      assert(a->len >= 0 && a->len <= a->capacity);
+      assert((a->items == NULL) == (a->capacity == 0));
+      for (i = 0; i < a->len; i++)
+        checkvalref(gc, o, &a->items[i]);
+      break;
+    }
     case LUA_TSTATE: {
       assert(o == obj2gco(L));
       check_stack(L);
@@ -591,6 +602,7 @@ static l_mem checkgraylist (GC *gc, GCObject *o) {
     total++;
     switch (o->tt) {
       case LUA_VTABLE: o = gco2t(o)->gclist; break;
+      case LUA_VARRAY: o = gco2array(o)->gclist; break;
       case LUA_VLCL: o = gco2lcl(o)->gclist; break;
       case LUA_VCCL: o = gco2ccl(o)->gclist; break;
       case LUA_TSTATE: o = gco2state(o)->gclist; break;
@@ -1718,6 +1730,9 @@ static int runC (lua_State *L, const char *pc) {
     }
     else if EQ("newtable") {
       lua_newtable(L);
+    }
+    else if EQ("newarray") {
+      lua_createarray(L, getnum);
     }
     else if EQ("newuserdata") {
       lua_newuserdata(L, cast_sizet(getnum));
